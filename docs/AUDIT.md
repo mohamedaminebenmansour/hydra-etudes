@@ -1,6 +1,6 @@
 # AUDIT — code vs docs/spec_*.md (2026-11-30, audit only, no code changed)
 Legend: OK = matches spec · DIFF = differs from spec · MISS = missing · priority H/M/L.
-pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 203 passed. Validator: ref_01/03/04 100 % green;
+pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 205 passed. Validator: ref_01/03/04 100 % green;
 ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_tower_adopted, info).
 ## trace (spec_00 §3) + codes/bael91 (spec_M5 §1, ref_01)
 | Item | Status | P |
@@ -40,10 +40,10 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | Item | Status | P |
 |---|---|---|
 | Statics every 2 m, PyNite cross-check < 1 %, reactions, P-Delta, modal, NVM PNG, columns → NotImplemented | OK | – |
-| Section table N/V/M not CalcSteps; `STAT.*_max` steps have `{}` inputs | MISS | M |
-| Displacement limit uses L_shaft/500; spec says H/500 | DIFF | M |
-| Modal check is FE vs Rayleigh (33/140); spec: FE vs M3 T within 5 % (only reported, −5.2 %) | DIFF | M |
-| Design loop runs `fe=False` → top displacement never checked inside the loop | MISS | M |
+| ~~Section table N/V/M not CalcSteps; `STAT.*_max` steps have `{}` inputs~~ — DONE (`STAT.<combo>.<case>.S<k>.<N\|V\|M>`, 432 steps with inputs; `_max` inputs = 12 base values) | OK | – |
+| ~~Displacement limit uses L_shaft/500; spec says H/500~~ — DONE (`DISP.limit` = H_tower/500; `DISP.delta` analytic, `FE.check_disp` PyNite vs analytic) | OK | – |
+| ~~Modal check is FE vs Rayleigh (33/140); spec: FE vs M3 T within 5 %~~ — DONE (`MODAL.check_<c>`: PyNite with M3 lumped mass vs M3, 0.0001 %; distributed-mass FE vs Rayleigh `check_rayleigh_<c>`, −5.2 % vs M3 reported `diff_dist_M3_<c>`) | OK | – |
+| ~~Design loop runs `fe=False` → top displacement never checked inside the loop~~ — DONE (analytic δ checked with fe=False; `M4.DISP.` → shaft thickness in the loop) | OK | – |
 ## m5_rc_design (spec_M5)
 | Item | Status | P |
 |---|---|---|
@@ -75,7 +75,7 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | test_m6 iterations / soil / raft_steel | snapshot (14 iter.); σ, FS, Mu re-implement the code at rel 1e-9 (tautological); no hand p_u, raft As, PUNCH.Qu | H |
 | test_design_loop demo | snapshot (2 iterations, Dr 10.45 m), no hand calc | M |
 | test_m5 shaft / totals / annulus | M_Rd only in a 10 % window, no hand As shaft; totals tautological; ratio band 0.90-1.0 | M |
-| test_m4 modal | FE vs Rayleigh only; M3 difference asserted as snapshot −5.19 % | L |
+| ~~test_m4 modal~~ | ~~FE vs Rayleigh only; M3 difference snapshot~~ — DONE (hand T 0.3636/0.4837 s; PyNite base per combination within 1 % + hand ACC1 M; section steps hand N/M) | – |
 | ~~test_m3 wind~~ | ~~M_shaft_base has no hand value~~ — DONE (analytic 565.9 kNm; empty seismic V/M hand values) | – |
 | ~~test_m1b demo~~ | ~~no hand pressure/head-loss value~~ — DONE (MAIN H-W 2.44 m/km, head N11 = H_tank − 0.731 m) | – |
 | test_smoke | only checks `__version__` | L |

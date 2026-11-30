@@ -7,16 +7,15 @@
   bands + watertightness + base bending, §9.4 bottom slab envelope, §9.5.5 shaft annular
   ELU by fibre integration, bars + steel kg), m6_foundation.py (§10.1 Dr iterations,
   §10.2 soil pressures, §10.3-10.4 overturning/sliding, §9.6 raft steel + punching),
-  design_loop.py (M2->M6 resizing, max 10, §9.7). config rc_design + foundation.
-  All refs green (ref_02: 1 grey, 1 orange). Demo: 2 iter., raft 7.20 -> 10.45 m, ~9.4 t steel.
+  design_loop.py (M2->M6, max 10, §9.7). Demo: 2 iter., raft 7.20 -> 10.45 m, ~9.4 t steel.
 
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
 - substituted: floats 3 s.f. half-up, ints as-is, `×`, `≤`, `≥`; cm² display 2 dec.
-- bael91 is pure: `mat` (loaded materials.yaml) is a required kwarg; no EC2 keys yet.
-- tests/reference = byte copy of the pack (never edit). Only exact RED fails.
+- bael91 pure (`mat` required kwarg). tests/reference = pack byte copy; only exact RED fails.
 - M1: Pn rounded; losses after Qp. M2: z = 0 at ground. M3: masses t (1 t = 10 kN).
-- M4: load model = M3; fe=False -> statics only (used in the loop, 6 ms).
+- M4: load model = M3; fe=False = statics + analytic delta (loop). delta <= H_tower/500.
+  Modal: PyNite + M3 lumped mass vs M3 (5 %); distributed mass vs Rayleigh, -5.2 % info.
 - M5: FTP for water elements (hoop, wall bending, slab, rings), FP for roof/raft.
   Hoop As = max(Tu/fsu, T/sigma_s, e*ft28/fe) -> non-fragility governs the demo wall.
   Watertightness sigma_b = T/(e + n As_prov) <= 1.1 ft28 (TO CONFIRM). Wall base M
@@ -32,8 +31,9 @@
   when cfgs passed), M1b (tank D/Hw from M2, L_min/L_max traced, grid factors in config).
   M2: element A/V/z steps + note table, Hw_exact, tower default + dome wind width in config.
   M3: combos traced (`COMB.<c>.<EMPTY|FULL>.*`); convective Vc/Mc/d_max use Sd(Tc) (eta
-  0.5 %, q_c = 1, config); empty seismic Sd/M_raft traced; soil default in config. 203 tests.
+  0.5 %, q_c = 1, config); empty seismic Sd/M_raft traced; soil default in config. M4:
+  N/V/M step per section, H/500, modal vs M3, `M4.DISP.` -> shaft t in loop. 205 tests.
 
 ## Next
 - Remaining audit H: M5 slab/bottom ring, M6 raft steel + punching, M6 tests tautological.
-- Prompt 7: outputs (DXF, Excel quantities, Word note, EPANET/structure xlsx, pipeline).
+- Prompt 7: outputs (DXF, Excel, Word note, EPANET/structure xlsx, pipeline).

@@ -8,10 +8,14 @@
      above the shaft top as force + moment at the top node, seismic impulsive and
      convective groups as separate cases combined by SRSS). Base N, V, M within 1 %.
      P-Delta amplification reported for the FULL wind combinations.
-  3. Modal: PyNite modal analysis (lumped tank mass at the top + distributed shaft
-     mass) vs T = 2 pi sqrt(m/K) of M3 (which lumps 1/3 of the shaft mass).
-  4. Top displacement under wind (ELS, FULL): delta <= H/500.
-  5. Tables + PNG diagrams of N, V, M along the height.
+     Every section N, V, M is a CalcStep `STAT.<combo>.<case>.S<k>.<N|V|M>`.
+  3. Modal: PyNite with the M3 lumped mass at the top (spec model) checked against
+     T = 2 pi sqrt(m/K) of M3 within 5 %; PyNite with the distributed shaft mass
+     checked against Rayleigh (33/140), its difference with M3 reported.
+  4. Top displacement under wind (ELS, FULL): analytic cantilever superposition, always
+     (also in the design loop, fe=False), delta <= H/500 (H = tower height); PyNite
+     displacement cross-checked against it.
+  5. Tables + PNG diagrams of N, V, M along the height (whenever out_dir is given).
 Note sections 9.5.1-9.5.4 (support = shaft).
 
 PyNite facts checked on the installed version (PyNiteFEA 3.2.1, import `Pynite`):
@@ -93,13 +97,16 @@ class StructureResult(BaseModel):
     fe_max_diff_pct: float | None = None
     reactions: list[Reaction] = []
     pdelta_amplification: dict[str, float] = {}  # "ELU2_FULL" -> M_PDelta / M_linear
-    T_fe_empty_s: float | None = None
+    T_fe_empty_s: float | None = None  # PyNite, M3 lumped mass (spec model, checked vs M3)
     T_fe_full_s: float | None = None
+    T_fe_dist_empty_s: float | None = None  # PyNite, distributed shaft mass (vs Rayleigh)
+    T_fe_dist_full_s: float | None = None
     T_analytic_empty_s: float
     T_analytic_full_s: float
     period_diff_empty_pct: float | None = None
     period_diff_full_pct: float | None = None
-    top_displacement_m: float | None = None
+    top_displacement_m: float | None = None  # analytic (always computed)
+    top_displacement_fe_m: float | None = None  # PyNite
     displacement_limit_m: float | None = None
     files: dict[str, str]
     runtime_s: float
@@ -201,26 +208,77 @@ def _sections(z_b: float, z_t: float, step: float) -> list[float]:
     return [float(z) for z in zs] + [z_t]
 
 
+def _hv_parts(model: _Model, z: float, case: Case) -> dict[str, float]:
+    """Unfactored horizontal actions above z: wind V_w, M_w; seismic impulsive V_i, M_i
+    and convective V_c, M_c (EMPTY: impulsive of the empty tank, no convective)."""
+    vw, mw = _vm(model.wind, z)
+    vi = mi = vc = mc = 0.0
+    if model.seis:
+        if case == "FULL":
+            vi, mi = _vm(model.seis["EI_FULL"], z)
+            vc, mc = _vm(model.seis["EC_FULL"], z)
+        else:
+            vi, mi = _vm(model.seis["EI_EMPTY"], z)
+    return {"V_w": vw, "M_w": mw, "V_i": vi, "M_i": mi, "V_c": vc, "M_c": mc}
+
+
 def _statics(model: _Model, z: float, c: Mapping[str, float], case: Case) -> tuple[float, ...]:
+    """N, V, M at level z (untraced; the traced version is _statics_traced)."""
     wa = model.W_top if case == "FULL" else 0.0
     n = (
         c["G"] * (model.G_top + model.gamma_c * model.A * (model.z_t - z))
         + c["Wa"] * wa
         + c["Q"] * model.Q_top
     )
-    vw, mw = _vm(model.wind, z)
-    v, m = c["W"] * vw, c["W"] * mw
-    if c["E"] and model.seis:
-        if case == "FULL":
-            vi, mi = _vm(model.seis["EI_FULL"], z)
-            vc, mc = _vm(model.seis["EC_FULL"], z)
-            v += c["E"] * math.hypot(vi, vc)
-            m += c["E"] * math.hypot(mi, mc)
-        else:
-            vi, mi = _vm(model.seis["EI_EMPTY"], z)
-            v += c["E"] * vi
-            m += c["E"] * mi
+    p = _hv_parts(model, z, case)
+    v = c["W"] * p["V_w"] + c["E"] * math.hypot(p["V_i"], p["V_c"])
+    m = c["W"] * p["M_w"] + c["E"] * math.hypot(p["M_i"], p["M_c"])
     return n, v, m
+
+
+def _statics_traced(rec: Recorder, model: _Model, k: int, z: float, c: Mapping[str, Any],
+                    case: Case) -> tuple[float, float, float]:  # fmt: skip
+    """Same as _statics, one CalcStep per N, V, M (id STAT.<combo>.<case>.S<k>.<N|V|M>)."""
+    sid = f"STAT.{c['name']}.{case}.S{k:02d}"
+    where = f"{c['name']} {case}, section z = {z:.2f} m"
+    n = rec(f"{sid}.N", "9.5.1", f"Axial force N, {where}",
+            "N = gG * (G_top + gamma_c * A * (z_t - z)) + gWa * W + gQ * Q",
+            {"gG": c["G"], "G_top": model.G_top, "gamma_c": model.gamma_c, "A": model.A,
+             "z_t": model.z_t, "z": z, "gWa": c["Wa"],
+             "W": model.W_top if case == "FULL" else 0.0, "gQ": c["Q"], "Q": model.Q_top},
+            lambda gG, G_top, gamma_c, A, z_t, z, gWa, W, gQ, Q:
+                gG * (G_top + gamma_c * A * (z_t - z)) + gWa * W + gQ * Q,
+            "kN", note="container + shaft above z + water (FULL) + live load")  # fmt: skip
+    p = _hv_parts(model, z, case)
+    note = ("sum over the loads above z: wind slices of M3 (V_w, M_w = sum H (z_i - z)), "
+            "seismic impulsive V_i, M_i and convective V_c, M_c (SRSS)")
+    v = rec(f"{sid}.V", "9.5.1", f"Shear force V, {where}",
+            "V = gW * V_w + gE * sqrt(V_i^2 + V_c^2)",
+            {"gW": c["W"], "V_w": p["V_w"], "gE": c["E"], "V_i": p["V_i"], "V_c": p["V_c"]},
+            lambda gW, V_w, gE, V_i, V_c: gW * V_w + gE * math.hypot(V_i, V_c), "kN",
+            note=note)  # fmt: skip
+    m = rec(f"{sid}.M", "9.5.1", f"Bending moment M, {where}",
+            "M = gW * M_w + gE * sqrt(M_i^2 + M_c^2)",
+            {"gW": c["W"], "M_w": p["M_w"], "gE": c["E"], "M_i": p["M_i"], "M_c": p["M_c"]},
+            lambda gW, M_w, gE, M_i, M_c: gW * M_w + gE * math.hypot(M_i, M_c), "kNm",
+            note=note)  # fmt: skip
+    return float(n), float(v), float(m)
+
+
+def _top_deflection_unit_wind(model: _Model, L: float, ei: float) -> tuple[float, float, float]:
+    """Top deflection of the cantilever (Euler-Bernoulli) under the wind slices, factor 1:
+    F at height a <= L: F a^2 (3L - a) / (6EI); above the top: F L^3/3EI + F e L^2/2EI.
+    Returns (delta, sum of the shaft-slice terms, sum of the above-top terms)."""
+    d_shaft = d_top = 0.0
+    for zi, hi in zip(model.wind.z, model.wind.h, strict=True):
+        a = zi - model.z_b
+        if a <= 0:
+            continue
+        if a >= L:
+            d_top += hi * L**3 / (3 * ei) + hi * (a - L) * L**2 / (2 * ei)
+        else:
+            d_shaft += hi * a**2 * (3 * L - a) / (6 * ei)
+    return d_shaft + d_top, d_shaft, d_top
 
 
 # --------------------------------------------------------------------------- #
@@ -273,10 +331,15 @@ def _member_forces(fe: Any, xs: list[float], k: int, combo: str) -> tuple[float,
 
 
 def _modal_period(loads: LoadsResult, model: _Model, xs: list[float], poisson: float,
-                  top_mass_t: float, g_w: float) -> float:  # fmt: skip
+                  top_mass_t: float, g_w: float, shaft_mass: bool) -> float:  # fmt: skip
+    """First period by PyNite modal analysis. Masses come from the MASS load combination
+    (PyNite converts loads / gravity to masses; checked: a massless shaft with a top mass
+    gives exactly 1/(2 pi) sqrt(3EI/(m L^3))): lumped top mass, plus the distributed
+    shaft self weight when shaft_mass is True."""
     fe = _fe_model(loads, model, xs, poisson)
     fe.add_node_load(f"N{len(xs) - 1}", "FY", -top_mass_t * g_w, case="MASS")
-    fe.add_member_self_weight("FY", -1.0, case="MASS")
+    if shaft_mass:
+        fe.add_member_self_weight("FY", -1.0, case="MASS")
     fe.add_load_combo("MASS", {"MASS": 1.0})
     fe.analyze_modal(num_modes=3, mass_combo_name="MASS", mass_direction="Y", gravity=g_w)
     f1 = float(min(f for f in fe.frequencies if f > 1e-6))
@@ -304,31 +367,55 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
     rec = Recorder("M4", "spec_M4")
     zs = _sections(model.z_b, model.z_t, scfg["section_step_m"])
     xs = [z - model.z_b for z in zs]
+    L = model.z_t - model.z_b
+    per = loads.periods
 
-    # 1. Statics ---------------------------------------------------------------
+    # 1. Statics: N, V, M per section, combination and case (one CalcStep each) -------
     table: list[SectionRow] = []
     for c in combos:
         for case in CASES:
-            for z, x in zip(zs, xs, strict=True):
-                n, v, m = _statics(model, z, c, case)
+            for k, (z, x) in enumerate(zip(zs, xs, strict=True)):
+                n, v, m = _statics_traced(rec, model, k, z, c, case)
                 table.append(SectionRow(combination=c["name"], type=c["type"], case=case,
                                         z_m=z, x_m=x, N_kn=n, V_kn=v, M_knm=m))  # fmt: skip
     base = [r for r in table if r.x_m == 0.0]
     for key, unit, label in (("N_kn", "kN", "N"), ("V_kn", "kN", "V"), ("M_knm", "kNm", "M")):
         row = max(base, key=lambda r, k=key: getattr(r, k))
-        value = float(getattr(row, key))
+        cands = {f"{label}_{r.combination}_{r.case}": float(getattr(r, key)) for r in base}
         rec(f"STAT.{label}_max", "9.5.1", f"Largest {label} at the shaft base",
-            f"{label}_max = max over combinations", {}, lambda v=value: v, unit,
-            note=f"{row.combination} {row.case}")  # fmt: skip
+            f"{label}_max = max({', '.join(cands)})", cands, lambda **kw: max(kw.values()),
+            unit, note=f"{row.combination} {row.case}")  # fmt: skip
+
+    # 4. Top displacement under wind (ELS, FULL): analytic, always (also in the loop) --
+    disp_name = scfg["displacement_combination"]
+    c_disp = next(c for c in combos if c["name"] == disp_name)
+    ei = per.E_kpa * per.I_m4
+    _, d_sh, d_tp = _top_deflection_unit_wind(model, L, ei)
+    delta_an = rec("DISP.delta", "9.5.4", f"Top displacement under wind ({disp_name} FULL)",
+                   "d_top = gW * (d_shaft + d_above)",
+                   {"gW": c_disp["W"], "d_shaft": d_sh, "d_above": d_tp},
+                   lambda gW, d_shaft, d_above: gW * (d_shaft + d_above), "m",
+                   reference="cantilever, Euler-Bernoulli superposition",
+                   note=f"EI = {ei:.4g} kNm2, L = {L:.2f} m; d_shaft = sum F a^2 (3L - a)/(6EI) "
+                   "over the shaft wind slices, d_above = sum F L^3/(3EI) + F e L^2/(2EI) "
+                   "for the wind above the shaft top")  # fmt: skip
+    d_lim = rec("DISP.limit", "9.5.4", "Displacement limit", "d_lim = H / k",
+                {"H": geom.tower_height_m, "k": scfg["displacement_limit_ratio"]},
+                lambda H, k: H / k, "m", reference="structure.yaml displacement_limit_ratio",
+                note="H = tower height (ground -> tank floor)")  # fmt: skip
+    rec.check("DISP.check", "9.5.4", f"Top displacement under wind ({disp_name} FULL)",
+              "d_top <= d_lim", delta_an, d_lim, "m", "d_top", "d_lim")  # fmt: skip
 
     if not fe:
         res = StructureResult(
-            support_type="shaft", z_base_m=model.z_b, z_top_m=model.z_t,
-            L_m=model.z_t - model.z_b, A_m2=model.A, I_m4=loads.periods.I_m4, sections_z_m=zs,
-            table=table, base=base, T_analytic_empty_s=loads.periods.T_empty_s,
-            T_analytic_full_s=loads.periods.T_full_s, files={},
-            runtime_s=time.perf_counter() - t0,
+            support_type="shaft", z_base_m=model.z_b, z_top_m=model.z_t, L_m=L, A_m2=model.A,
+            I_m4=per.I_m4, sections_z_m=zs, table=table, base=base,
+            T_analytic_empty_s=per.T_empty_s, T_analytic_full_s=per.T_full_s,
+            top_displacement_m=delta_an, displacement_limit_m=d_lim, files={}, runtime_s=0.0,
         )  # fmt: skip
+        if out_dir is not None:
+            res.files = _diagrams(res, Path(out_dir))
+        res.runtime_s = time.perf_counter() - t0
         return res, rec.steps
 
     # 2. PyNite cross-check ------------------------------------------------------
@@ -395,15 +482,13 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
               reference="PyNiteFEA 3.2.1 linear analysis",
               note=f"largest difference: {worst.combination} {worst.case}")  # fmt: skip
 
-    # top displacement under wind (ELS, FULL), linear
-    disp_combo = f"{scfg['displacement_combination']}_FULL"
-    delta = abs(float(fem.nodes[top].DX[disp_combo]))
-    h_lim = rec("DISP.limit", "9.5.4", "Displacement limit", "d_lim = L / k",
-                {"L": model.z_t - model.z_b, "k": scfg["displacement_limit_ratio"]},
-                lambda L, k: L / k, "m")  # fmt: skip
-    rec.check("DISP.check", "9.5.4", f"Top displacement under wind ({disp_combo})",
-              "d_top <= d_lim", delta, h_lim, "m", "d_top", "d_lim",
-              reference="PyNite linear analysis")  # fmt: skip
+    # top displacement by PyNite (linear) vs the analytic value
+    d_fe = rec("FE.delta", "9.5.4", f"Top displacement by PyNite ({disp_name} FULL)",
+               "d_fe = abs(DX_top)", {"DX_top": float(fem.nodes[top].DX[f"{disp_name}_FULL"])},
+               lambda DX_top: abs(DX_top), "m", reference="PyNite linear analysis")  # fmt: skip
+    rec.check("FE.check_disp", "9.5.4", "PyNite top displacement equals the analytic value",
+              "dd <= tol", abs(d_fe - delta_an) / delta_an * 100 if delta_an else 0.0,
+              scfg["fe_tolerance_pct"], "%", "dd", "tol")  # fmt: skip
 
     # P-Delta on the FULL wind combinations
     pdelta: dict[str, float] = {}
@@ -416,55 +501,77 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
         if pdelta:
             k_max = max(pdelta, key=pdelta.get)
             rec("FE.pdelta", "9.5.2", "P-Delta amplification of the base moment",
-                "a = M_PDelta / M_linear", {}, lambda v=pdelta[k_max]: v, "-",
+                "a = M_PDelta / M_linear",
+                {"M_PDelta": pdelta[k_max] * lin[k_max], "M_linear": lin[k_max]},
+                lambda M_PDelta, M_linear: M_PDelta / M_linear, "-",
                 reference="PyNite analyze_PDelta", note=f"largest: {k_max}")  # fmt: skip
 
     # 3. Modal ---------------------------------------------------------------------
-    per = loads.periods
     m_water = per.m_full_t - per.m_empty_t
     m_cont = model.G_top / g_w
-    t_fe = {
-        "EMPTY": _modal_period(loads, model, xs, poisson, m_cont, g_w),
-        "FULL": _modal_period(loads, model, xs, poisson, m_cont + m_water, g_w),
-    }
+    m_m3 = {"EMPTY": per.m_empty_t, "FULL": per.m_full_t}
     t_an = {"EMPTY": per.T_empty_s, "FULL": per.T_full_s}
     f_r = scfg["rayleigh_shaft_mass_fraction"]
-    m_shaft = model.gamma_c * model.A * (model.z_t - model.z_b) / g_w
-    diffs = {}
+    m_shaft = model.gamma_c * model.A * L / g_w
+    t_lump: dict[str, float] = {}
+    t_dist: dict[str, float] = {}
+    diffs: dict[str, float] = {}
     for case in CASES:
         c_ = case.lower()
-        tf = rec(f"MODAL.T_{c_}", "9.5.3", f"First period by PyNite modal ({case})",
-                 "T = 1 / f1", {"f1": 1 / t_fe[case]}, lambda f1: 1 / f1, "s",
-                 reference="PyNite analyze_modal",
-                 note="lumped tank mass at shaft top + distributed shaft mass")  # fmt: skip
+        m_top = m_cont + (m_water if case == "FULL" else 0.0)
+        # (a) spec model: M3 lumped mass at the top, massless shaft -> compared with M3
+        t1 = _modal_period(loads, model, xs, poisson, m_m3[case], g_w, shaft_mass=False)
+        t_lump[case] = rec(
+            f"MODAL.T_lumped_{c_}", "9.5.3", f"First period by PyNite, M3 lumped mass ({case})",
+            "T = 1 / f1", {"f1": 1 / t1}, lambda f1: 1 / f1, "s",
+            reference="PyNite analyze_modal",
+            note=f"top mass = M3 mass {m_m3[case]:.2f} t (container (+ water) + f_s shaft), "
+            "massless shaft",
+        )  # fmt: skip
+        diffs[case] = rec(
+            f"MODAL.diff_M3_{c_}", "9.5.3", f"Period difference PyNite vs M3 ({case})",
+            "dT = (T_fe - T_M3) / T_M3 * 100", {"T_fe": t_lump[case], "T_M3": t_an[case]},
+            lambda T_fe, T_M3: (T_fe - T_M3) / T_M3 * 100, "%")  # fmt: skip
+        rec.check(f"MODAL.check_{c_}", "9.5.3",
+                  f"PyNite period vs M3 T = 2 pi sqrt(m/K) ({case})", "|dT| <= tol",
+                  abs(diffs[case]), scfg["period_tolerance_pct"], "%", "|dT|", "tol")  # fmt: skip
+        # (b) distributed shaft mass (closer to reality) vs Rayleigh; difference with M3
+        t2 = _modal_period(loads, model, xs, poisson, m_top, g_w, shaft_mass=True)
+        t_dist[case] = rec(
+            f"MODAL.T_{c_}", "9.5.3", f"First period by PyNite, distributed shaft mass ({case})",
+            "T = 1 / f1", {"f1": 1 / t2}, lambda f1: 1 / f1, "s",
+            reference="PyNite analyze_modal",
+            note="lumped container (+ water) at the shaft top + distributed shaft mass",
+        )  # fmt: skip
         t_r = rec(
             f"MODAL.T_rayleigh_{c_}", "9.5.3", f"Analytical period, Rayleigh shaft mass ({case})",
             "T = 2 * pi * sqrt((m_top + f_R * m_s) / K)",
-            {"m_top": m_cont + (m_water if case == "FULL" else 0.0), "f_R": f_r, "m_s": m_shaft,
-             "K": per.K_kn_m},
+            {"m_top": m_top, "f_R": f_r, "m_s": m_shaft, "K": per.K_kn_m},
             lambda m_top, f_R, m_s, K: 2 * math.pi * math.sqrt((m_top + f_R * m_s) / K), "s",
             reference="Rayleigh, uniform cantilever (33/140)",
         )  # fmt: skip
-        rec.check(f"MODAL.check_{c_}", "9.5.3",
-                  f"Modal period vs analytical ({case}): dT = |T_fe - T_an| / T_an",
-                  "dT <= tol", abs(tf - t_r) / t_r * 100,
-                  scfg["period_tolerance_pct"], "%", "dT", "tol")  # fmt: skip
-        diffs[case] = (tf - t_an[case]) / t_an[case] * 100
-        rec(f"MODAL.diff_M3_{c_}", "9.5.3", f"Difference with the M3 period ({case})",
-            "dT = (T_fe - T_M3) / T_M3 * 100", {"T_fe": tf, "T_M3": t_an[case]},
-            lambda T_fe, T_M3: (T_fe - T_M3) / T_M3 * 100, "%",
+        rec.check(f"MODAL.check_rayleigh_{c_}", "9.5.3",
+                  f"PyNite distributed-mass period vs Rayleigh ({case})", "dT <= tol",
+                  abs(t_dist[case] - t_r) / t_r * 100, scfg["period_tolerance_pct"], "%",
+                  "dT", "tol")  # fmt: skip
+        rec(f"MODAL.diff_dist_M3_{c_}", "9.5.3",
+            f"Difference distributed-mass period vs M3 ({case})",
+            "dT = (T_dist - T_M3) / T_M3 * 100", {"T_dist": t_dist[case], "T_M3": t_an[case]},
+            lambda T_dist, T_M3: (T_dist - T_M3) / T_M3 * 100, "%",
             note="M3 lumps 1/3 of the shaft mass at the top (common simplification); the FE "
             "model distributes it, equivalent to 33/140 = 0.236: the shaft's own distributed "
             "mass explains the difference")  # fmt: skip
 
     result = StructureResult(
-        support_type="shaft", z_base_m=model.z_b, z_top_m=model.z_t, L_m=model.z_t - model.z_b,
-        A_m2=model.A, I_m4=loads.periods.I_m4, sections_z_m=zs, table=table, base=base,
+        support_type="shaft", z_base_m=model.z_b, z_top_m=model.z_t, L_m=L,
+        A_m2=model.A, I_m4=per.I_m4, sections_z_m=zs, table=table, base=base,
         fe_check=checks, fe_max_diff_pct=worst.max_diff_pct, reactions=reactions,
-        pdelta_amplification=pdelta, T_fe_empty_s=t_fe["EMPTY"], T_fe_full_s=t_fe["FULL"],
+        pdelta_amplification=pdelta, T_fe_empty_s=t_lump["EMPTY"], T_fe_full_s=t_lump["FULL"],
+        T_fe_dist_empty_s=t_dist["EMPTY"], T_fe_dist_full_s=t_dist["FULL"],
         T_analytic_empty_s=t_an["EMPTY"], T_analytic_full_s=t_an["FULL"],
         period_diff_empty_pct=diffs["EMPTY"], period_diff_full_pct=diffs["FULL"],
-        top_displacement_m=delta, displacement_limit_m=h_lim, files={}, runtime_s=0.0,
+        top_displacement_m=delta_an, top_displacement_fe_m=d_fe, displacement_limit_m=d_lim,
+        files={}, runtime_s=0.0,
     )  # fmt: skip
     if out_dir is not None:
         result.files = _diagrams(result, Path(out_dir))

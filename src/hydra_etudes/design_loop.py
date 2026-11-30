@@ -33,6 +33,7 @@ DIMENSION_OF: tuple[tuple[str, str], ...] = (
     ("M5.WALL.", "e_wall_m"),
     ("M5.SLAB.", "bottom_slab_thickness_m"),
     ("M5.SHAFT.", "shaft_thickness_m"),
+    ("M4.DISP.", "shaft_thickness_m"),  # top displacement (analytic, computed with fe=False)
     ("M6.PUNCH.", "raft_thickness_m"),
     ("M6.RAFT.", "raft_thickness_m"),
     ("M3.SEIS.check_freeboard", "freeboard_m"),
