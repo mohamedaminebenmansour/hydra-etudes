@@ -1,0 +1,17 @@
+# Reference 04: EPANET example network Net1 (distributed with WNTR)
+# Load with: wntr.network.WaterNetworkModel('Net1')
+# Test = the real EPANET engine (EpanetSimulator) and the WNTR solver (WNTRSimulator)
+# must give the same hydraulics. This proves our EPANET pipeline (load, run, read results) works.
+
+id: ref_04_epanet_net1
+module: m1b_epanet.validation
+source: "EPA EPANET example Net1, shipped in wntr.library.model_library"
+inputs:
+  model: Net1
+  duration_h: 24
+  hydraulic_timestep_s: 3600
+expected:
+  simulation_runs:            {value: true, status: exact}
+  tank_level_max_abs_diff_m:  {max: 0.10, status: exact,  note: "EpanetSimulator vs WNTRSimulator, all hours"}
+  junction_pressure_max_abs_diff_m: {max: 0.50, status: approx, note: "small differences around pump control switches are normal"}
+  runtime_s:                  {max: 3.0, status: exact}

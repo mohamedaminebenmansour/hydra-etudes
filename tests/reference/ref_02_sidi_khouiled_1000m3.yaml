@@ -1,0 +1,76 @@
+# Reference 02: real 1000 m3 elevated tank, Sidi Khouiled (Ouargla, Algeria)
+# Source: master thesis "Étude d'un réservoir surélevé (château d'eau)", Univ. Kasdi Merbah Ouargla
+# (link in SOURCES.md). Values below were extracted from the thesis text.
+# Statuses:
+#   exact      -> must match within tol
+#   approx     -> method details in the thesis are not fully visible; tolerance wider
+#   inconsistent -> the thesis itself contradicts itself; the validator shows ORANGE, never RED
+# Shape in the thesis is Intze-type (domes + cone) on a shaft: only the parts our v1 engine
+# can compute are tested here.
+
+id: ref_02_sidi_khouiled_1000m3
+source: "Univ. Ouargla thesis, Sidi Khouiled 1000 m3 (SOURCES.md #1)"
+
+hydraulics:
+  module: m1_hydraulics
+  inputs:
+    P0: 17871            # census 2020
+    growth_rate: 0.0134  # 1.34 %/yr
+    horizon_years: 30    # -> 2050
+    dotation_l_per_day: 250
+    extra_needs_m3_day: {equipment: 340, sanitary: 40, watering: 12}
+    Kmax_j: 1.3
+    Kmin_j: 0.9
+    alpha: 1.3
+    beta: 1.15
+    fire_reserve_m3: 120
+  expected:
+    Pn:          {value: 26643,   tol: 0.001, status: exact}
+    Qdom_m3_day: {value: 6660.75, tol: 0.001, status: exact}
+    Qmoy_j:      {value: 7052.75, tol: 0.001, status: exact}
+    Qmax_j:      {value: 9168.9,  tol: 0.001, status: exact}   # thesis value; formula gives 9168.6
+    Qmin_j:      {value: 6347.7,  tol: 0.001, status: exact}
+    Kmax_h:      {value: 1.495,   tol: 0.001, status: exact}
+    V_tower_adopted_m3: {value: 1000, tol: 0.0, status: info, note: "thesis adopts 1000 m3 in tower, rest in ground reservoir"}
+    storage_total: {value: 12956.75, tol: 0.05, status: inconsistent, note: "thesis sums do not match its own hourly table"}
+
+materials:
+  module: m5_rc_design.materials
+  inputs: {fc28_mpa: 25, fe_mpa: 400, eta: 1.6}
+  expected:
+    ft28_mpa:        {value: 2.1,    tol: 0.005, status: exact}
+    Eij_mpa:         {value: 32164,  tol: 0.005, status: exact}
+    Evj_mpa:         {value: 10819,  tol: 0.005, status: exact}
+    fbu_mpa:         {value: 14.17,  tol: 0.005, status: exact}
+    fbu_acc_mpa:     {value: 18.48,  tol: 0.005, status: exact}
+    sigma_bc_mpa:    {value: 15.0,   tol: 0.005, status: exact}
+    fsu_mpa:         {value: 347.8,  tol: 0.005, status: exact}
+    sigma_s_FTP_mpa: {value: 164.97, tol: 0.005, status: exact}
+
+top_ring_beam:
+  module: m5_rc_design.ring_tension_steel
+  inputs: {Tu_MN: 0.423, fe_mpa: 400, gamma_s: 1.15}
+  expected:
+    Au_cm2: {value: 12.15, tol: 0.01, status: exact}   # Au = Tu / fsu
+
+wall_hoop_tension:
+  module: m3_loads.hoop_tension
+  inputs: {gamma_w_kN_m3: 10, Hw_m: 6.74, R_int_m: 7.25, band_height_m: 1.0}
+  expected:
+    T_max_kN_per_m: {value: 471, tol: 0.05, status: approx,
+      note: "thesis gives Ti up to 0.471 MN; bottom-edge formula gives 488.7 kN/m, mid-band less. Report which band convention matches best."}
+
+wind_nv65:
+  module: m3_loads.wind
+  inputs: {q10_daN_m2: 70, H_m: 32.7}
+  expected:
+    qH_daN_m2: {value: 95.7, tol: 0.005, status: exact}  # q10 * 2.5 (H+18)/(H+60)
+
+geometry_info:   # not tested, used as realistic sizes for documentation
+  D_int_m: 14.50
+  D_ext_m: 15.10
+  wall_thickness_m: 0.30
+  water_depth_m: 6.74
+  shaft: {D_ext_m: 8.16, D_int_m: 7.36, thickness_m: 0.40}
+  soil_q_adm_bar: 2.0
+  weights_t: {empty: 1402.69, full: 2432.69}

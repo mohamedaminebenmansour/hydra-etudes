@@ -1,0 +1,46 @@
+# Reference 03: our demo tank 100 m3 / 20 m, hand-calculated (computed twice, by hand and in Python)
+# Cylindrical tank, flat bottom, D = 6.00 m, Hw = 3.55 m. Water gamma = 10 kN/m3, g = 9.81 m/s2.
+# Materials fc28 = 25 MPa, FeE400, FTP for water-retaining elements.
+
+id: ref_03_demo_100m3_hand
+source: "hand calculation (Hydra chat, 30 Nov 2026), formulas from spec_M3 / spec_M5"
+
+geometry:
+  module: m2_geometry
+  inputs: {D_m: 6.00, Hw_m: 3.55}
+  expected:
+    V_m3: {value: 100.37, tol: 0.002, status: exact}       # pi*D^2/4*Hw
+
+hoop:
+  module: m3_loads.hoop_tension
+  inputs: {gamma_w_kN_m3: 10, Hw_m: 3.55, R_int_m: 3.00, band_convention: bottom_edge}
+  expected:
+    T_base_kN_per_m: {value: 106.5, tol: 0.002, status: exact}   # 10*3.55*3.00
+
+hoop_steel:
+  module: m5_rc_design.hoop_steel
+  inputs: {T_kN_per_m: 106.5, sigma_s_mpa: 164.97}
+  expected:
+    As_cm2_per_m: {value: 6.456, tol: 0.005, status: exact}      # 106.5e3 N / 164.97 MPa = 645.6 mm2
+
+housner:
+  module: m3_loads.seismic_housner
+  inputs: {D_m: 6.00, H_m: 3.55, g: 9.81}
+  expected:
+    mi_over_m: {value: 0.6138, tol: 0.005, status: exact}
+    mc_over_m: {value: 0.3789, tol: 0.005, status: exact}
+    hi_m:      {value: 1.331,  tol: 0.005, status: exact}         # 0.375*H
+    hc_m:      {value: 2.252,  tol: 0.005, status: exact}
+    Tc_s:      {value: 2.594,  tol: 0.005, status: exact}
+
+wind_factor:
+  module: m3_loads.wind
+  inputs: {H_m: 20}
+  expected:
+    qH_over_q10: {value: 1.1875, tol: 0.002, status: exact}       # 2.5*(20+18)/(20+60)
+
+plate_bottom_simply_supported:
+  module: m5_rc_design.circular_plate
+  inputs: {p_kPa: 40.0, a_m: 3.0, nu: 0.0, edge: simply_supported}
+  expected:
+    Mr_center_kNm_per_m: {value: 67.5, tol: 0.002, status: exact} # (3+nu)*p*a^2/16 = 3*40*9/16

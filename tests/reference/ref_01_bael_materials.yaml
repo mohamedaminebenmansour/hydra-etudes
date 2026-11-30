@@ -1,0 +1,35 @@
+# Reference 01: BAEL 91 material values
+# Expected values = BAEL 91 formulas (spec_M5 §1). Case A values also appear in the
+# Sidi Khouiled 1000 m3 thesis (Univ. Ouargla), which confirms the formulas and the
+# FTP stress used for water-retaining elements.
+# Tolerance is relative (0.005 = 0.5 %).
+
+id: ref_01_bael_materials
+module: m5_rc_design.materials
+source: "BAEL 91 formulas; confirmed by Univ. Ouargla thesis (see SOURCES.md)"
+cases:
+  - name: "A: fc28=25 MPa, FeE400"
+    inputs: {fc28_mpa: 25, fe_mpa: 400, eta: 1.6, gamma_b: 1.5, gamma_b_acc: 1.15, gamma_s: 1.15, gamma_s_acc: 1.0}
+    expected:
+      ft28_mpa:            {value: 2.10,     tol: 0.005}
+      Eij_mpa:             {value: 32164,    tol: 0.005}
+      Evj_mpa:             {value: 10819,    tol: 0.005}
+      fbu_mpa:             {value: 14.17,    tol: 0.005}
+      fbu_acc_mpa:         {value: 18.48,    tol: 0.005}
+      sigma_bc_mpa:        {value: 15.0,     tol: 0.005}
+      fsu_mpa:             {value: 347.8,    tol: 0.005}
+      fsu_acc_mpa:         {value: 400.0,    tol: 0.005}
+      sigma_s_FP_mpa:      {value: 201.6,    tol: 0.005}
+      sigma_s_FTP_mpa:     {value: 164.97,   tol: 0.005}
+  - name: "B: fc28=30 MPa, FeE500"
+    inputs: {fc28_mpa: 30, fe_mpa: 500, eta: 1.6, gamma_b: 1.5, gamma_b_acc: 1.15, gamma_s: 1.15, gamma_s_acc: 1.0}
+    expected:
+      ft28_mpa:            {value: 2.40,     tol: 0.005}
+      Eij_mpa:             {value: 34180,    tol: 0.005}
+      Evj_mpa:             {value: 11497,    tol: 0.005}
+      fbu_mpa:             {value: 17.00,    tol: 0.005}
+      fbu_acc_mpa:         {value: 22.17,    tol: 0.005}
+      sigma_bc_mpa:        {value: 18.0,     tol: 0.005}
+      fsu_mpa:             {value: 434.8,    tol: 0.005}
+      sigma_s_FP_mpa:      {value: 215.6,    tol: 0.005}
+      sigma_s_FTP_mpa:     {value: 176.4,    tol: 0.005}

@@ -1,0 +1,2 @@
+# Reference cases must stay byte-identical to the source pack
+tests/reference/** -text

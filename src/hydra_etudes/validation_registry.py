@@ -1,0 +1,77 @@
+"""Registry: reference "module" string -> adapter(inputs) -> dict of computed values.
+
+An adapter takes the `inputs` mapping of a reference block and returns a dict
+whose keys match the block's `expected` keys. A module mapped to `None` (or
+absent) is reported as NOT IMPLEMENTED (grey). An adapter may also raise
+NotImplementedError, with the same effect. A key the adapter does not return is
+also NOT IMPLEMENTED for that key.
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from hydra_etudes.codes import bael91
+from hydra_etudes.config import load_config
+
+Adapter = Callable[[Mapping[str, Any]], dict[str, Any]]
+
+
+def _reject_unknown(inputs: Mapping[str, Any], known: set[str], module: str) -> None:
+    unknown = set(inputs) - known
+    if unknown:
+        raise ValueError(f"{module}: unknown input keys {sorted(unknown)}")
+
+
+# --------------------------------------------------------------------------- #
+# M5 materials (ref_01, ref_02 'materials')
+# --------------------------------------------------------------------------- #
+
+# reference input key -> path in config/materials.yaml
+_MATERIAL_KEYS: dict[str, tuple[str, ...]] = {
+    "fc28_mpa": ("bael91", "concrete", "fc28_mpa"),
+    "fe_mpa": ("bael91", "steel", "fe_mpa"),
+    "eta": ("eta",),
+    "gamma_b": ("gamma_b", "durable"),
+    "gamma_b_acc": ("gamma_b", "accidental"),
+    "gamma_s": ("gamma_s", "durable"),
+    "gamma_s_acc": ("gamma_s", "accidental"),
+}
+
+
+def m5_materials(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """BAEL 91 materials; inputs not given fall back to config/materials.yaml."""
+    _reject_unknown(inputs, set(_MATERIAL_KEYS), "m5_rc_design.materials")
+    mat = copy.deepcopy(load_config("materials"))
+    for key, value in inputs.items():
+        *parents, leaf = _MATERIAL_KEYS[key]
+        node = mat
+        for p in parents:
+            node = node[p]
+        node[leaf] = float(value)
+    result, _ = bael91.materials(mat=mat)
+    return result.model_dump()
+
+
+# --------------------------------------------------------------------------- #
+# Registry. Every module string used in tests/reference is listed; None = to do.
+# --------------------------------------------------------------------------- #
+
+REGISTRY: dict[str, Adapter | None] = {
+    "m5_rc_design.materials": m5_materials,
+    "m1_hydraulics": None,  # Prompt 2 (ref_02 hydraulics)
+    "m1b_epanet.validation": None,  # Prompt 3 (ref_04)
+    "m2_geometry": None,  # Prompt 4 (ref_03 geometry)
+    "m3_loads.hoop_tension": None,  # Prompt 4 (ref_02, ref_03)
+    "m3_loads.wind": None,  # Prompt 4 (ref_02 wind_nv65, ref_03 wind_factor)
+    "m3_loads.seismic_housner": None,  # Prompt 4 (ref_03 housner)
+    "m5_rc_design.ring_tension_steel": None,  # Prompt 6 (ref_02 top_ring_beam)
+    "m5_rc_design.hoop_steel": None,  # Prompt 6 (ref_03)
+    "m5_rc_design.circular_plate": None,  # Prompt 6 (ref_03)
+}
+
+
+def get_adapter(module: str) -> Adapter | None:
+    return REGISTRY.get(module)
