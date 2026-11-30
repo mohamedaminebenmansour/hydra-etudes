@@ -1,6 +1,6 @@
 # AUDIT — code vs docs/spec_*.md (2026-11-30, audit only, no code changed)
 Legend: OK = matches spec · DIFF = differs from spec · MISS = missing · priority H/M/L.
-pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 186 passed. Validator: ref_01/03/04 100 % green;
+pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 190 passed. Validator: ref_01/03/04 100 % green;
 ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_tower_adopted, info).
 ## trace (spec_00 §3) + codes/bael91 (spec_M5 §1, ref_01)
 | Item | Status | P |
@@ -20,7 +20,8 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | Item | Status | P |
 |---|---|---|
 | Part A Net1 EPANET vs WNTR; Part B 4×4 grid, pattern, DN sizing, tables, PNGs, .inp, 72 h option | OK | – |
-| Tank diameter from M1 `S` (√(4S/π)); spec says D from M2. No CalcStep for tank min/max level values | DIFF | M |
+| ~~Tank diameter from M1 `S` (√(4S/π)); spec says D from M2. No CalcStep for tank min/max level values~~ — DONE (`run_demo(geo=)`, D and Hw from M2, steps `M1b.EPA.D_tank/Hw_tank/L_min/L_max`) | OK | – |
+| ref_04 adapter `validation_registry.m1b_epanet_validation` (EpanetSimulator vs WNTRSimulator, wntr 1.5.0 API checked): 4 items green | OK | – |
 ## m2_geometry (spec_M2)
 | Item | Status | P |
 |---|---|---|
@@ -66,7 +67,7 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | m5 `_Annulus.forces` | pivot C at 3h/7, parabola 1−(1−ε/εc2)²; τ = 2V/A (thin annulus) | M |
 | m6 `_evaluate` | `1.33 * q` in the `sigma_max_133` branch | M |
 | m2 dome | wind width `2/3 * d_roof` | L |
-| m1b `_build` | ground variation `((3r + 7c) % 5 − 2)/2`, layout coords 2.5/2 × main length | L |
+| ~~m1b `_build`~~ | ~~ground variation `((3r + 7c) % 5 − 2)/2`, layout coords 2.5/2 × main length~~ — DONE (`grid.variation_factors`, `layout_xy_per_main_length` in epanet.yaml) | – |
 | design_loop / m2 / m3 | defaults q_adm 200 kPa, tower 20 m, soil class "B" | L |
 ## Weak tests
 | Test | Issue | P |
@@ -76,5 +77,5 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | test_m5 shaft / totals / annulus | M_Rd only in a 10 % window, no hand As shaft; totals tautological; ratio band 0.90-1.0 | M |
 | test_m4 modal | FE vs Rayleigh only; M3 difference asserted as snapshot −5.19 % | L |
 | test_m3 wind | V hand-checked, M_shaft_base has no hand value | L |
-| test_m1b demo | behavioural (node ids, DN ≥ 90, all ok); no hand pressure/head-loss value | L |
+| ~~test_m1b demo~~ | ~~no hand pressure/head-loss value~~ — DONE (MAIN H-W 2.44 m/km, head N11 = H_tank − 0.731 m) | – |
 | test_smoke | only checks `__version__` | L |

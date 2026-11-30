@@ -3,8 +3,7 @@
 ## Done
 - T0-T3: scaffold, trace v2 (+ `Recorder`), models, config loader, codes/bael91.py,
   validator + `python -m hydra_etudes validate`. docs/spec_00, M1-M6 from the pack.
-- T4 M1 hydraulics (§3.1-3.8). T5 M1b EPANET (§3.9). T6 M2 geometry (§5) + M3 loads
-  (§6-8). T7 M4 shaft statics + PyNite cross-check (§9.5.1-9.5.4).
+- T4 M1 (§3.1-3.8). T5 M1b EPANET (§3.9). T6 M2 (§5) + M3 (§6-8). T7 M4 shaft (§9.5.1-4).
 - T8 (Prompt 6): m5_rc_design.py (§9.1 roof flat/dome, §9.2 ring beams, §9.3 wall hoop
   bands + watertightness + base bending, §9.4 bottom slab envelope, §9.5.5 shaft annular
   ELU by fibre integration, bars + steel kg), m6_foundation.py (§10.1 Dr iterations,
@@ -33,7 +32,9 @@
   run with full PyNite. Stops when nothing fails, nothing can grow, or at 10.
 - Audit (docs/AUDIT.md): H items = M3 combos untraced, M5 slab/bottom ring, M6 raft
   steel + punching, M6 tests tautological. Fixed: trace, bael91, M1 (24-h balance
-  traced `M1.CAP.R.00-23`; `run(cfg, checks, materials)` no I/O when passed). 186 tests.
+  traced `M1.CAP.R.00-23`; `run(cfg, checks, materials)` no I/O when passed). M1b: tank
+  D/Hw from M2 (`run_demo(geo=)`, else M2 on the M1 volume), L_min/L_max traced, grid
+  ground factors + plot layout in epanet.yaml, hand MAIN head loss test. 190 tests.
 
 ## Next
 - Prompt 7: outputs (DXF, Excel quantities, Word note, EPANET/structure xlsx, pipeline).

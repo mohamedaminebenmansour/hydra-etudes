@@ -12,7 +12,8 @@ Part B  `run_demo(inp, res)`: builds a demo village network from the M1 results
 WNTR facts checked on the installed version (1.5.0): results are SI (m, m3/s);
 link `headloss` is a gradient (m/m); EpanetSimulator writes .inp/.rpt/.bin at its
 file prefix (we run it in a temporary folder); a new model writes .inp files in
-GPM unless `inpfile_units` / `units` is set (we use LPS).
+GPM unless `inpfile_units` / `units` is set (we use LPS). Tank elevation = Cr (M1);
+tank diameter D and max level Hw = M2 geometry (spec_M1b Part B).
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ from wntr.network.controls import Control, ControlAction, ValueCondition
 from hydra_etudes.config import load_config
 from hydra_etudes.m1_hydraulics import HydraulicsInput, HydraulicsResult, select_dn
 from hydra_etudes.m1_hydraulics import run as run_m1
+from hydra_etudes.m2_geometry import Geometry, GeometryInput
+from hydra_etudes.m2_geometry import run as run_m2
 from hydra_etudes.trace import CalcStep, check, step
 
 SECTION = "3.9"
@@ -214,8 +217,9 @@ def _build(
 
     # Source, inlet, tank
     main_len = float(g["main_length_m"])
-    wn.add_reservoir("SRC", base_head=plan.source_head_m, coordinates=(-2.5 * main_len, -main_len))
-    tank_xy = (-main_len, -main_len / 2)
+    xy = {k: (float(v[0]) * main_len, float(v[1]) * main_len)
+          for k, v in ecfg["layout_xy_per_main_length"].items()}  # fmt: skip
+    wn.add_reservoir("SRC", base_head=plan.source_head_m, coordinates=xy["SRC"])
     wn.add_tank(
         "TANK",
         elevation=plan.tank_elevation_m,
@@ -223,12 +227,12 @@ def _build(
         min_level=0.0,
         max_level=plan.Hw_m,
         diameter=plan.tank_diameter_m,
-        coordinates=tank_xy,
+        coordinates=xy["TANK"],
     )
     in_mat, in_d, in_c, in_dn = plan.inlet
     l_in = float(ecfg["source"]["inlet_length_m"])
     if plan.source_type == "pump":
-        wn.add_junction("PS", elevation=plan.source_head_m, coordinates=(-2 * main_len, -main_len))
+        wn.add_junction("PS", elevation=plan.source_head_m, coordinates=xy["PS"])
         wn.add_curve("PUMP_CURVE", "HEAD", [(plan.q_inlet_m3_s, plan.pump_head_m)])
         if plan.pump_pattern is not None:
             wn.add_pattern("PUMPING", plan.pump_pattern)
@@ -257,12 +261,15 @@ def _build(
     w = [1.0] * n_total if weights == "uniform" else [float(x) for x in weights]
     if len(w) != n_total:
         raise ValueError(f"junction_weights needs {n_total} values")
+    vf = [float(x) for x in g["variation_factors"]]
+    if len(vf) != n_total:
+        raise ValueError(f"grid.variation_factors needs {n_total} values")
     span = (nx - 1) + (ny - 1)
     for r in range(ny):
         for c in range(nx):
             frac = (r + c) / span if span else 1.0
             far = r == ny - 1 and c == nx - 1
-            var = 0.0 if far else g["variation_m"] * (((3 * r + 7 * c) % 5) - 2) / 2
+            var = 0.0 if far else g["variation_m"] * vf[r * nx + c]
             elev = min(plan.crit_level_m - g["drop_to_tank_m"] * (1 - frac) + var,
                        plan.crit_level_m)  # fmt: skip
             wn.add_junction(
@@ -303,12 +310,18 @@ def _grid_pipe_ids(nx: int, ny: int) -> list[str]:
 def run_demo(
     inp: HydraulicsInput,
     res: HydraulicsResult | None = None,
+    geo: Geometry | None = None,
     *,
     out_dir: Path | None = None,
     ecfg: Mapping[str, Any] | None = None,
     hcfg: Mapping[str, Any] | None = None,
+    gcfg: Mapping[str, Any] | None = None,
 ) -> tuple[EpanetResult, list[CalcStep]]:
-    """Demo village network from M1 results (spec_M1b Part B)."""
+    """Demo village network from M1 results and M2 geometry (spec_M1b Part B).
+
+    `geo` = M2 geometry; when None, M2 is run on the M1 tank volume (given volume,
+    else V_total) and the M1 tower height.
+    """
     t0 = time.perf_counter()
     ecfg = load_config("epanet") if ecfg is None else ecfg
     hcfg = load_config("hydraulics") if hcfg is None else hcfg
@@ -328,9 +341,15 @@ def run_demo(
         steps.append(s)
         return s.value
 
-    hw_ = lv.CTP_m - lv.Cr_m
-    d_tank = st("D_tank", "Tank diameter for the model", "D = sqrt(4 * S / pi)",
-                {"S": lv.S_m2}, lambda S: math.sqrt(4 * S / math.pi), "m")  # fmt: skip
+    if geo is None:
+        geo_in: dict[str, Any] = {"V_m3": inp.tank_volume_m3 or res.V_total_m3}
+        if inp.tower_height_m is not None:
+            geo_in["tower_height_m"] = inp.tower_height_m
+        geo, _ = run_m2(GeometryInput(**geo_in), cfg=gcfg)
+    d_tank = st("D_tank", "Tank diameter for the model (M2)", "D = D_M2", {"D_M2": geo.D_m},
+                lambda D_M2: D_M2, "m", note="internal diameter of M2 geometry")  # fmt: skip
+    hw_ = st("Hw_tank", "Tank max level for the model (M2)", "Hw = Hw_M2", {"Hw_M2": geo.Hw_m},
+             lambda Hw_M2: Hw_M2, "m", note="min level 0; init = ratio * Hw")  # fmt: skip
     basis = ecfg["demand_basis"]
     q_village = st("Q_village", f"Village base demand ({basis})", "Q = Q_day / 86400",
                    {"Q_day": float(getattr(res, basis))}, lambda Q_day: Q_day / 86400, "m3/s",
@@ -435,6 +454,15 @@ def run_demo(
 
     # Summary CalcSteps -----------------------------------------------------------
     margin = ecfg["tank_level_margin_m"]
+    h_tank = r.node["head"]["TANK"]
+    l_min = st("L_min", "Tank minimum level over the simulation", "L_min = H_tank_min - Cr",
+               {"H_tank_min": float(h_tank.min()), "Cr": lv.Cr_m},
+               lambda H_tank_min, Cr: H_tank_min - Cr, "m",
+               note=f"at {_hour(h_tank.idxmin())} h (EPANET)")  # fmt: skip
+    l_max = st("L_max", "Tank maximum level over the simulation", "L_max = H_tank_max - Cr",
+               {"H_tank_max": float(h_tank.max()), "Cr": lv.Cr_m},
+               lambda H_tank_max, Cr: H_tank_max - Cr, "m",
+               note=f"at {_hour(h_tank.idxmax())} h (EPANET)")  # fmt: skip
 
     def ck(id_: str, title: str, crit: str, lhs: float, rhs: float, unit: str, ls: str,
            rs: str, sense: Literal["<=", ">="], note: str) -> None:  # fmt: skip
@@ -452,10 +480,10 @@ def run_demo(
     t_vel = _hour(vel[worst_link].idxmax())
     ck("check_Vmax", "Highest velocity in the network", "V_high <= Vmax", v_worst, v_max, "m/s",
        "V_high", "Vmax", "<=", f"link {worst_link} at {t_vel} h")  # fmt: skip
-    ck("check_tank_empty", "Tank never empty", "L_min >= L_margin", float(level.min()), margin,
+    ck("check_tank_empty", "Tank never empty", "L_min >= L_margin", l_min, margin,
        "m", "L_min", "L_margin", ">=", f"at {_hour(level.idxmin())} h")  # fmt: skip
     ck("check_tank_overflow", "Tank never overflows", "L_max <= Hw - L_margin",
-       float(level.max()), hw_ - margin, "m", "L_max", "Hw - L_margin", "<=",
+       l_max, hw_ - margin, "m", "L_max", "Hw - L_margin", "<=",
        f"at {_hour(level.idxmax())} h; Hw = {hw_:.2f} m")  # fmt: skip
 
     result = EpanetResult(
@@ -463,8 +491,8 @@ def run_demo(
         tank_elevation_m=lv.Cr_m, tank_diameter_m=d_tank, Hw_m=hw_, pump_head_m=pump_head,
         village_demand_m3_s=q_village, peak_hour=_hour(peak_t), min_hour=_hour(min_t),
         nodes_peak=node_rows(peak_t), nodes_min=node_rows(min_t), links_peak=links_peak,
-        tank_level_series=series, tank_level_min_m=float(level.min()),
-        tank_level_max_m=float(level.max()), worst_pressure_node=worst_node,
+        tank_level_series=series, tank_level_min_m=l_min,
+        tank_level_max_m=l_max, worst_pressure_node=worst_node,
         worst_pressure_m=p_worst, max_pressure_node=max_node, max_pressure_m=p_high,
         worst_velocity_link=worst_link, worst_velocity_m_s=v_worst, p_min_m=p_min,
         p_max_m=p_max, files={}, runtime_s=0.0,

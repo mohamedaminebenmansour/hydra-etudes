@@ -42,6 +42,18 @@ grid:
   main_length_m: 300.0         # tank -> first grid node (distribution main)
   drop_to_tank_m: 5.0          # DEMO: far corner (critical user) is this much higher than the near corner
   variation_m: 0.5             # DEMO: deterministic +/- small ground variation
+  # DEMO: ground variation factor per junction (x variation_m), row by row, nx*ny values;
+  # the far corner (critical user) is forced to 0 so it stays at the critical ground level
+  variation_factors: [-1.0, 0.0, 1.0, -0.5,
+                      0.5, -1.0, 0.0, 1.0,
+                      -0.5, 0.5, -1.0, 0.0,
+                      1.0, -0.5, 0.5, 0.0]
+# Schematic plot coordinates (display only), as multiples of grid.main_length_m;
+# grid junction (r, c) is at (c * spacing, r * spacing)
+layout_xy_per_main_length:
+  SRC: [-2.5, -1.0]
+  PS: [-2.0, -1.0]
+  TANK: [-1.0, -0.5]
 network_material: pehd         # grid pipes; main and inlet use the M1 pipe materials
 min_dn_mm: 90                  # DEMO: smallest distribution DN
 design_velocity_m_s: 1.0       # grid DN sizing from peak flows (M1 logic)
