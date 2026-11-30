@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2",
     "pyyaml",
     "wntr",
+    "six",  # wntr 1.5.0 imports six without declaring it
     "PyniteFEA",
     "ezdxf",
     "openpyxl",

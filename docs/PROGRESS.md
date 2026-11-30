@@ -1,36 +1,37 @@
 # PROGRESS
 
 ## Done
-- T0-T2: scaffold, trace v2 (step/check, substituted), models, cached config,
-  codes/bael91.py aligned with spec_00 + spec_M5 §1.
+- T0-T2: scaffold, trace v2, models, cached config, codes/bael91.py (spec_M5 §1).
 - T3 (Prompt V): validator + registry + `python -m hydra_etudes validate`.
-- T4 (Prompt 2): m1_hydraulics.py per spec_M1: `run(HydraulicsInput) ->
-  (HydraulicsResult, steps)`, 62 CalcSteps sections 3.1-3.8 (needs, peak α·β
-  and Cp, losses, 24 h balance table, simplified V, levels, 4 pipes),
-  config/hydraulics.yaml (DEMO). ref_01 100 %, ref_02 hydraulics 6/6 exact
-  green (storage_total orange as designed). 78 tests pass. M1 runs in ~30 ms.
+- T4 (Prompt 2): m1_hydraulics.py (spec_M1), 62 CalcSteps §3.1-3.8, hydraulics.yaml.
+- T5 (Prompt 3): m1b_epanet.py (spec_M1b). Part A `validate_network("Net1")`:
+  EPANET vs WNTR diff 3e-5 m tank / 8e-5 m pressure, 0.06 s. Part B
+  `run_demo(inp, res, out_dir)`: source + pump/gravity inlet, tank (Cr, D, Hw),
+  4x4 looped grid, node tables peak/min hour, link table, tank series,
+  demo_village.inp + 3 PNG, 8 CalcSteps §3.9. config/epanet.yaml (DEMO).
+  ref_01, ref_04 100 %; ref_02 hydraulics green. 92 tests pass.
 
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
 - substituted: floats 3 s.f. half-up, ints as-is, `×`, `≤`, `≥`.
-- BAEL FP = min(2/3 fe, 110√(η ft28)) (spec_M5 §1). g weights 10 / seismic 9.81.
-- tests/reference = byte copy of the pack (never edit). Validator: exact RED
-  fails; GREY = not implemented; adapter exception = RED with message.
-- M1: Pn rounded to whole inhabitants (config round_population; thesis does it).
-  Losses (20 % DEMO) applied AFTER Qp: capacity (V_reg) and pipes use
-  Qmax_j_tot / Qp_tot; Qmax_j itself is without losses (matches ref_02).
-- Kmax_h: both α·β and Cp recorded, config peak_method picks; adapter returns α·β.
-  beta table lookup upper_row (thesis practice) or interpolate.
-- Hourly balance: supply 100/N %/h from pumping_start_hour; dV- = |min(0, R)|.
-- Levels need both ground levels (else skipped); Pmin from checks.yaml kPa /
-  γw; S = V_given / Hw (Hw from config until M2 exists).
-- Pipes: inlet Q = Qmax_j_tot/N_pump, outlet Qp_tot, overflow = inlet, drain
-  V/(N_d·3600). Next DN by internal diameter; too large -> largest DN + note.
-  Velocity checked on inlet/outlet only. Darcy (Swamee-Jain) or Hazen-Williams.
-- YAML trap: keys like 10001_50000 parse as ints -> class names lt_10k, 10k_50k…
-- Demo 100 m3 case: volume NOT OK (needs 293 m3) and fire reserve 120 m3 does not
-  fit in 100 m3 -> both checks red. Correct for the DEMO values, to discuss.
-- docs/spec_00 + spec_M1 copied from the pack; other specs still only in the pack.
+- tests/reference = byte copy of the pack (never edit). Only exact RED fails.
+- M1: Pn rounded; losses after Qp (capacity + pipes use totals); Kmax_h α·β or Cp.
+- wntr 1.5.0 facts (probed): results SI; link headloss = gradient m/m (×1000 for
+  m/km); EpanetSimulator leaves files at file_prefix -> temp dir; new models write
+  .inp in GPM -> inpfile_units + write_inpfile(units="LPS"); needs `six`.
+- M1b tank from M1: elevation Cr, Hw = CTP - Cr, D = sqrt(4S/pi) (M2 later).
+- Inlet level switches (stop 0.95 Hw / start 0.60 Hw) on pump or inlet pipe, so
+  "never overflows" is a real check. Pump = single-point curve at M1 inlet Q,
+  H = CTP - H_src + dH_in(H-W) + margin. Pumping hours -> pump speed pattern.
+- Grid: far corner = critical user level, ground drops towards the tank with small
+  deterministic variation. Demand = Qmoy_j (spec) × M1 hourly pattern ×24/100.
+  Grid DN: pass 1 at min DN 90, size each pipe on its peak flow (M1 select_dn),
+  pass 2 final. Main/inlet DN from M1 outlet/inlet pipes. H-W, C from hydraulics.yaml.
+- Link velocity_ok = None when idle; low grid velocities (< 0.5 m/s) shown in the
+  table, not a CalcStep check (min DN governs in small villages).
+- Runtime: run_demo ~0.6-0.8 s, but importing wntr + matplotlib costs ~3 s once
+  per process (not counted in runtime_s).
+- docs/spec_00, spec_M1, spec_M1b copied from the pack.
 
 ## Next
-- Prompt 3: M1b EPANET (wntr) + adapter ref_04.
+- Prompt 4: M2 geometry + M3 loads (adapters ref_03, ref_02 hoop/wind).

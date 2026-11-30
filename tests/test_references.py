@@ -27,3 +27,9 @@ def test_every_reference_file_is_loaded(report):
     ids = {s.ref_id for s in report.summaries}
     assert len(ids) == len(validation.reference_files())
     assert {"ref_01_bael_materials", "ref_02_sidi_khouiled_1000m3"} <= ids
+
+
+def test_ref_04_epanet_fully_green(report):
+    s = report.summary("ref_04_epanet_net1")
+    assert s.testable == 4
+    assert s.pct_green == pytest.approx(100.0), validation.summary_text(report)

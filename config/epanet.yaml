@@ -1,0 +1,47 @@
+# =====================================================================
+# epanet.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m1b_epanet (spec_M1b): demo village network simulated with WNTR/EPANET.
+# The network layout is a schematic demo, not a real village.
+# Units: SI (m, m3/s, s); pressures in m of water head.
+# =====================================================================
+meta:
+  status: DEMO
+
+# --- Simulation ------------------------------------------------------------
+duration_h: 24                 # 24 (option 72)
+hydraulic_timestep_s: 3600
+report_timestep_s: 3600
+pattern_timestep_s: 3600
+headloss: H-W                  # Hazen-Williams (C per material from hydraulics.yaml)
+inp_units: LPS                 # units written in the .inp file (EPANET GUI)
+
+# --- Demand ----------------------------------------------------------------
+demand_basis: Qmoy_j           # spec_M1b: Qmoy split by junction weights (Qmoy_j | Qmax_j | Qmax_j_total)
+junction_weights: uniform      # uniform | list of nx*ny weights (row by row)
+# daily pattern = hydraulics.yaml hourly_distribution_pct of the M1 class (multiplier = pct * 24 / 100)
+
+# --- Source and inlet ------------------------------------------------------
+source:
+  type: pump                   # pump (borehole) | gravity
+  head_relative_to_tank_ground_m: -20.0   # DEMO: borehole water level 20 m below tower ground
+  gravity_head_above_overflow_m: 10.0     # DEMO: gravity source head above overflow level
+  inlet_length_m: 500.0        # DEMO: source -> tank
+  pump_head_margin_m: 5.0      # DEMO: design head margin over static + inlet losses
+# Level switches on the inlet (pump or inlet pipe), as fractions of Hw
+tank_control:
+  stop_level_ratio: 0.95
+  start_level_ratio: 0.60
+tank_init_level_ratio: 0.5     # spec_M1b: init = 0.5 Hw
+tank_level_margin_m: 0.05      # "never empty" = level >= margin; "never overflows" = level <= Hw - margin
+
+# --- Village grid ----------------------------------------------------------
+grid:
+  nx: 4                        # 4 x 4 = 16 junctions (spec: 12-20)
+  ny: 4
+  spacing_m: 150.0             # spec: 100-200 m
+  main_length_m: 300.0         # tank -> first grid node (distribution main)
+  drop_to_tank_m: 5.0          # DEMO: far corner (critical user) is this much higher than the near corner
+  variation_m: 0.5             # DEMO: deterministic +/- small ground variation
+network_material: pehd         # grid pipes; main and inlet use the M1 pipe materials
+min_dn_mm: 90                  # DEMO: smallest distribution DN
+design_velocity_m_s: 1.0       # grid DN sizing from peak flows (M1 logic)

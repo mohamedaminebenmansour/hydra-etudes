@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 
-CONFIG_NAMES = ("materials", "demo_assumptions", "checks", "hydraulics")
+CONFIG_NAMES = ("materials", "demo_assumptions", "checks", "hydraulics", "epanet")
 
 
 def config_dir() -> Path:

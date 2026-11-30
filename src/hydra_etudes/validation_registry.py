@@ -86,13 +86,33 @@ def m1_hydraulics_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M1b EPANET validation (ref_04)
+# --------------------------------------------------------------------------- #
+
+
+def m1b_epanet_validation(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """EpanetSimulator vs WNTRSimulator on a library network (wntr imported lazily)."""
+    _reject_unknown(inputs, {"model", "duration_h", "hydraulic_timestep_s"}, "m1b_epanet")
+    from hydra_etudes import m1b_epanet
+
+    v = m1b_epanet.validate_network(
+        str(inputs.get("model", "Net1")),
+        float(inputs.get("duration_h", 24)),
+        int(inputs.get("hydraulic_timestep_s", 3600)),
+    )
+    if v.error:
+        raise RuntimeError(v.error)
+    return v.model_dump(exclude={"model", "duration_h", "error"})
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
 REGISTRY: dict[str, Adapter | None] = {
     "m5_rc_design.materials": m5_materials,
     "m1_hydraulics": m1_hydraulics_adapter,
-    "m1b_epanet.validation": None,  # Prompt 3 (ref_04)
+    "m1b_epanet.validation": m1b_epanet_validation,
     "m2_geometry": None,  # Prompt 4 (ref_03 geometry)
     "m3_loads.hoop_tension": None,  # Prompt 4 (ref_02, ref_03)
     "m3_loads.wind": None,  # Prompt 4 (ref_02 wind_nv65, ref_03 wind_factor)
