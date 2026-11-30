@@ -48,3 +48,35 @@ def test_all_implemented_exact_and_approx_items_green(report):
     for ref in ("ref_01_bael_materials", "ref_02_sidi_khouiled_1000m3", "ref_03_demo_100m3_hand",
                 "ref_04_epanet_net1"):  # fmt: skip
         assert report.summary(ref).pct_green == pytest.approx(100.0), ref
+
+
+# M2 / M3 adapters on the exact reference inputs (hand values in the reference files)
+
+
+def test_m2_m3_adapters_ref_03():
+    from hydra_etudes import validation_registry as vr
+
+    assert vr.m2_geometry_adapter({"D_m": 6.0, "Hw_m": 3.55})["V_m3"] == pytest.approx(
+        100.37, rel=0.002
+    )
+    hoop = vr.m3_hoop_adapter(
+        {"gamma_w_kN_m3": 10, "Hw_m": 3.55, "R_int_m": 3.0, "band_convention": "bottom_edge"}
+    )
+    assert hoop["T_base_kN_per_m"] == pytest.approx(106.5, rel=0.002)  # 10 * 3.55 * 3.00
+    h = vr.m3_housner_adapter({"D_m": 6.0, "H_m": 3.55, "g": 9.81})
+    assert h["hi_m"] == pytest.approx(0.375 * 3.55, rel=0.005)
+    assert h["Tc_s"] == pytest.approx(2.594, rel=0.005)
+    assert vr.m3_wind_adapter({"H_m": 20})["qH_over_q10"] == pytest.approx(1.1875)
+
+
+def test_m3_adapters_ref_02():
+    from hydra_etudes import validation_registry as vr
+
+    hoop = vr.m3_hoop_adapter(
+        {"gamma_w_kN_m3": 10, "Hw_m": 6.74, "R_int_m": 7.25, "band_height_m": 1.0}
+    )
+    assert hoop["T_max_kN_per_m"] == pytest.approx(488.65, rel=0.002)  # 10 * 6.74 * 7.25
+    # mid-band: 10 * (6.74 - 0.5) * 7.25 = 452.4
+    assert hoop["_alternatives"]["T_max_kN_per_m"]["mid_band"] == pytest.approx(452.4, rel=0.002)
+    w = vr.m3_wind_adapter({"q10_daN_m2": 70, "H_m": 32.7})
+    assert w["qH_daN_m2"] == pytest.approx(95.7, rel=0.005)  # 70 * 2.5 * 50.7 / 92.7

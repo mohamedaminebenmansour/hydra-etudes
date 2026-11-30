@@ -119,3 +119,51 @@ def test_from_project():
     )
     inp = m2.GeometryInput.from_project(p)
     assert inp.V_m3 == 100.0 and inp.tower_height_m == 20.0
+
+
+def test_element_area_and_centroid_steps(demo):
+    g, steps = demo
+    t = Trace()
+    t.add(*steps)
+    # wall: A = pi*(3.2^2 - 3^2) = 3.896 m2 ; V = 3.896 * 3.85 = 14.998 ; z = (20 + 23.85)/2
+    assert t.get("M2.EL.wall.A").value == pytest.approx(3.896, rel=REL)
+    assert t.get("M2.EL.wall.V").substituted == "V = 3.90 × 3.85"
+    assert t.get("M2.EL.wall.z").value == pytest.approx(21.925, rel=REL)
+    # shaft section pi*(3.6^2 - 3.1^2)/4 = 2.631 m2
+    assert t.get("M2.EL.shaft.A").value == pytest.approx(2.631, rel=REL)
+    for e in g.elements:
+        assert t.get(f"M2.EL.{e.name}.A").value == e.area_m2
+        assert t.get(f"M2.EL.{e.name}.z").value == e.z_centroid_m
+
+
+def test_characteristics_table(demo):
+    rows = demo[0].characteristics_table()
+    assert [r["element"] for r in rows] == [e.name for e in demo[0].elements]
+    raft = next(r for r in rows if r["element"] == "raft")
+    assert raft["A_m2"] == pytest.approx(40.715, rel=REL)  # pi*7.2^2/4
+    assert raft["z_centroid_m"] == pytest.approx(-1.6)
+
+
+def test_hw_exact_and_rounding(demo):
+    t = Trace()
+    t.add(*demo[1])
+    assert t.get("M2.GEO.Hw_exact").value == pytest.approx(3.537, rel=REL)  # 400/(pi*36)
+    cfg = copy.deepcopy(load_config("geometry"))
+    cfg["round_up_hw_m"] = 0
+    g, _ = m2.run(m2.GeometryInput(V_m3=100), cfg=cfg)
+    assert g.Hw_m == pytest.approx(3.537, rel=REL)
+    assert g.V_useful_m3 == pytest.approx(100.0, rel=1e-9)
+
+
+def test_tower_height_default_from_config():
+    g, steps = m2.run(m2.GeometryInput(V_m3=100))
+    assert g.tower_height_m == load_config("geometry")["default_tower_height_m"]
+    assert any(s.id == "M2.GEO.H" for s in steps)
+
+
+def test_dome_wind_width_from_config():
+    cfg = copy.deepcopy(load_config("geometry"))
+    cfg["roof"]["type"] = "dome"
+    cfg["roof"]["dome_wind_width_ratio"] = 0.5
+    g, _ = m2.run(m2.GeometryInput(V_m3=100), cfg=cfg)
+    assert g.element("roof").wind_width_m == pytest.approx(0.5 * 6.6)  # d_roof = 6 + 2*0.3

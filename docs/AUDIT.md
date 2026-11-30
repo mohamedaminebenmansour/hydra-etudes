@@ -1,6 +1,6 @@
 # AUDIT — code vs docs/spec_*.md (2026-11-30, audit only, no code changed)
 Legend: OK = matches spec · DIFF = differs from spec · MISS = missing · priority H/M/L.
-pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 190 passed. Validator: ref_01/03/04 100 % green;
+pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 203 passed. Validator: ref_01/03/04 100 % green;
 ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_tower_adopted, info).
 ## trace (spec_00 §3) + codes/bael91 (spec_M5 §1, ref_01)
 | Item | Status | P |
@@ -26,16 +26,16 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | Item | Status | P |
 |---|---|---|
 | D by ratio + Fonlladosa (both recorded), Hw, Hp, e(V), dome f_d/R_d, rings, shaft, raft | OK | – |
-| Element centroids z and areas are not CalcSteps (spec §4 "areas, volumes, centroid") | MISS | M |
-| Shaft L = H − t_b + d_f − t_r (spec: tower height − raft depth); Hw also rounded up; no note table | DIFF | L |
+| ~~Element centroids z and areas are not CalcSteps (spec §4 "areas, volumes, centroid")~~ — DONE (`EL.<el>.A`, `EL.<el>.V = A·t`, `EL.<el>.z`; `Element.area_m2`) | OK | – |
+| ~~Shaft L = H − t_b + d_f − t_r (spec: tower height − raft depth); Hw also rounded up; no note table~~ — DONE (L kept, step note maps it to the spec wording; `GEO.Hw_exact` = 4V/(πD²) then `GEO.Hw` rounded only if `round_up_hw_m` > 0; `Geometry.characteristics_table()`) | OK | – |
 ## m3_loads (spec_M3)
 | Item | Status | P |
 |---|---|---|
 | Take-down, G/zg empty+full, hoop bands (both conventions), NV65 wind, periods, Housner, spectrum, sloshing, ag=0 | OK | – |
-| Combination rows (N, V, M × EMPTY/FULL) produce **no CalcStep** (only 2 info steps) | MISS | H |
-| Empty-tank seismic: Sd(T_empty) and M_raft_empty computed without CalcStep | MISS | M |
-| Convective uses elastic Se (ξ 0.5 %, q = 1); spec writes Vc = mc·Sd(Tc), d_max with Sd | DIFF | M |
-| `TD.G_empty` / `TD.zg_empty` steps have no inputs → formula not substituted | DIFF | L |
+| ~~Combination rows (N, V, M × EMPTY/FULL) produce **no CalcStep**~~ — DONE (`COMB.G_sb`, `COMB.<name>.<EMPTY|FULL>.{N_sb,V_sb,M_sb,N_raft,V_raft,M_raft}`) | OK | – |
+| ~~Empty-tank seismic: Sd(T_empty) and M_raft_empty computed without CalcStep~~ — DONE (`SEIS.Sd_empty`, `SEIS.M_raft_empty`) | OK | – |
+| ~~Convective uses elastic Se; spec writes Vc = mc·Sd(Tc), d_max with Sd~~ — DONE (`SEIS.Sd_c` = design spectrum with η(0.5 %) and `behaviour_factor_q_convective`; `SEIS.eta_i` for 5 %; field `Sd_c_m_s2`) | OK | – |
+| ~~`TD.G_empty` / `TD.zg_empty` steps have no inputs~~ — DONE (inputs `W_<el>`, `z_<el>`, substituted) | OK | – |
 ## m4_structure (spec_M4)
 | Item | Status | P |
 |---|---|---|
@@ -66,9 +66,9 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | m5 `_rect_bending` | BAEL α = 1.25(1−√(1−2μ)), z = d(1−0.4α), clamp μ ≤ 0.5 | M |
 | m5 `_Annulus.forces` | pivot C at 3h/7, parabola 1−(1−ε/εc2)²; τ = 2V/A (thin annulus) | M |
 | m6 `_evaluate` | `1.33 * q` in the `sigma_max_133` branch | M |
-| m2 dome | wind width `2/3 * d_roof` | L |
+| ~~m2 dome~~ | ~~wind width `2/3 * d_roof`~~ — DONE (`roof.dome_wind_width_ratio`) | – |
 | ~~m1b `_build`~~ | ~~ground variation `((3r + 7c) % 5 − 2)/2`, layout coords 2.5/2 × main length~~ — DONE (`grid.variation_factors`, `layout_xy_per_main_length` in epanet.yaml) | – |
-| design_loop / m2 / m3 | defaults q_adm 200 kPa, tower 20 m, soil class "B" | L |
+| design_loop | default q_adm 200 kPa (m2 tower 20 m → `default_tower_height_m`, m3 soil "B" → `default_soil_class`: DONE) | L |
 ## Weak tests
 | Test | Issue | P |
 |---|---|---|
@@ -76,6 +76,6 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | test_design_loop demo | snapshot (2 iterations, Dr 10.45 m), no hand calc | M |
 | test_m5 shaft / totals / annulus | M_Rd only in a 10 % window, no hand As shaft; totals tautological; ratio band 0.90-1.0 | M |
 | test_m4 modal | FE vs Rayleigh only; M3 difference asserted as snapshot −5.19 % | L |
-| test_m3 wind | V hand-checked, M_shaft_base has no hand value | L |
+| ~~test_m3 wind~~ | ~~M_shaft_base has no hand value~~ — DONE (analytic 565.9 kNm; empty seismic V/M hand values) | – |
 | ~~test_m1b demo~~ | ~~no hand pressure/head-loss value~~ — DONE (MAIN H-W 2.44 m/km, head N11 = H_tank − 0.731 m) | – |
 | test_smoke | only checks `__version__` | L |

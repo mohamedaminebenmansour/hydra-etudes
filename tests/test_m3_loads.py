@@ -113,8 +113,9 @@ def test_seismic(demo):
     assert s.ag_m_s2 == pytest.approx(1.4715, rel=REL)  # 0.15 * 9.81
     assert s.Ti_s == pytest.approx(0.4412, rel=REL)  # 2 pi sqrt((61.61+130.45)/38950)
     assert s.Sd_i_m_s2 == pytest.approx(2.943, rel=REL)  # plateau: 1.4715*1.2*2.5/1.5
-    # Tc = 2.594 > TD = 2: Se = 1.4715*1.2*1.348*2.5*0.5*2.0/2.594^2 = 0.8847
-    assert s.Se_c_m_s2 == pytest.approx(0.8847, rel=REL)
+    # convective Sd (spec): Tc = 2.594 > TD = 2, q_c = 1, eta(0.5 %) = 1.348
+    # Sd = 1.4715*1.2*1.348*2.5*0.5*2.0/2.594^2 = 0.8847 (> 0.2 ag = 0.294)
+    assert s.Sd_c_m_s2 == pytest.approx(0.8847, rel=REL)
     assert s.Vi_kn == pytest.approx(565.2, rel=REL)  # 192.06 * 2.943
     assert s.Vc_kn == pytest.approx(33.65, rel=REL)  # 38.03 * 0.8847
     assert s.V_kn == pytest.approx(math.hypot(565.2, 33.65), rel=REL)
@@ -179,3 +180,71 @@ def test_steps_and_runtime(demo):
     assert t.modules() == ["M3"]
     assert all(s.section.split(".")[0] in ("6", "7", "8") for s in t.steps)
     assert all(s.reference for s in t.steps)
+
+
+def test_wind_moment_hand(demo):
+    # analytic: int 2.5(z+18)/(z+60) (z + 1.2) width dz over the 4 width zones = 1678.3 m3
+    # M_sb = 0.7 * 0.8028 * 0.6 * 1678.3 = 565.9 kNm (lever from the raft top, z = -1.2)
+    assert demo[0].wind.M_shaft_base_knm == pytest.approx(565.9, rel=REL)
+
+
+def test_seismic_empty_traced(demo):
+    s = demo[0].seismic
+    t = Trace()
+    t.add(*demo[1])
+    # T_empty = 2 pi sqrt(130.45 / 38950) = 0.3636 s -> plateau: Sd = 2.943
+    assert t.get("M3.SEIS.Sd_empty").value == pytest.approx(2.943, rel=REL)
+    assert s.V_empty_kn == pytest.approx(383.9, rel=REL)  # 130.45 * 2.943
+    # zg_container = 18326 / 845.18 = 21.683 -> z_s = 1.683 ; L = 20 + 1.2 = 21.2
+    # M = 383.9 * (21.2 + 1.683) = 8785 ; M_raft = 8785 + 383.9 * 0.8 = 9092
+    assert s.M_shaft_base_empty_knm == pytest.approx(8785, rel=REL)
+    assert t.get("M3.SEIS.M_raft_empty").value == pytest.approx(9092, rel=REL)
+    assert s.M_raft_empty_knm == t.get("M3.SEIS.M_raft_empty").value
+
+
+def test_convective_uses_design_spectrum(demo):
+    t = Trace()
+    t.add(*demo[1])
+    assert "M3.SEIS.Se_c" not in t
+    assert t.get("M3.SEIS.Vc").formula == "Vc = mc * Sd_c"
+    assert t.get("M3.SEIS.d_max").formula == "d = k_s * R * Sd_c / g"
+    assert t.get("M3.SEIS.eta_i").value == pytest.approx(1.0)  # sqrt(10/(5+5))
+    assert t.get("M3.SEIS.eta_c").value == pytest.approx(1.348, rel=REL)  # sqrt(10/5.5)
+
+
+def test_combination_rows_are_traced(demo):
+    t = Trace()
+    t.add(*demo[1])
+    rows = demo[0].combinations
+    for r in rows:
+        pre = f"M3.COMB.{r.name}.{r.case}"
+        assert t.get(f"{pre}.N_sb").value == r.N_shaft_base_kn
+        assert t.get(f"{pre}.V_sb").value == r.V_shaft_base_kn
+        assert t.get(f"{pre}.M_sb").value == r.M_shaft_base_knm
+        assert t.get(f"{pre}.N_raft").value == r.N_raft_kn
+        assert t.get(f"{pre}.V_raft").value == r.V_raft_kn
+        assert t.get(f"{pre}.M_raft").value == r.M_raft_knm
+    # ELU1 FULL: 1.35 * 2223.2 + 1.35 * 1003.7 + 1.5 * 59.31 (substituted, 3 s.f.)
+    s = t.get("M3.COMB.ELU1.FULL.N_sb")
+    assert s.value == pytest.approx(4445.3, rel=REL)
+    assert s.substituted.startswith("N = 1.35 × 2220 + 1.35 × 1000 + 1.50 × 59.3")
+    assert {r.case for r in rows} == {"EMPTY", "FULL"}
+
+
+def test_takedown_totals_substituted(demo):
+    t = Trace()
+    t.add(*demo[1])
+    g = t.get("M3.TD.G_empty")
+    assert g.inputs and "W_wall" in g.inputs and "W_raft" in g.inputs
+    assert "375" in g.substituted  # wall 374.95 kN
+    assert g.value == pytest.approx(3037.5, rel=REL)
+    zg = t.get("M3.TD.zg_empty")
+    # zg_empty = (18326 + 1378.03 * 9.275 + 814.30 * (-1.6)) / 3037.5 = 9.812
+    assert zg.value == pytest.approx(9.812, rel=REL)
+    assert "z_shaft" in zg.inputs
+
+
+def test_default_soil_class_from_config(geo):
+    a, _ = m3.run(geo, ag_g=0.15)
+    b, _ = m3.run(geo, ag_g=0.15, soil_class=load_config("seismic")["default_soil_class"])
+    assert a.seismic.V_kn == b.seismic.V_kn

@@ -8,8 +8,7 @@
   ELU by fibre integration, bars + steel kg), m6_foundation.py (§10.1 Dr iterations,
   §10.2 soil pressures, §10.3-10.4 overturning/sliding, §9.6 raft steel + punching),
   design_loop.py (M2->M6 resizing, max 10, §9.7). config rc_design + foundation.
-  ALL references 100 % green (ref_02 only info grey + inconsistent orange). 175 tests.
-  Demo: 2 iterations, raft 7.20 -> 10.45 m, ~9.4 t steel, loop 2.2 s.
+  All refs green (ref_02: 1 grey, 1 orange). Demo: 2 iter., raft 7.20 -> 10.45 m, ~9.4 t steel.
 
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
@@ -29,11 +28,12 @@
   uplift (e <= Dr/4, EC7 effective area); ELS/ELU need e <= Dr/8, sigma 3/4 <= q.
 - Loop: failing check id prefix -> dimension (+step); M6 raft fed back to M2; final
   run with full PyNite. Stops when nothing fails, nothing can grow, or at 10.
-- Audit (docs/AUDIT.md): H items = M3 combos untraced, M5 slab/bottom ring, M6 raft
-  steel + punching, M6 tests tautological. Fixed: trace, bael91, M1 (24-h balance
-  traced `M1.CAP.R.00-23`; `run(cfg, checks, materials)` no I/O when passed). M1b: tank
-  D/Hw from M2 (`run_demo(geo=)`, else M2 on the M1 volume), L_min/L_max traced, grid
-  ground factors + plot layout in epanet.yaml, hand MAIN head loss test. 190 tests.
+- Audit fixed (docs/AUDIT.md): trace, bael91, M1 (24-h balance `M1.CAP.R.00-23`, no I/O
+  when cfgs passed), M1b (tank D/Hw from M2, L_min/L_max traced, grid factors in config).
+  M2: element A/V/z steps + note table, Hw_exact, tower default + dome wind width in config.
+  M3: combos traced (`COMB.<c>.<EMPTY|FULL>.*`); convective Vc/Mc/d_max use Sd(Tc) (eta
+  0.5 %, q_c = 1, config); empty seismic Sd/M_raft traced; soil default in config. 203 tests.
 
 ## Next
+- Remaining audit H: M5 slab/bottom ring, M6 raft steel + punching, M6 tests tautological.
 - Prompt 7: outputs (DXF, Excel quantities, Word note, EPANET/structure xlsx, pipeline).

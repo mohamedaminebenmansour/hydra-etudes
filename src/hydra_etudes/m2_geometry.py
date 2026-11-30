@@ -35,7 +35,9 @@ class GeometryInput(BaseModel):
     V_m3: float | None = Field(default=None, gt=0, description="Required useful volume.")
     D_m: float | None = Field(default=None, gt=0, description="Imposed internal diameter.")
     Hw_m: float | None = Field(default=None, gt=0, description="Imposed water depth.")
-    tower_height_m: float = Field(default=20.0, gt=0, description="Ground -> tank floor.")
+    tower_height_m: float | None = Field(
+        default=None, gt=0, description="Ground -> tank floor (None = geometry.yaml default)."
+    )
     roof_type: RoofType | None = None
     support_type: Literal["shaft", "columns"] = "shaft"
     # dimension overrides (set by the design loop when a check fails; None = config)
@@ -71,6 +73,7 @@ class Element(BaseModel):
     z_bottom_m: float
     z_top_m: float
     z_centroid_m: float
+    area_m2: float  # section (prismatic) or middle surface (dome) area; V = A * thickness
     wind_width_m: float  # width exposed to wind (0 = not exposed)
 
 
@@ -101,6 +104,22 @@ class Geometry(BaseModel):
 
     def element(self, name: str) -> Element:
         return next(e for e in self.elements if e.name == name)
+
+    def characteristics_table(self) -> list[dict[str, Any]]:
+        """Note table "Caractéristiques géométriques": one row per element."""
+        return [
+            {
+                "element": e.name,
+                "group": e.group,
+                **{f"dim_{k}": v for k, v in e.dims.items()},
+                "A_m2": e.area_m2,
+                "V_m3": e.volume_m3,
+                "z_bottom_m": e.z_bottom_m,
+                "z_top_m": e.z_top_m,
+                "z_centroid_m": e.z_centroid_m,
+            }
+            for e in self.elements
+        ]
 
     def width_at(self, z: float) -> float:
         """Largest wind width of the elements covering level z."""
@@ -183,15 +202,30 @@ def run(
             "project input",
         )
     else:
-        hw = rec(
-            "GEO.Hw",
+        hw_exact = rec(
+            "GEO.Hw_exact",
             "5.1",
-            "Water depth",
-            "Hw = ceil(4 * V / (pi * D^2), step)",
-            {"V": inp.V_m3, "D": d, "step": c["round_up_hw_m"]},
-            lambda V, D, step: _round_up(4 * V / (pi * D**2), step),
+            "Water depth (spec formula)",
+            "Hw0 = 4 * V / (pi * D^2)",
+            {"V": inp.V_m3, "D": d},
+            lambda V, D: 4 * V / (pi * D**2),
             "m",
         )
+        step_hw = c["round_up_hw_m"]
+        if step_hw:
+            hw = rec(
+                "GEO.Hw",
+                "5.1",
+                "Water depth adopted (rounded up)",
+                "Hw = ceil(Hw0, step)",
+                {"Hw0": hw_exact, "step": step_hw},
+                lambda Hw0, step: _round_up(Hw0, step),
+                "m",
+                "geometry.yaml round_up_hw_m",
+            )
+        else:
+            hw = rec("GEO.Hw", "5.1", "Water depth adopted", "Hw = Hw0", {"Hw0": hw_exact},
+                     lambda Hw0: Hw0, "m")  # fmt: skip
     v_useful = rec(
         "GEO.V",
         "5.1",
@@ -249,7 +283,14 @@ def run(
         "m",
     )
 
-    h = inp.tower_height_m
+    if inp.tower_height_m is None:
+        h = rec("GEO.H", "5.1", "Tower height (ground -> tank floor, default)", "H = H_default",
+                {"H_default": c["default_tower_height_m"]}, lambda H_default: H_default, "m",
+                "geometry.yaml default_tower_height_m")  # fmt: skip
+    else:
+        h = rec("GEO.H", "5.1", "Tower height (ground -> tank floor)", "H = H_given",
+                {"H_given": inp.tower_height_m}, lambda H_given: H_given, "m",
+                "project input")  # fmt: skip
     t_b = c["bottom_slab_thickness_m"]
     if inp.bottom_slab_thickness_m is not None:
         t_b = inp.bottom_slab_thickness_m
@@ -277,6 +318,8 @@ def run(
         {"H": h, "t_b": t_b, "d_f": depth, "t_r": t_r},
         lambda H, t_b, d_f, t_r: H - t_b + d_f - t_r,
         "m",
+        note="spec 'tower height - raft depth': clear height between the raft top "
+        "(-d_f + t_r) and the underside of the bottom slab (H - t_b)",
     )
     if inp.raft_d_m is None:
         d_r = rec(
@@ -295,20 +338,38 @@ def run(
     # 5.2 Elements --------------------------------------------------------------
     elements: list[Element] = []
 
+    Formula = tuple[str, dict[str, float], Any]
+
     def add(
         name: str,
         group: Group,
         dims: dict[str, float],
-        v_formula: str,
-        v_vars: dict[str, float],
-        v_func: Any,
+        area: Formula,
+        t: float,
         z0: float,
         z1: float,
-        zc: float,
         width: float,
     ) -> None:
+        """Element: area A, volume V = A * t, centroid z = mid-height (3 CalcSteps)."""
+        a = rec(f"EL.{name}.A", "5.2", f"Area — {name}", *area, "m2")
         vol = rec(
-            f"EL.{name}.V", "5.2", f"Concrete volume — {name}", v_formula, v_vars, v_func, "m3"
+            f"EL.{name}.V",
+            "5.2",
+            f"Concrete volume — {name}",
+            "V = A * t",
+            {"A": a, "t": t},
+            lambda A, t: A * t,
+            "m3",
+        )
+        zc = rec(
+            f"EL.{name}.z",
+            "5.2",
+            f"Centroid height — {name}",
+            "z = (z_b + z_t) / 2",
+            {"z_b": z0, "z_t": z1},
+            lambda z_b, z_t: (z_b + z_t) / 2,
+            "m",
+            note="z = 0 at ground level",
         )
         elements.append(
             Element(
@@ -316,6 +377,7 @@ def run(
                 group=group,
                 dims=dims,
                 volume_m3=vol,
+                area_m2=a,
                 z_bottom_m=z0,
                 z_top_m=z1,
                 z_centroid_m=zc,
@@ -323,12 +385,15 @@ def run(
             )
         )
 
-    def annulus(r_in: float, width: float, height: float) -> tuple[str, dict[str, float], Any]:
+    def annulus(r_in: float, b: float) -> Formula:
         return (
-            "V = pi * ((r + b)^2 - r^2) * h",
-            {"r": r_in, "b": width, "h": height},
-            lambda r, b, h: pi * ((r + b) ** 2 - r**2) * h,
+            "A = pi * ((r + b)^2 - r^2)",
+            {"r": r_in, "b": b},
+            lambda r, b: pi * ((r + b) ** 2 - r**2),
         )
+
+    def disc(diam: float) -> Formula:
+        return "A = pi * D^2 / 4", {"D": diam}, lambda D: pi * D**2 / 4
 
     z_wall_top = h + hp
     z_ring_top = z_wall_top + rt_h
@@ -340,12 +405,10 @@ def run(
             "roof",
             "container",
             {"D": d_roof, "t": t_roof},
-            "V = pi * D^2 / 4 * t",
-            {"D": d_roof, "t": t_roof},
-            lambda D, t: pi * D**2 / 4 * t,
+            disc(d_roof),
+            t_roof,
             z_ring_top,
             z_ring_top + t_roof,
-            z_ring_top + t_roof / 2,
             d_roof,
         )
         z_top = z_ring_top + t_roof
@@ -369,97 +432,71 @@ def run(
             lambda r, f_d: (r**2 + f_d**2) / (2 * f_d),
             "m",
         )
+        # cap surface 2 pi R_d f_d; its centroid is at mid-rise (Archimedes)
         add(
             "roof",
             "container",
             {"R_d": r_d, "f_d": f_d, "t": t_d},
-            "V = 2 * pi * R_d * f_d * t",
-            {"R_d": r_d, "f_d": f_d, "t": t_d},
-            lambda R_d, f_d, t: 2 * pi * R_d * f_d * t,
+            (
+                "A = 2 * pi * R_d * f_d",
+                {"R_d": r_d, "f_d": f_d},
+                lambda R_d, f_d: 2 * pi * R_d * f_d,
+            ),
+            t_d,
             z_ring_top,
             z_ring_top + f_d,
-            z_ring_top + f_d / 2,
-            2 / 3 * d_roof,
+            c["roof"]["dome_wind_width_ratio"] * d_roof,
         )
         z_top = z_ring_top + f_d
     else:
         raise ValueError(f"Unknown roof type {roof_type!r}")
-    fo, va, fu = annulus(r_int, rt_b, rt_h)
     add(
         "top_ring_beam",
         "container",
         {"b": rt_b, "h": rt_h},
-        fo,
-        va,
-        fu,
+        annulus(r_int, rt_b),
+        rt_h,
         z_wall_top,
         z_ring_top,
-        z_wall_top + rt_h / 2,
         d + 2 * rt_b,
     )
-    fo, va, fu = annulus(r_int, e, hp)
     add(
         "wall",
         "container",
         {"e": e, "Hp": hp, "R_int": r_int},
-        fo,
-        va,
-        fu,
+        annulus(r_int, e),
+        hp,
         h,
         z_wall_top,
-        h + hp / 2,
         d_ext,
     )
-    fo, va, fu = annulus(r_int, rb_b, rb_h)
     add(
         "bottom_ring_beam",
         "container",
         {"b": rb_b, "h": rb_h},
-        fo,
-        va,
-        fu,
+        annulus(r_int, rb_b),
+        rb_h,
         h - rb_h,
         h,
-        h - rb_h / 2,
         d + 2 * rb_b,
     )
-    add(
-        "bottom_slab",
-        "container",
-        {"D": d, "t": t_b},
-        "V = pi * D^2 / 4 * t",
-        {"D": d, "t": t_b},
-        lambda D, t: pi * D**2 / 4 * t,
-        h - t_b,
-        h,
-        h - t_b / 2,
-        d,
-    )
+    add("bottom_slab", "container", {"D": d, "t": t_b}, disc(d), t_b, h - t_b, h, d)
     z_s0 = -depth + t_r
     add(
         "shaft",
         "shaft",
         {"D_ext": d_s, "t": t_s, "L": l_s},
-        "V = pi * (Ds^2 - (Ds - 2 * t)^2) / 4 * L",
-        {"Ds": d_s, "t": t_s, "L": l_s},
-        lambda Ds, t, L: pi * (Ds**2 - (Ds - 2 * t) ** 2) / 4 * L,
+        (
+            "A = pi * (Ds^2 - (Ds - 2 * t)^2) / 4",
+            {"Ds": d_s, "t": t_s},
+            lambda Ds, t: pi * (Ds**2 - (Ds - 2 * t) ** 2) / 4,
+        ),
+        l_s,
         z_s0,
         z_s0 + l_s,
-        z_s0 + l_s / 2,
         d_s,
     )
-    add(
-        "raft",
-        "foundation",
-        {"D": d_r, "t": t_r},
-        "V = pi * D^2 / 4 * t",
-        {"D": d_r, "t": t_r},
-        lambda D, t: pi * D**2 / 4 * t,
-        -depth,
-        z_s0,
-        -depth + t_r / 2,
-        0.0,
-    )
+    add("raft", "foundation", {"D": d_r, "t": t_r}, disc(d_r), t_r, -depth, z_s0, 0.0)
 
     geo = Geometry(
         D_ratio_m=d_ratio,

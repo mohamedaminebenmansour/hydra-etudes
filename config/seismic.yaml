@@ -8,6 +8,8 @@ meta:
 
 importance_factor: 1.0         # DEMO: project ag taken as the design value; EC8-4 class IV would be 1.4
 behaviour_factor_q: 1.5        # DEMO: elevated tank, low dissipation (impulsive)
+behaviour_factor_q_convective: 1.0   # EC8-4: convective response not reduced (q = 1)
+default_soil_class: B          # DEMO: used when the project gives no soil class
 damping_impulsive: 0.05
 damping_convective: 0.005
 eta_min: 0.55                  # EC8: eta = sqrt(10 / (5 + xi%)) >= 0.55

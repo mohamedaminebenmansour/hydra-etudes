@@ -11,8 +11,9 @@ diameter_method: ratio         # ratio (Hw/D) | fonlladosa (D = k * V^(1/3)); bo
 hw_over_d: 0.6                 # DEMO: usual 0.5-0.7
 fonlladosa_k: 1.405
 round_up_d_m: 0.05             # D rounded up to this step
-round_up_hw_m: 0.05            # Hw rounded up to this step
+round_up_hw_m: 0.05            # Hw rounded up to this step (0 = spec value 4V/(pi D^2), unrounded)
 freeboard_m: 0.30              # DEMO: usual 0.3-0.5
+default_tower_height_m: 20.0   # DEMO: ground -> tank floor when the input gives none
 
 wall_thickness:                # first row with V <= max_volume_m3 (null = any)
   - {max_volume_m3: 200,  e_m: 0.20}
@@ -24,6 +25,7 @@ roof:
   flat_thickness_m: 0.15
   dome_rise_ratio: 0.125       # f_d = ratio * D (D/10 = 0.10 ... D/8 = 0.125)
   dome_thickness_m: 0.10
+  dome_wind_width_ratio: 0.666667   # DEMO: wind width of the dome = ratio * roof diameter (2/3)
 top_ring_beam: {b_m: 0.30, h_m: 0.30}
 bottom_ring_beam: {b_m: 0.40, h_m: 0.50}
 shaft:

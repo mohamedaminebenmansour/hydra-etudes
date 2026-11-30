@@ -163,12 +163,12 @@ def _build_model(geom: Geometry, loads: LoadsResult, cfgs: Mapping[str, Any]) ->
     if s is not None:
         zf = geom.z_floor_m
         z_s = zf + (td.zg_container_m - zf)
-        sd_e = s.V_empty_kn / s.ms_t
+        sd_e = s.Sd_empty_m_s2
         seis = {
             "EI_FULL": _PointLoads(
                 z=[zf + s.hi_m, z_s], h=[s.mi_t * s.Sd_i_m_s2, s.ms_t * s.Sd_i_m_s2]
             ),
-            "EC_FULL": _PointLoads(z=[zf + s.hc_m], h=[s.mc_t * s.Se_c_m_s2]),
+            "EC_FULL": _PointLoads(z=[zf + s.hc_m], h=[s.mc_t * s.Sd_c_m_s2]),
             "EI_EMPTY": _PointLoads(z=[z_s], h=[s.ms_t * sd_e]),
         }
     z_b = -geom.raft_depth_m + geom.raft_thickness_m

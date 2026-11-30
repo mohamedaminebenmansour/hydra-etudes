@@ -105,6 +105,9 @@ class SeismicResult(BaseModel):
     TC: float
     TD: float
     q: float
+    q_convective: float
+    eta_i: float
+    eta_c: float
     m_water_t: float
     mi_t: float
     mc_t: float
@@ -114,7 +117,7 @@ class SeismicResult(BaseModel):
     Ti_s: float
     Tc_s: float
     Sd_i_m_s2: float
-    Se_c_m_s2: float
+    Sd_c_m_s2: float
     Vi_kn: float
     Vc_kn: float
     V_kn: float
@@ -124,6 +127,7 @@ class SeismicResult(BaseModel):
     M_raft_knm: float
     d_max_m: float
     T_empty_s: float
+    Sd_empty_m_s2: float
     V_empty_kn: float
     M_shaft_base_empty_knm: float
     M_raft_empty_knm: float
@@ -289,27 +293,24 @@ def housner_ratios(
     return {"mi_over_m": mi, "mc_over_m": mc, "hi_m": hi, "hc_m": hc, "Tc_s": tc}
 
 
-def spectrum_elastic(
-    t: float, ag: float, soil: Mapping[str, float], eta: float, plateau: float
-) -> float:
-    """EC8 elastic spectrum Se(T) [m/s2]."""
-    s, tb, tc, td = soil["S"], soil["TB"], soil["TC"], soil["TD"]
-    if t <= tb:
-        return ag * s * (1 + t / tb * (plateau * eta - 1))
-    if t <= tc:
-        return ag * s * eta * plateau
-    if t <= td:
-        return ag * s * eta * plateau * tc / t
-    return ag * s * eta * plateau * tc * td / t**2
+def damping_eta(xi: float, eta_min: float) -> float:
+    """EC8: eta = max(sqrt(10 / (5 + xi)), eta_min), xi in %."""
+    return max(math.sqrt(10 / (5 + xi)), eta_min)
 
 
 def spectrum_design(
-    t: float, ag: float, soil: Mapping[str, float], q: float, scfg: Mapping[str, Any]
+    t: float,
+    ag: float,
+    soil: Mapping[str, float],
+    q: float,
+    scfg: Mapping[str, Any],
+    eta: float = 1.0,
 ) -> float:
-    """EC8 design spectrum Sd(T) [m/s2] with behaviour factor q."""
+    """EC8 design spectrum Sd(T) [m/s2] with behaviour factor q and damping
+    correction eta (eta = 1 at 5 %; spec_M3 §4: 5 % impulsive, 0.5 % convective)."""
     s, tb, tc, td = soil["S"], soil["TB"], soil["TC"], soil["TD"]
     p, lo, beta = (
-        scfg["spectrum"]["plateau"],
+        scfg["spectrum"]["plateau"] * eta,
         scfg["spectrum"]["low_period"],
         scfg["beta_lower_bound"],
     )
@@ -331,7 +332,7 @@ def run(
     geom: Geometry,
     *,
     ag_g: float = 0.0,
-    soil_class: str = "B",
+    soil_class: str | None = None,
     q10_kpa: float | None = None,
     E_mpa: float | None = None,
     cfgs: Mapping[str, Mapping[str, Any]] | None = None,
@@ -360,7 +361,8 @@ def run(
     wind = _wind(geom, wcfg, q10_kpa, rec)
     e_mpa = E_mpa if E_mpa is not None else float(bael91.eij(mat=mat).value)
     per = _periods(geom, td, e_mpa, g_w, scfg, mat, rec)
-    seis = _seismic(geom, td, per, ag_g, soil_class, g_w, g_s, scfg, mat, rec)
+    soil = soil_class if soil_class is not None else scfg["default_soil_class"]
+    seis = _seismic(geom, td, per, ag_g, soil, g_w, g_s, scfg, mat, rec)
     combos = _combinations(td, wind, seis, cfg("combinations"), rec)
     return LoadsResult(
         takedown=td, hoop=hoop, wind=wind, periods=per, seismic=seis, combinations=combos
@@ -441,23 +443,24 @@ def _takedown(
     zg_cont = sum(r.weight_kn * r.z_m for r in cont) / g_cont
     g_shaft = sum(r.weight_kn for r in by_group("shaft"))
     g_raft = sum(r.weight_kn for r in by_group("foundation"))
+    w_vars = {f"W_{r.name}": r.weight_kn for r in rows}
+    z_vars = {f"z_{r.name}": r.z_m for r in rows}
     g_empty = rec(
         "TD.G_empty",
         "6.1",
         "Total weight, tank empty",
-        "G_empty = sum(W_i)",
-        {},
-        lambda: sum(r.weight_kn for r in rows),
+        "G_empty = " + " + ".join(w_vars),
+        w_vars,
+        lambda **w: sum(w.values()),
         "kN",
     )
-    m_empty = sum(r.weight_kn * r.z_m for r in rows)
     zg_e = rec(
         "TD.zg_empty",
         "6.1",
         "Centre of gravity, tank empty",
-        "zg = sum(W_i * z_i) / G_empty",
-        {"G_empty": g_empty},
-        lambda G_empty: m_empty / G_empty,
+        "zg = (" + " + ".join(f"W_{r.name} * z_{r.name}" for r in rows) + ") / G_empty",
+        {**w_vars, **z_vars, "G_empty": g_empty},
+        lambda G_empty, **kw: sum(kw[f"W_{r.name}"] * kw[f"z_{r.name}"] for r in rows) / G_empty,
         "m",
     )
     g_full = rec(
@@ -824,36 +827,47 @@ def _seismic(
         "s",
     )
     q = scfg["behaviour_factor_q"]
+    q_c = scfg["behaviour_factor_q_convective"]
+    eta_i = rec(
+        "SEIS.eta_i",
+        "8.4",
+        "Damping correction, impulsive",
+        "eta = max(sqrt(10 / (5 + xi)), eta_min)",
+        {"xi": scfg["damping_impulsive"] * 100, "eta_min": scfg["eta_min"]},
+        damping_eta,
+        "-",
+        ref,
+    )
     sd_i = rec(
         "SEIS.Sd_i",
         "8.4",
-        "Design spectrum at Ti (5 %, q)",
-        "Sd = Sd_EC8(Ti, ag, S, q)",
-        {"Ti": ti, "ag": ag, "S": soil["S"], "q": q},
-        lambda Ti, ag, S, q: spectrum_design(Ti, ag, soil, q, scfg),
+        "Design spectrum at Ti (impulsive damping, q)",
+        "Sd = Sd_EC8(Ti, ag, S, q, eta)",
+        {"Ti": ti, "ag": ag, "S": soil["S"], "q": q, "eta": eta_i},
+        lambda Ti, ag, S, q, eta: spectrum_design(Ti, ag, soil, q, scfg, eta),
         "m/s2",
         ref,
     )
-    xi_c = scfg["damping_convective"] * 100
     eta_c = rec(
         "SEIS.eta_c",
         "8.4",
         "Damping correction, convective",
         "eta = max(sqrt(10 / (5 + xi)), eta_min)",
-        {"xi": xi_c, "eta_min": scfg["eta_min"]},
-        lambda xi, eta_min: max(math.sqrt(10 / (5 + xi)), eta_min),
+        {"xi": scfg["damping_convective"] * 100, "eta_min": scfg["eta_min"]},
+        damping_eta,
         "-",
         ref,
     )
-    se_c = rec(
-        "SEIS.Se_c",
+    sd_c = rec(
+        "SEIS.Sd_c",
         "8.4",
-        "Elastic spectrum at Tc (0.5 %)",
-        "Se = Se_EC8(Tc, ag, S, eta)",
-        {"Tc": hr["Tc_s"], "ag": ag, "S": soil["S"], "eta": eta_c},
-        lambda Tc, ag, S, eta: spectrum_elastic(Tc, ag, soil, eta, scfg["spectrum"]["plateau"]),
+        "Design spectrum at Tc (convective damping, q_c)",
+        "Sd = Sd_EC8(Tc, ag, S, q_c, eta)",
+        {"Tc": hr["Tc_s"], "ag": ag, "S": soil["S"], "q_c": q_c, "eta": eta_c},
+        lambda Tc, ag, S, q_c, eta: spectrum_design(Tc, ag, soil, q_c, scfg, eta),
         "m/s2",
         ref,
+        note="EC8-4: convective response with q_c (seismic.yaml behaviour_factor_q_convective)",
     )
     vi = rec(
         "SEIS.Vi",
@@ -868,9 +882,9 @@ def _seismic(
         "SEIS.Vc",
         "8.5",
         "Convective base shear",
-        "Vc = mc * Se_c",
-        {"mc": mc, "Se_c": se_c},
-        lambda mc, Se_c: mc * Se_c,
+        "Vc = mc * Sd_c",
+        {"mc": mc, "Sd_c": sd_c},
+        lambda mc, Sd_c: mc * Sd_c,
         "kN",
     )
     v = rec(
@@ -899,9 +913,9 @@ def _seismic(
         "SEIS.Mc",
         "8.5",
         "Convective moment at shaft base",
-        "Mc = mc * (L + hc) * Se_c",
-        {"mc": mc, "L": lev, "hc": hr["hc_m"], "Se_c": se_c},
-        lambda mc, L, hc, Se_c: mc * (L + hc) * Se_c,
+        "Mc = mc * (L + hc) * Sd_c",
+        {"mc": mc, "L": lev, "hc": hr["hc_m"], "Sd_c": sd_c},
+        lambda mc, L, hc, Sd_c: mc * (L + hc) * Sd_c,
         "kNm",
     )
     m_sb = rec(
@@ -926,9 +940,9 @@ def _seismic(
         "SEIS.d_max",
         "8.6",
         "Sloshing wave height",
-        "d = k_s * R * Se_c / g",
-        {"k_s": scfg["housner"]["slosh_k"], "R": geom.R_int_m, "Se_c": se_c, "g": g_s},
-        lambda k_s, R, Se_c, g: k_s * R * Se_c / g,
+        "d = k_s * R * Sd_c / g",
+        {"k_s": scfg["housner"]["slosh_k"], "R": geom.R_int_m, "Sd_c": sd_c, "g": g_s},
+        lambda k_s, R, Sd_c, g: k_s * R * Sd_c / g,
         "m",
         ref,
     )
@@ -953,7 +967,16 @@ def _seismic(
         lambda ms, K: 2 * PI * math.sqrt(ms / K),
         "s",
     )
-    sd_e = spectrum_design(t_e, ag, soil, q, scfg)
+    sd_e = rec(
+        "SEIS.Sd_empty",
+        "8.7",
+        "Design spectrum at T_empty (impulsive damping, q)",
+        "Sd = Sd_EC8(T, ag, S, q, eta)",
+        {"T": t_e, "ag": ag, "S": soil["S"], "q": q, "eta": eta_i},
+        lambda T, ag, S, q, eta: spectrum_design(T, ag, soil, q, scfg, eta),
+        "m/s2",
+        ref,
+    )
     v_e = rec(
         "SEIS.V_empty",
         "8.7",
@@ -972,6 +995,15 @@ def _seismic(
         lambda ms, L, z_s, Sd: ms * (L + z_s) * Sd,
         "kNm",
     )
+    m_re = rec(
+        "SEIS.M_raft_empty",
+        "8.7",
+        "Seismic moment at raft underside, tank empty",
+        "M_r = M + V * t_r",
+        {"M": m_e, "V": v_e, "t_r": geom.raft_thickness_m},
+        lambda M, V, t_r: M + V * t_r,
+        "kNm",
+    )
     return SeismicResult(
         ag_m_s2=ag,
         S=soil["S"],
@@ -979,6 +1011,9 @@ def _seismic(
         TC=soil["TC"],
         TD=soil["TD"],
         q=q,
+        q_convective=q_c,
+        eta_i=eta_i,
+        eta_c=eta_c,
         m_water_t=m_w,
         mi_t=mi,
         mc_t=mc,
@@ -988,7 +1023,7 @@ def _seismic(
         Ti_s=ti,
         Tc_s=hr["Tc_s"],
         Sd_i_m_s2=sd_i,
-        Se_c_m_s2=se_c,
+        Sd_c_m_s2=sd_c,
         Vi_kn=vi,
         Vc_kn=vc,
         V_kn=v,
@@ -998,9 +1033,10 @@ def _seismic(
         M_raft_knm=m_rf,
         d_max_m=d_max,
         T_empty_s=t_e,
+        Sd_empty_m_s2=sd_e,
         V_empty_kn=v_e,
         M_shaft_base_empty_knm=m_e,
-        M_raft_empty_knm=m_e + v_e * geom.raft_thickness_m,
+        M_raft_empty_knm=m_re,
     )
 
 
@@ -1029,7 +1065,15 @@ def _combinations(
             "Accidental combinations",
             "no seismic action: accidental combinations not evaluated",
         )
-    g_sb = td.G_container_kn + td.G_shaft_kn  # weight above the shaft base section
+    g_sb = rec(
+        "COMB.G_sb",
+        "6.3",
+        "Self weight above the shaft base section",
+        "G_sb = G_c + G_s",
+        {"G_c": td.G_container_kn, "G_s": td.G_shaft_kn},
+        lambda G_c, G_s: G_c + G_s,
+        "kN",
+    )
     rows = []
     for c in ccfg["combinations"]:
         if c["E"] and seis is None:
@@ -1042,19 +1086,53 @@ def _combinations(
                 ve, mse, mre = seis.V_kn, seis.M_shaft_base_knm, seis.M_raft_knm
             else:
                 ve, mse, mre = seis.V_empty_kn, seis.M_shaft_base_empty_knm, seis.M_raft_empty_knm
-            n_sb = c["G"] * g_sb + c["Wa"] * wa + c["Q"] * td.Q_live_kn
-            v_ = c["W"] * wind.V_kn + c["E"] * ve
+            pre = f"COMB.{c['name']}.{case}"
+            sec = "6.3"
+            ttl = f"{c['name']} ({c['type']}), tank {case.lower()}"
+            ref = "combinations.yaml"
+            fw = {"gW": c["W"], "gE": c["E"]}
+            n_sb = rec(
+                f"{pre}.N_sb", sec, f"{ttl} — N at shaft base",
+                "N = gG * G_sb + gWa * Wa + gQ * Q",
+                {"gG": c["G"], "G_sb": g_sb, "gWa": c["Wa"], "Wa": wa, "gQ": c["Q"],
+                 "Q": td.Q_live_kn},
+                lambda gG, G_sb, gWa, Wa, gQ, Q: gG * G_sb + gWa * Wa + gQ * Q, "kN", ref,
+            )  # fmt: skip
+            v_sb = rec(
+                f"{pre}.V_sb", sec, f"{ttl} — V at shaft base", "V = gW * Vw + gE * VE",
+                {**fw, "Vw": wind.V_kn, "VE": ve},
+                lambda gW, gE, Vw, VE: gW * Vw + gE * VE, "kN", ref,
+            )  # fmt: skip
+            m_sb = rec(
+                f"{pre}.M_sb", sec, f"{ttl} — M at shaft base", "M = gW * Mw + gE * ME",
+                {**fw, "Mw": wind.M_shaft_base_knm, "ME": mse},
+                lambda gW, gE, Mw, ME: gW * Mw + gE * ME, "kNm", ref,
+            )  # fmt: skip
+            n_rf = rec(
+                f"{pre}.N_raft", sec, f"{ttl} — N at raft underside", "N_r = N + gG * G_r",
+                {"N": n_sb, "gG": c["G"], "G_r": td.G_raft_kn},
+                lambda N, gG, G_r: N + gG * G_r, "kN", ref,
+            )  # fmt: skip
+            v_rf = rec(
+                f"{pre}.V_raft", sec, f"{ttl} — V at raft underside", "V_r = V",
+                {"V": v_sb}, lambda V: V, "kN", ref,
+            )  # fmt: skip
+            m_rf = rec(
+                f"{pre}.M_raft", sec, f"{ttl} — M at raft underside", "M_r = gW * Mw_r + gE * ME_r",
+                {**fw, "Mw_r": wind.M_raft_knm, "ME_r": mre},
+                lambda gW, gE, Mw_r, ME_r: gW * Mw_r + gE * ME_r, "kNm", ref,
+            )  # fmt: skip
             rows.append(
                 CombinationRow(
                     name=c["name"],
                     type=c["type"],
                     case=case,
                     N_shaft_base_kn=n_sb,
-                    V_shaft_base_kn=v_,
-                    M_shaft_base_knm=c["W"] * wind.M_shaft_base_knm + c["E"] * mse,
-                    N_raft_kn=n_sb + c["G"] * td.G_raft_kn,
-                    V_raft_kn=v_,
-                    M_raft_knm=c["W"] * wind.M_raft_knm + c["E"] * mre,
+                    V_shaft_base_kn=v_sb,
+                    M_shaft_base_knm=m_sb,
+                    N_raft_kn=n_rf,
+                    V_raft_kn=v_rf,
+                    M_raft_knm=m_rf,
                 )
             )
     return rows

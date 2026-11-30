@@ -80,7 +80,7 @@ def test_statics_seismic_at_top(demo, loads, geo):
     mi = s.mi_t * s.Sd_i_m_s2 * (20 + s.hi_m - z_t) + s.ms_t * s.Sd_i_m_s2 * (
         td.zg_container_m - z_t
     )
-    mc = s.mc_t * s.Se_c_m_s2 * (20 + s.hc_m - z_t)
+    mc = s.mc_t * s.Sd_c_m_s2 * (20 + s.hc_m - z_t)
     assert _row(res, "ACC1", "FULL", x=20.95).M_knm == pytest.approx(math.hypot(mi, mc), rel=REL)
     assert _row(res, "ACC1", "FULL", x=20.95).V_kn == pytest.approx(s.V_kn, rel=REL)
 
