@@ -32,5 +32,8 @@
   run with full PyNite. Stops when nothing fails, nothing can grow, or at 10.
 - docs/spec_00, M1-M6 copied from the pack (spec_outputs not yet).
 
+- Audit (docs/AUDIT.md): 175 passed; H items = M3 combos untraced, M5 slab/bottom ring,
+  M6 raft steel + punching, M6 tests tautological.
+
 ## Next
 - Prompt 7: outputs (DXF, Excel quantities, Word note, EPANET/structure xlsx, pipeline).
