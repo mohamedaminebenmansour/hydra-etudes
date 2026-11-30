@@ -1,0 +1,22 @@
+# =====================================================================
+# checks.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Acceptance limits used by verification steps (CalcStep.check).
+# Units: SI; the unit is in each key's suffix ("-" = dimensionless).
+# =====================================================================
+meta:
+  status: DEMO
+
+hydraulics:
+  min_service_pressure_kpa: 100.0  # DEMO: 1 bar minimum at critical user
+  max_service_pressure_kpa: 600.0  # DEMO: 6 bar maximum static pressure
+
+structure:
+  max_crack_width_m: 0.0002        # EN 1992-3 7.3.1 tightness class 1 (0.2 mm)
+  max_steel_stress_sls_mpa: 240.0  # DEMO: SLS steel stress limit for tightness
+  max_utilisation: 1.0             # design value / resistance <= 1.0
+
+stability:
+  min_overturning_factor: 1.5      # DEMO: M_stab / M_overturn
+  min_sliding_factor: 1.5          # DEMO: H_resist / H_act
+  max_soil_utilisation: 1.0        # sigma_max / q_adm
+  max_eccentricity_ratio: 0.1667   # e / B <= 1/6 (no uplift under footing)
