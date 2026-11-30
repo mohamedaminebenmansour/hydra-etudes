@@ -525,6 +525,21 @@ def _takedown(
 # 7.1-7.2 ----------------------------------------------------------------------
 
 
+def wind_slices(
+    geom: Geometry, wcfg: Mapping[str, Any], delta: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Wind slices from ground to top: (mid-heights z [m], force of each slice per kPa
+    of q10 [kN/kPa]) = qH(z)/q10 * Ks * Km * delta * beta * Ct * width(z) * dz."""
+    h_top = geom.z_top_m
+    n = max(1, math.ceil(h_top / wcfg["dz_m"]))
+    zs = (np.arange(n) + 0.5) * (h_top / n)
+    widths = np.array([geom.width_at(z) for z in zs])
+    coef = wcfg["Ks"] * wcfg["Km"] * delta * wcfg["beta"] * wcfg["Ct"]
+    hf = wcfg["height_factor"]
+    kz = hf["a"] * (zs + hf["b"]) / (zs + hf["c"])
+    return zs, kz * coef * widths * (h_top / n)
+
+
 def _wind(
     geom: Geometry, wcfg: Mapping[str, Any], q10_kpa: float | None, rec: Recorder
 ) -> WindResult:
@@ -582,13 +597,8 @@ def _wind(
         "wind.yaml delta_table",
     )
 
-    dz = wcfg["dz_m"]
-    n = max(1, math.ceil(h_top / dz))
-    zs = (np.arange(n) + 0.5) * (h_top / n)
-    widths = np.array([geom.width_at(z) for z in zs])
-    coef = wcfg["Ks"] * wcfg["Km"] * delta * wcfg["beta"] * wcfg["Ct"]
-    kz = hf["a"] * (zs + hf["b"]) / (zs + hf["c"])
-    t = kz * coef * widths * (h_top / n)  # force of each slice per kPa of q10
+    zs, t = wind_slices(geom, wcfg, delta)
+    n = len(zs)
     z_sb = -geom.raft_depth_m + geom.raft_thickness_m
     z_rf = -geom.raft_depth_m
     unit_v, unit_ms, unit_mr = (

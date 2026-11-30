@@ -25,6 +25,7 @@ CONFIG_NAMES = (
     "wind",
     "seismic",
     "combinations",
+    "structure",
 )
 
 

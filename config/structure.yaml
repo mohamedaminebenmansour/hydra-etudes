@@ -1,0 +1,16 @@
+# =====================================================================
+# structure.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# M4 structural analysis of the support (spec_M4).
+# =====================================================================
+meta:
+  status: DEMO
+
+section_step_m: 2.0            # internal forces at sections every 2 m from the shaft base (+ top)
+poisson: 0.2                   # concrete Poisson ratio (G = E / (2 (1 + nu)))
+fe_tolerance_pct: 1.0          # PyNite base results vs statics
+period_tolerance_pct: 5.0      # PyNite modal vs T = 2 pi sqrt(m/K)
+rayleigh_shaft_mass_fraction: 0.235714   # 33/140: share of a uniform cantilever's mass acting at its top
+                                         # (M3 uses 1/3, a common simplification; the difference is reported)
+displacement_limit_ratio: 500  # top displacement under wind (ELS): delta <= H / 500
+displacement_combination: ELS2 # ELS combination with wind, case FULL
+pdelta: true                   # also run P-Delta on the FULL wind combinations and report the amplification
