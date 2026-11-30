@@ -28,6 +28,7 @@ CONFIG_NAMES = (
     "structure",
     "rc_design",
     "foundation",
+    "outputs",
 )
 
 
