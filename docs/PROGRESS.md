@@ -2,7 +2,7 @@
 
 ## Done
 - T0-T3: scaffold, trace v2 (+ `Recorder`), models, config loader, codes/bael91.py,
-  validator + `python -m hydra_etudes validate`.
+  validator + `python -m hydra_etudes validate`. docs/spec_00, M1-M6 from the pack.
 - T4 M1 hydraulics (§3.1-3.8). T5 M1b EPANET (§3.9). T6 M2 geometry (§5) + M3 loads
   (§6-8). T7 M4 shaft statics + PyNite cross-check (§9.5.1-9.5.4).
 - T8 (Prompt 6): m5_rc_design.py (§9.1 roof flat/dome, §9.2 ring beams, §9.3 wall hoop
@@ -31,9 +31,9 @@
   uplift (e <= Dr/4, EC7 effective area); ELS/ELU need e <= Dr/8, sigma 3/4 <= q.
 - Loop: failing check id prefix -> dimension (+step); M6 raft fed back to M2; final
   run with full PyNite. Stops when nothing fails, nothing can grow, or at 10.
-- docs/spec_00, M1-M6 copied from the pack (spec_outputs not yet).
 - Audit (docs/AUDIT.md): H items = M3 combos untraced, M5 slab/bottom ring, M6 raft
-  steel + punching, M6 tests tautological. trace + bael91 items fixed (184 tests).
+  steel + punching, M6 tests tautological. Fixed: trace, bael91, M1 (24-h balance
+  traced `M1.CAP.R.00-23`; `run(cfg, checks, materials)` no I/O when passed). 186 tests.
 
 ## Next
 - Prompt 7: outputs (DXF, Excel quantities, Word note, EPANET/structure xlsx, pipeline).

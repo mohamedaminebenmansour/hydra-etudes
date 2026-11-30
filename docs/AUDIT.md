@@ -1,6 +1,6 @@
 # AUDIT — code vs docs/spec_*.md (2026-11-30, audit only, no code changed)
 Legend: OK = matches spec · DIFF = differs from spec · MISS = missing · priority H/M/L.
-pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**. Validator: ref_01/03/04 100 % green;
+pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 186 passed. Validator: ref_01/03/04 100 % green;
 ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_tower_adopted, info).
 ## trace (spec_00 §3) + codes/bael91 (spec_M5 §1, ref_01)
 | Item | Status | P |
@@ -13,8 +13,9 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | Item | Status | P |
 |---|---|---|
 | Steps 1-11: Pn, needs, α·β + Cp, Qp, losses, hourly balance, V_reg/V_total, simplified, levels, pipes | OK | – |
-| `CAP.dV_plus/dV_minus` steps have empty inputs (`lambda: dvp`): 24-h table not traced | DIFF | M |
-| `_levels` reloads checks/materials config even when `cfg` is passed | DIFF | M |
+| ~~`CAP.dV_plus/dV_minus` steps have empty inputs (`lambda: dvp`): 24-h table not traced~~ — DONE (24 steps `M1.CAP.R.hh`; dV± take `R_max`/`R_min` + source step in note) | OK | – |
+| ~~`_levels` reloads checks/materials config even when `cfg` is passed~~ — DONE (`run(cfg=, checks=, materials=)`, `_levels` gets values, no I/O) | OK | – |
+| ref_02 `hydraulics` adapter (`validation_registry.m1_hydraulics_adapter`): 6 exact items green | OK | – |
 ## m1b_epanet (spec_M1b)
 | Item | Status | P |
 |---|---|---|

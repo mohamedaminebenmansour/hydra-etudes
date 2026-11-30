@@ -81,6 +81,43 @@ def test_hourly_balance(demo):
     assert r.V_other_reservoir_m3 == pytest.approx(192.78, rel=REL)
 
 
+def test_hourly_balance_traced(demo):
+    # supply 100/24 = 4.167 %/h ; R_00 = 4.167 - 1.0 = 3.167 ;
+    # R_05 = 4 * 3.167 + 2.167 + 1.167 = 16.0 (max) ; R_20 = -6.5 (min) ; R_23 = 0
+    t = _trace(demo)
+    rs = [t.get(f"M1.CAP.R.{h:02d}") for h in range(24)]
+    assert rs[0].value == pytest.approx(3.1667, rel=REL)
+    assert rs[0].inputs == {"R_prev": 0.0, "S_h": pytest.approx(100 / 24), "C_h": 1.0}
+    assert rs[5].value == pytest.approx(16.0, rel=REL)
+    assert rs[20].value == pytest.approx(-6.5, rel=REL)
+    assert rs[23].value == pytest.approx(0.0, abs=1e-9)
+    for s, row in zip(rs, demo[0].hourly_table, strict=True):
+        assert s.value == pytest.approx(row.cumulative_pct)
+    dvp, dvm = t.get("M1.CAP.dV_plus"), t.get("M1.CAP.dV_minus")
+    assert dvp.inputs == {"R_max": pytest.approx(16.0)} and "M1.CAP.R.05" in dvp.note
+    assert dvm.inputs == {"R_min": pytest.approx(-6.5)} and "M1.CAP.R.20" in dvm.note
+    assert dvp.substituted == "dV_plus = max(0, 16.0)"
+
+
+def test_run_uses_passed_configs_without_io(monkeypatch):
+    cfg = load_config("hydraulics")
+    chk = copy.deepcopy(load_config("checks"))
+    mat = copy.deepcopy(load_config("materials"))
+    chk["hydraulics"]["min_service_pressure_kpa"] = 200.0
+    mat["water"]["unit_weight_kn_m3"] = 9.81
+
+    def _no_io(name):
+        raise AssertionError(f"load_config({name!r}) called although config was passed")
+
+    monkeypatch.setattr(m1, "load_config", _no_io)
+    r, steps = m1.run(DEMO, cfg=cfg, checks=chk, materials=mat)
+    # Pmin = 200 / 9.81 = 20.39 m ; Cr = 105 + 20.39 + 5 = 130.39 m
+    assert r.levels.Pmin_m == pytest.approx(20.39, rel=REL)
+    assert r.levels.Cr_m == pytest.approx(130.39, rel=REL)
+    pmin = next(s for s in steps if s.id == "M1.LEV.Pmin")
+    assert pmin.reference == "checks.yaml hydraulics.min_service_pressure_kpa"
+
+
 def test_hourly_balance_pumping_hours():
     # 12 h pumping from 0 h, flat consumption 100/24: supply 8.333 %/h for 12 h,
     # cumulative rises to 12 * (8.333 - 4.167) = 50 %, then falls back to 0

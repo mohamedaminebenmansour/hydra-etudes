@@ -261,8 +261,14 @@ def _ident(name: str) -> str:
 
 
 def run(
-    inp: HydraulicsInput, *, cfg: Mapping[str, Any] | None = None
+    inp: HydraulicsInput,
+    *,
+    cfg: Mapping[str, Any] | None = None,
+    checks: Mapping[str, Any] | None = None,
+    materials: Mapping[str, Any] | None = None,
 ) -> tuple[HydraulicsResult, list[CalcStep]]:
+    """cfg/checks/materials = loaded config/hydraulics|checks|materials.yaml; each is
+    read from disk only when None (and checks/materials only when levels are computed)."""
     c = load_config("hydraulics") if cfg is None else cfg
     r = _Recorder()
 
@@ -367,19 +373,33 @@ def run(
     # 3.5 Capacity: hourly balance -----------------------------------------------
     cls = distribution_class(pn, c)
     n_pump = _pick(inp.pumping_hours, c, "pumping_hours")
-    table_rows, dvp, dvm = hourly_balance(
+    table_rows, _, _ = hourly_balance(
         list(c["hourly_distribution_pct"][cls]), n_pump, int(c["pumping_start_hour"])
     )
     note_bal = f"hourly table class {cls}, supply {n_pump} h/day"
+    ref_bal = "hydraulics.yaml hourly_distribution_pct"
+    cums: list[float] = []
+    r_prev = 0.0
+    for h, row in enumerate(table_rows):
+        r_prev = r(
+            f"CAP.R.{h:02d}", "3.5", f"Cumulative balance at end of hour {row.hour}",
+            "R_h = R_prev + (S_h - C_h)",
+            {"R_prev": r_prev, "S_h": row.supply_pct, "C_h": row.consumption_pct},
+            lambda R_prev, S_h, C_h: R_prev + (S_h - C_h), "%", reference=ref_bal,
+        )  # fmt: skip
+        cums.append(r_prev)
+    h_max = max(range(24), key=lambda i: cums[i])
+    h_min = min(range(24), key=lambda i: cums[i])
     dvp = r(
-        "CAP.dV_plus", "3.5", "Largest cumulative surplus", "dV_plus = max(R_h)",
-        {}, lambda: dvp, "%", reference="hydraulics.yaml hourly_distribution_pct",
-        note=note_bal,
+        "CAP.dV_plus", "3.5", "Largest cumulative surplus", "dV_plus = max(0, R_max)",
+        {"R_max": cums[h_max]}, lambda R_max: max(0.0, R_max), "%", reference=ref_bal,
+        note=f"R_max = M1.CAP.R.{h_max:02d} (hour {table_rows[h_max].hour}); {note_bal}",
     )  # fmt: skip
     dvm = r(
-        "CAP.dV_minus", "3.5", "Largest cumulative deficit (absolute)", "dV_minus = |min(R_h)|",
-        {}, lambda: dvm, "%", reference="hydraulics.yaml hourly_distribution_pct",
-        note=note_bal,
+        "CAP.dV_minus", "3.5", "Largest cumulative deficit (absolute)",
+        "dV_minus = |min(0, R_min)|",
+        {"R_min": cums[h_min]}, lambda R_min: abs(min(0.0, R_min)), "%", reference=ref_bal,
+        note=f"R_min = M1.CAP.R.{h_min:02d} (hour {table_rows[h_min].hour}); {note_bal}",
     )  # fmt: skip
     v_reg = r(
         "CAP.V_reg", "3.5", "Regulation volume",
@@ -417,7 +437,16 @@ def run(
     # 3.7 Levels -------------------------------------------------------------------
     levels: Levels | None = None
     if inp.ground_level_tank_m is not None and inp.critical_ground_level_m is not None:
-        levels = _levels(r, inp, c, v_given if v_given is not None else v_total, v_fire)
+        if inp.min_service_pressure_kpa is not None:
+            p_kpa, p_ref = inp.min_service_pressure_kpa, "project input"
+        else:
+            chk = load_config("checks") if checks is None else checks
+            p_kpa = chk["hydraulics"]["min_service_pressure_kpa"]
+            p_ref = "checks.yaml hydraulics.min_service_pressure_kpa"
+        mat = load_config("materials") if materials is None else materials
+        gamma_w = mat["water"]["unit_weight_kn_m3"]
+        v_lev = v_given if v_given is not None else v_total
+        levels = _levels(r, inp, c, v_lev, v_fire, p_kpa, p_ref, gamma_w)
 
     # 3.8 Pipes --------------------------------------------------------------------
     v_tank = v_given if v_given is not None else v_total
@@ -445,14 +474,16 @@ def run(
 
 
 def _levels(
-    r: _Recorder, inp: HydraulicsInput, c: Mapping[str, Any], v_tank: float, v_fire: float
+    r: _Recorder,
+    inp: HydraulicsInput,
+    c: Mapping[str, Any],
+    v_tank: float,
+    v_fire: float,
+    p_kpa: float,
+    p_ref: str,
+    gamma_w: float,
 ) -> Levels:
-    if inp.min_service_pressure_kpa is not None:
-        p_kpa, p_ref = inp.min_service_pressure_kpa, "project input"
-    else:
-        p_kpa = load_config("checks")["hydraulics"]["min_service_pressure_kpa"]
-        p_ref = "checks.yaml hydraulics.min_service_pressure_kpa"
-    gamma_w = load_config("materials")["water"]["unit_weight_kn_m3"]
+    """Pure: every config value is passed in (no load_config here)."""
     pmin = r(
         "LEV.Pmin", "3.7", "Minimum service pressure as water head", "Pmin = p_min / gamma_w",
         {"p_min": p_kpa, "gamma_w": gamma_w}, lambda p_min, gamma_w: p_min / gamma_w, "m",
