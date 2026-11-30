@@ -151,3 +151,31 @@ def test_check_helper_le_and_ge():
 def test_v1_bool_check_still_accepted():
     s = make_step("a.b", "t", "f", {}, 1.0, "-", "r", True)
     assert isinstance(s.check, Check) and s.check.ok
+
+
+@pytest.mark.parametrize(
+    "x, unit, expected",
+    [
+        (7.7, "cm2", "7.70"),  # spec_00 §3: 2 decimals for cm²
+        (6.4649, "cm²", "6.46"),
+        (12.345, "cm2/m", "12.35"),  # half-up
+        (106.5, "kN/ml", "107"),  # otherwise 3 significant figures
+        (0.0001, "m2", "0.000100"),
+    ],
+)
+def test_fmt_value_display_rounding(x, unit, expected):
+    from hydra_etudes.trace import fmt_value
+
+    assert fmt_value(x, unit) == expected
+
+
+def test_step_display_and_cm2_check():
+    s = make_step("M5.HOOP.As", "As", "As = T / s", {}, 7.7, "cm2", "r")
+    assert s.display == "7.70 cm2"
+    c = check("M5.HOOP.chk", "As", "As_prov >= As_req", 7.7, 6.4649, "cm2", "r", sense=">=")
+    assert c.substituted == "7.70 ≥ 6.46"
+
+
+def test_make_step_section_and_note():
+    s = make_step("a.b", "t", "f", {}, 1.0, "-", "r", section="5.3.2", note="hyp")
+    assert s.section == "5.3.2" and s.note == "hyp"

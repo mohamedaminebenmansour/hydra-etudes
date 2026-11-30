@@ -7,8 +7,8 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 |---|---|---|
 | CalcStep fields, auto `substituted`, Check (lhs/rhs/unit/ok/margin %), unique ids, Recorder | OK | – |
 | bael91: ft28, Eij, Evj, fbu (θ, γb dur/acc), σbc, fsu, σs FP/FTP, all from materials.yaml | OK | – |
-| Display rounding "2 decimals for cm²" not implemented; legacy `make_step` has no `section` | MISS | L |
-| bael91 calls `load_config` when `mat` is None (I/O in "pure" functions); unused EC2 blocks in materials.yaml | DIFF | L |
+| ~~Display rounding "2 decimals for cm²" not implemented; legacy `make_step` has no `section`~~ — DONE (`fmt_value`, `CalcStep.display`, `make_step(section=, note=)`) | OK | – |
+| ~~bael91 calls `load_config` when `mat` is None (I/O in "pure" functions); unused EC2 blocks in materials.yaml~~ — DONE (`mat` required, EC2 keys removed) | OK | – |
 ## m1_hydraulics (spec_M1)
 | Item | Status | P |
 |---|---|---|

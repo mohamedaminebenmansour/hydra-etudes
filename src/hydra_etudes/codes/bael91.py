@@ -3,8 +3,9 @@
 Every function is pure and returns a CalcStep; `materials()` returns
 `(BaelMaterials, list[CalcStep])` as required by spec_00 §3.
 All coefficients come from config/materials.yaml (`bael91`, `eta`, `gamma_b`,
-`gamma_s`, `cracking_water_elements`). Pass `mat` (a loaded materials mapping)
-to override the configuration. Stresses and moduli are in MPa.
+`gamma_s`, `cracking_water_elements`). The caller passes `mat`, the loaded
+materials mapping (`load_config("materials")`): the functions do no I/O.
+Stresses and moduli are in MPa.
 
 Step ids follow spec_00: "M5.MAT.<key>" with "_acc" for the accidental
 situation (same keys as ref_01). `section` is the note section number; materials
@@ -19,7 +20,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from hydra_etudes.config import load_config
 from hydra_etudes.trace import CalcStep, step
 
 Situation = Literal["durable", "accidental"]
@@ -28,10 +28,6 @@ Cracking = Literal["FP", "FTP"]
 ID = "M5.MAT."
 SECTION = "4"
 MPA = "MPa"
-
-
-def _mat(mat: Mapping[str, Any] | None) -> Mapping[str, Any]:
-    return load_config("materials") if mat is None else mat
 
 
 def _fc28(fc28: float | None, m: Mapping[str, Any]) -> float:
@@ -46,11 +42,9 @@ def _suffix(situation: Situation) -> str:
     return "" if situation == "durable" else "_acc"
 
 
-def ft28(
-    fc28: float | None = None, *, mat: Mapping[str, Any] | None = None, section: str = SECTION
-) -> CalcStep:
+def ft28(fc28: float | None = None, *, mat: Mapping[str, Any], section: str = SECTION) -> CalcStep:
     """Tensile strength at 28 days: ft28 = a + b * fc28."""
-    m = _mat(mat)
+    m = mat
     c = m["bael91"]["ft28"]
     return step(
         ID + "ft28",
@@ -64,11 +58,9 @@ def ft28(
     )
 
 
-def eij(
-    fc28: float | None = None, *, mat: Mapping[str, Any] | None = None, section: str = SECTION
-) -> CalcStep:
+def eij(fc28: float | None = None, *, mat: Mapping[str, Any], section: str = SECTION) -> CalcStep:
     """Instantaneous modulus: Eij = k * fc28^(1/3)."""
-    m = _mat(mat)
+    m = mat
     return step(
         ID + "Eij",
         "Instantaneous Young's modulus of concrete",
@@ -81,11 +73,9 @@ def eij(
     )
 
 
-def evj(
-    fc28: float | None = None, *, mat: Mapping[str, Any] | None = None, section: str = SECTION
-) -> CalcStep:
+def evj(fc28: float | None = None, *, mat: Mapping[str, Any], section: str = SECTION) -> CalcStep:
     """Long-term (deferred) modulus: Evj = k * fc28^(1/3)."""
-    m = _mat(mat)
+    m = mat
     return step(
         ID + "Evj",
         "Long-term Young's modulus of concrete",
@@ -102,11 +92,11 @@ def fbu(
     fc28: float | None = None,
     situation: Situation = "durable",
     *,
-    mat: Mapping[str, Any] | None = None,
+    mat: Mapping[str, Any],
     section: str = SECTION,
 ) -> CalcStep:
     """ULS concrete design strength: fbu = k * fc28 / (theta * gamma_b)."""
-    m = _mat(mat)
+    m = mat
     c = m["bael91"]["fbu"]
     return step(
         ID + "fbu" + _suffix(situation),
@@ -126,10 +116,10 @@ def fbu(
 
 
 def sigma_bc(
-    fc28: float | None = None, *, mat: Mapping[str, Any] | None = None, section: str = SECTION
+    fc28: float | None = None, *, mat: Mapping[str, Any], section: str = SECTION
 ) -> CalcStep:
     """SLS concrete compressive stress limit: sigma_bc = k * fc28."""
-    m = _mat(mat)
+    m = mat
     return step(
         ID + "sigma_bc",
         "Concrete SLS compressive stress limit",
@@ -146,11 +136,11 @@ def fsu(
     fe: float | None = None,
     situation: Situation = "durable",
     *,
-    mat: Mapping[str, Any] | None = None,
+    mat: Mapping[str, Any],
     section: str = SECTION,
 ) -> CalcStep:
     """ULS steel design strength: fsu = fe / gamma_s."""
-    m = _mat(mat)
+    m = mat
     return step(
         ID + "fsu" + _suffix(situation),
         f"Steel ULS design strength ({situation})",
@@ -167,11 +157,11 @@ def sigma_s_fp(
     fe: float | None = None,
     ft28: float | None = None,
     *,
-    mat: Mapping[str, Any] | None = None,
+    mat: Mapping[str, Any],
     section: str = SECTION,
 ) -> CalcStep:
     """SLS steel stress limit, harmful cracking (FP): min(k_fe*fe, k_eta*sqrt(eta*ft28))."""
-    m = _mat(mat)
+    m = mat
     c = m["bael91"]["sigma_s_fp"]
     return step(
         ID + "sigma_s_FP",
@@ -195,11 +185,11 @@ def sigma_s_ftp(
     fe: float | None = None,
     ft28: float | None = None,
     *,
-    mat: Mapping[str, Any] | None = None,
+    mat: Mapping[str, Any],
     section: str = SECTION,
 ) -> CalcStep:
     """SLS steel stress limit, very harmful cracking (FTP): min(k_fe*fe, k_eta*sqrt(eta*ft28))."""
-    m = _mat(mat)
+    m = mat
     c = m["bael91"]["sigma_s_ftp"]
     return step(
         ID + "sigma_s_FTP",
@@ -224,11 +214,11 @@ def sigma_s(
     ft28: float | None = None,
     cracking: Cracking | None = None,
     *,
-    mat: Mapping[str, Any] | None = None,
+    mat: Mapping[str, Any],
     section: str = SECTION,
 ) -> CalcStep:
     """SLS steel stress limit for `cracking` (default: config cracking_water_elements)."""
-    m = _mat(mat)
+    m = mat
     mode = cracking or m["cracking_water_elements"]
     if mode == "FP":
         return sigma_s_fp(fe, ft28, mat=m, section=section)
@@ -276,11 +266,11 @@ def materials(
     fc28: float | None = None,
     fe: float | None = None,
     *,
-    mat: Mapping[str, Any] | None = None,
+    mat: Mapping[str, Any],
     section: str = SECTION,
 ) -> tuple[BaelMaterials, list[CalcStep]]:
     """All spec_M5 §1 material steps, in note order."""
-    m = _mat(mat)
+    m = mat
     fc = _fc28(fc28, m)
     f_e = _fe(fe, m)
     s_ft = ft28(fc, mat=m, section=section)

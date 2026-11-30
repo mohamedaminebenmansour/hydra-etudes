@@ -15,7 +15,8 @@
 
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
-- substituted: floats 3 s.f. half-up, ints as-is, `×`, `≤`, `≥`.
+- substituted: floats 3 s.f. half-up, ints as-is, `×`, `≤`, `≥`; cm² display 2 dec.
+- bael91 is pure: `mat` (loaded materials.yaml) is a required kwarg; no EC2 keys yet.
 - tests/reference = byte copy of the pack (never edit). Only exact RED fails.
 - M1: Pn rounded; losses after Qp. M2: z = 0 at ground. M3: masses t (1 t = 10 kN).
 - M4: load model = M3; fe=False -> statics only (used in the loop, 6 ms).
@@ -31,9 +32,8 @@
 - Loop: failing check id prefix -> dimension (+step); M6 raft fed back to M2; final
   run with full PyNite. Stops when nothing fails, nothing can grow, or at 10.
 - docs/spec_00, M1-M6 copied from the pack (spec_outputs not yet).
-
-- Audit (docs/AUDIT.md): 175 passed; H items = M3 combos untraced, M5 slab/bottom ring,
-  M6 raft steel + punching, M6 tests tautological.
+- Audit (docs/AUDIT.md): H items = M3 combos untraced, M5 slab/bottom ring, M6 raft
+  steel + punching, M6 tests tautological. trace + bael91 items fixed (184 tests).
 
 ## Next
 - Prompt 7: outputs (DXF, Excel quantities, Word note, EPANET/structure xlsx, pipeline).

@@ -9,6 +9,7 @@ from hydra_etudes.codes import bael91
 from hydra_etudes.config import load_config
 
 TOL = 0.005  # ref_01 tolerance
+MAT = load_config("materials")  # the bael91 functions do no I/O: config is passed in
 
 # ref_01 case A: fc28=25, FeE400 ; case B: fc28=30, FeE500 (eta=1.6, gb 1.5/1.15, gs 1.15/1.0)
 REF_A = {
@@ -47,7 +48,7 @@ def test_config_keys():
 
 @pytest.mark.parametrize("fc28, fe, ref", [(25.0, 400.0, REF_A), (30.0, 500.0, REF_B)])
 def test_materials_match_ref_01(fc28, fe, ref):
-    result, steps = bael91.materials(fc28, fe)
+    result, steps = bael91.materials(fc28, fe, mat=MAT)
     values = result.model_dump()
     for key, expected in ref.items():
         assert values[key] == pytest.approx(expected, rel=TOL), key
@@ -69,12 +70,12 @@ def test_materials_match_ref_01(fc28, fe, ref):
 
 
 def test_ft28_step_fields():
-    s = bael91.ft28()  # 0.6 + 0.06 * 25 = 2.1
+    s = bael91.ft28(mat=MAT)  # 0.6 + 0.06 * 25 = 2.1
     assert s.value == pytest.approx(2.1, rel=TOL)
     assert s.id == "M5.MAT.ft28" and s.module == "M5"
     assert s.unit == "MPa" and s.section == "4"
     assert s.substituted == "ft28 = 0.600 + 0.0600 × 25.0"
-    assert bael91.ft28(section="4.2").section == "4.2"
+    assert bael91.ft28(mat=MAT, section="4.2").section == "4.2"
 
 
 @pytest.mark.parametrize(
@@ -87,26 +88,26 @@ def test_ft28_step_fields():
     ],
 )
 def test_situations(func, situation, expected, sid):
-    s = func(situation=situation)
+    s = func(situation=situation, mat=MAT)
     assert s.value == pytest.approx(expected, rel=TOL)
     assert s.id == sid
 
 
 def test_sigma_s_fp_fe_bound_governs():
     # fe=235, ft28=2.1: min(2/3*235=156.7, 201.6) = 156.7
-    assert bael91.sigma_s_fp(fe=235.0, ft28=2.1).value == pytest.approx(156.7, rel=TOL)
+    assert bael91.sigma_s_fp(fe=235.0, ft28=2.1, mat=MAT).value == pytest.approx(156.7, rel=TOL)
 
 
 def test_sigma_s_ftp_fe_bound_governs():
     # fe=235: min(0.5*235=117.5, 165.0) = 117.5
-    assert bael91.sigma_s_ftp(fe=235.0).value == pytest.approx(117.5, rel=TOL)
+    assert bael91.sigma_s_ftp(fe=235.0, mat=MAT).value == pytest.approx(117.5, rel=TOL)
 
 
 def test_sigma_s_dispatch_uses_config_default():
-    assert bael91.sigma_s().id == "M5.MAT.sigma_s_FTP"
-    assert bael91.sigma_s(cracking="FP").id == "M5.MAT.sigma_s_FP"
+    assert bael91.sigma_s(mat=MAT).id == "M5.MAT.sigma_s_FTP"
+    assert bael91.sigma_s(cracking="FP", mat=MAT).id == "M5.MAT.sigma_s_FP"
     with pytest.raises(ValueError):
-        bael91.sigma_s(cracking="XX")  # type: ignore[arg-type]
+        bael91.sigma_s(cracking="XX", mat=MAT)  # type: ignore[arg-type]
 
 
 def test_coefficients_come_from_config():
@@ -123,8 +124,16 @@ def test_coefficients_come_from_config():
 
 
 def test_all_steps_are_traceable():
-    _, steps = bael91.materials()
+    _, steps = bael91.materials(mat=MAT)
     for s in steps:
         assert s.module == "M5"
         assert s.reference.startswith("BAEL 91")
         assert s.substituted and s.substituted != s.formula
+
+
+def test_functions_are_pure_mat_is_required():
+    # no hidden load_config: calling without the materials mapping is an error
+    with pytest.raises(TypeError):
+        bael91.ft28()  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        bael91.materials()  # type: ignore[call-arg]

@@ -17,27 +17,33 @@ def test_all_configs_load_and_are_flagged_demo(name):
 
 
 def test_known_values():
-    assert config.get("materials", "concrete.fck_mpa") == pytest.approx(30.0, rel=0.01)
-    assert config.get("materials", "steel.gamma_s") == pytest.approx(1.15, rel=0.01)
+    assert config.get("materials", "bael91.concrete.fc28_mpa") == pytest.approx(25.0, rel=0.01)
+    assert config.get("materials", "gamma_s.durable") == pytest.approx(1.15, rel=0.01)
     assert config.get("seismic", "soil.B.S") == pytest.approx(1.2, rel=0.01)
     assert config.get("checks", "hydraulics.min_service_pressure_kpa") == pytest.approx(100.0)
 
 
 def test_hand_calc_from_config():
-    # fcd = alpha_cc * fck / gamma_c = 1.0 * 30 / 1.5 = 20.0 MPa
-    c = config.load_config("materials")["concrete"]
-    fcd = c["alpha_cc"] * c["fck_mpa"] / c["gamma_c"]
-    assert fcd == pytest.approx(20.0, rel=0.01)
-    # fyd = 500 / 1.15 = 434.78 MPa
-    s = config.load_config("materials")["steel"]
-    assert s["fyk_mpa"] / s["gamma_s"] == pytest.approx(434.78, rel=0.01)
+    # BAEL fbu = 0.85 * fc28 / (theta * gamma_b) = 0.85 * 25 / (1.0 * 1.5) = 14.17 MPa
+    m = config.load_config("materials")
+    b = m["bael91"]
+    fbu = b["fbu"]["k"] * b["concrete"]["fc28_mpa"] / (b["fbu"]["theta"] * m["gamma_b"]["durable"])
+    assert fbu == pytest.approx(14.17, rel=0.01)
+    # fsu = fe / gamma_s = 400 / 1.15 = 347.83 MPa
+    assert b["steel"]["fe_mpa"] / m["gamma_s"]["durable"] == pytest.approx(347.83, rel=0.01)
+
+
+def test_materials_has_no_unused_ec2_keys():
+    m = config.load_config("materials")
+    assert set(m["concrete"]) == {"unit_weight_kn_m3"}
+    assert set(m["steel"]) == {"es_mpa"}
 
 
 def test_cache_parses_once_and_returns_copies():
     a = config.load_config("materials")
-    a["concrete"]["fck_mpa"] = -1.0  # mutating the copy must not leak into the cache
+    a["concrete"]["unit_weight_kn_m3"] = -1.0  # mutating the copy must not leak into the cache
     b = config.load_config("materials")
-    assert b["concrete"]["fck_mpa"] == 30.0
+    assert b["concrete"]["unit_weight_kn_m3"] == 25.0
     info = config._load_raw.cache_info()
     assert info.misses == 1 and info.hits == 1
 

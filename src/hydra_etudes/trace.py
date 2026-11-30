@@ -28,6 +28,7 @@ from pydantic import (
 
 Scalar = float | int | str | bool
 SIG_FIGS = 3
+CM2_DECIMALS = 2  # spec_00 §3: steel areas in cm² are displayed with 2 decimals
 
 
 class Check(BaseModel):
@@ -86,6 +87,11 @@ class CalcStep(BaseModel):
     def ok(self) -> bool | None:
         return None if self.check is None else self.check.ok
 
+    @property
+    def display(self) -> str:
+        """Value rounded for display with its unit, e.g. '107 kN/ml', '7.70 cm²'."""
+        return f"{fmt_value(self.value, self.unit)} {self.unit}".rstrip()
+
 
 # --------------------------------------------------------------------------- #
 # Formatting and substitution
@@ -112,6 +118,23 @@ def fmt_sig(x: Any, sig: int = SIG_FIGS) -> str:
         exp = r.adjusted() - sig + 1
         r = d.quantize(Decimal(1).scaleb(exp), rounding=ROUND_HALF_UP)
     return format(r, "f")
+
+
+def is_cm2(unit: str) -> bool:
+    """True for display units in cm² ('cm2', 'cm²', 'cm2/m', 'cm²/ml', ...)."""
+    u = unit.strip().replace("²", "2")
+    return u == "cm2" or u.startswith("cm2/")
+
+
+def fmt_value(x: Any, unit: str = "", sig: int = SIG_FIGS) -> str:
+    """Display rounding (spec_00 §3): 2 decimals for cm², else `sig` significant figures.
+
+    fmt_value(7.7, 'cm2') -> '7.70', fmt_value(106.5, 'kN/ml') -> '107'.
+    """
+    if is_cm2(unit) and isinstance(x, int | float) and not isinstance(x, bool):
+        q = Decimal(1).scaleb(-CM2_DECIMALS)
+        return format(Decimal(repr(float(x))).quantize(q, rounding=ROUND_HALF_UP), "f")
+    return fmt_sig(x, sig)
 
 
 def substitute(formula: str, values: Mapping[str, Any], sig: int = SIG_FIGS) -> str:
@@ -209,7 +232,7 @@ def check(
     if lhs_symbol and rhs_symbol:
         substituted = substitute(criterion, {lhs_symbol: lhs, rhs_symbol: rhs})
     else:
-        substituted = pretty_ops(f"{fmt_sig(lhs)} {sense} {fmt_sig(rhs)}")
+        substituted = pretty_ops(f"{fmt_value(lhs, unit)} {sense} {fmt_value(rhs, unit)}")
     inputs: dict[str, Scalar] = (
         {lhs_symbol: lhs, rhs_symbol: rhs} if lhs_symbol and rhs_symbol else {}
     )
@@ -237,10 +260,14 @@ def make_step(
     unit: str,
     reference: str,
     check: bool | Check | None = None,
+    *,
+    section: str = "",
+    note: str = "",
 ) -> CalcStep:
     """v1 constructor (value computed by the caller). Prefer `step` / `check`."""
     return CalcStep(
         id=id,
+        section=section,
         title=title,
         formula=formula,
         substituted=substitute(formula, inputs),
@@ -249,6 +276,7 @@ def make_step(
         unit=unit,
         reference=reference,
         check=check,
+        note=note,
     )
 
 
