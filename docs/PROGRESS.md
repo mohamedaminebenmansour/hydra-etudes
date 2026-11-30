@@ -1,37 +1,37 @@
 # PROGRESS
 
 ## Done
-- T0-T2: scaffold, trace v2, models, cached config, codes/bael91.py (spec_M5 §1).
-- T3 (Prompt V): validator + registry + `python -m hydra_etudes validate`.
-- T4 (Prompt 2): m1_hydraulics.py (spec_M1), 62 CalcSteps §3.1-3.8, hydraulics.yaml.
-- T5 (Prompt 3): m1b_epanet.py (spec_M1b). Part A `validate_network("Net1")`:
-  EPANET vs WNTR diff 3e-5 m tank / 8e-5 m pressure, 0.06 s. Part B
-  `run_demo(inp, res, out_dir)`: source + pump/gravity inlet, tank (Cr, D, Hw),
-  4x4 looped grid, node tables peak/min hour, link table, tank series,
-  demo_village.inp + 3 PNG, 8 CalcSteps §3.9. config/epanet.yaml (DEMO).
-  ref_01, ref_04 100 %; ref_02 hydraulics green. 92 tests pass.
+- T0-T3: scaffold, trace v2 (+ shared `Recorder`), models, config loader,
+  codes/bael91.py, validator + `python -m hydra_etudes validate`.
+- T4 M1 hydraulics (§3.1-3.8). T5 M1b EPANET (§3.9, Net1 validation, demo village).
+- T6 (Prompt 4): m2_geometry.py (§5.1-5.2: D ratio + Fonlladosa, Hw, Hp, thicknesses,
+  7 elements with volume/z/wind width; dome option) and m3_loads.py (§6.1 take-down,
+  §6.2 hoop bands M3.HOOP.B<i>, §6.3 combinations EMPTY/FULL, §7 wind NV65 + periods,
+  §8 Housner + EC8 spectrum). New config: geometry, loads, wind, seismic, combinations.
+  ref_01/ref_04 100 %, ref_03 8/8 implemented green, ref_02 16/17. 132 tests pass.
 
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
 - substituted: floats 3 s.f. half-up, ints as-is, `×`, `≤`, `≥`.
 - tests/reference = byte copy of the pack (never edit). Only exact RED fails.
-- M1: Pn rounded; losses after Qp (capacity + pipes use totals); Kmax_h α·β or Cp.
-- wntr 1.5.0 facts (probed): results SI; link headloss = gradient m/m (×1000 for
-  m/km); EpanetSimulator leaves files at file_prefix -> temp dir; new models write
-  .inp in GPM -> inpfile_units + write_inpfile(units="LPS"); needs `six`.
-- M1b tank from M1: elevation Cr, Hw = CTP - Cr, D = sqrt(4S/pi) (M2 later).
-- Inlet level switches (stop 0.95 Hw / start 0.60 Hw) on pump or inlet pipe, so
-  "never overflows" is a real check. Pump = single-point curve at M1 inlet Q,
-  H = CTP - H_src + dH_in(H-W) + margin. Pumping hours -> pump speed pattern.
-- Grid: far corner = critical user level, ground drops towards the tank with small
-  deterministic variation. Demand = Qmoy_j (spec) × M1 hourly pattern ×24/100.
-  Grid DN: pass 1 at min DN 90, size each pipe on its peak flow (M1 select_dn),
-  pass 2 final. Main/inlet DN from M1 outlet/inlet pipes. H-W, C from hydraulics.yaml.
-- Link velocity_ok = None when idle; low grid velocities (< 0.5 m/s) shown in the
-  table, not a CalcStep check (min DN governs in small villages).
-- Runtime: run_demo ~0.6-0.8 s, but importing wntr + matplotlib costs ~3 s once
-  per process (not counted in runtime_s).
-- docs/spec_00, spec_M1, spec_M1b copied from the pack.
+  Adapters may return `_notes` / `_alternatives` (validator names the closest).
+- M1: Pn rounded; losses after Qp; Kmax_h α·β or Cp. M1b: wntr facts in module doc.
+- demo_assumptions.yaml now only holds g (weights 10, seismic 9.81); old wind/seismic/
+  load-factor blocks moved to their own files (one source per value).
+- M2 z-axis: 0 at ground, tank floor at H_tower. Raft [-d, -d+t_r] -> shaft -> slab
+  (+ bottom ring beam) -> wall -> top ring beam -> roof. L_shaft = raft top to slab
+  underside (= H - t_b + d - t_r; spec wording "tower height - raft depth").
+  Shaft D_ext = 0.6 D, raft D = 2 Ds (DEMO, resized in M6). Wall e from V table.
+- M3: masses in t (1 t = 10 kN), so T = 2π√(m/K) with K in kN/m. Periods and Ti use
+  K = 3 Eij I / L³ and m = container + 1/3 shaft. Seismic lever arms from raft top
+  to tank FLOOR (water base), z_s = container centroid above the floor.
+  Impulsive: design spectrum with q; convective: elastic, η(0.5 %) = 1.348.
+  EMPTY seismic = structure mass only. ag = 0 -> info step, ACC combos skipped.
+- Wind: q10 normal (project wind_q_kpa or config), numerical integration of
+  qH(z)·Ks·Km·δ·β·Ct·width(z) from z = 0 to top; δ from H_top; normal + extreme.
+- Hoop: default bottom_edge (closest to ref_02 thesis: +3.75 % vs mid -3.95 %).
+- Combinations: N/V/M at shaft base and raft underside; water own factor (1.35 ELU).
+- docs/spec_00, M1, M1b, M2, M3 copied from the pack.
 
 ## Next
-- Prompt 4: M2 geometry + M3 loads (adapters ref_03, ref_02 hoop/wind).
+- Prompt 5: M4 structure (shaft statics, PyNite cross-check, periods, diagrams).

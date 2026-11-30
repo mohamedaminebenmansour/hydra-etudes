@@ -1,0 +1,23 @@
+# =====================================================================
+# wind.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# NV65 (Règles Neige et Vent 1965) as used in North/West African notes.
+# Wind pressures in kPa internally (1 daN/m2 = 0.01 kPa).
+# =====================================================================
+meta:
+  status: DEMO
+
+q10_normal_kpa: 0.70           # DEMO: region II normal dynamic pressure at 10 m (70 daN/m2)
+extreme_factor: 1.75           # NV65: extreme = 1.75 x normal
+height_factor: {a: 2.5, b: 18.0, c: 60.0}   # qH/q10 = a (H + b) / (H + c), H in m
+Ks: 1.0                        # DEMO: site coefficient (normal site)
+Km: 1.0                        # DEMO: mask coefficient (no mask)
+delta_table:                   # DEMO: size effect delta vs largest dimension (m), interpolated. TO CONFIRM (NV65 R-III-2)
+  - {dim_m: 0.0,   delta: 1.00}
+  - {dim_m: 10.0,  delta: 0.87}
+  - {dim_m: 20.0,  delta: 0.82}
+  - {dim_m: 30.0,  delta: 0.78}
+  - {dim_m: 50.0,  delta: 0.74}
+  - {dim_m: 100.0, delta: 0.70}
+beta: 1.0                      # DEMO: dynamic factor theta (1 + xi tau), 1.0 for the demo
+Ct: 0.60                       # DEMO: drag coefficient of a cylinder (0.55-0.60 with slenderness)
+dz_m: 0.25                     # integration step along the height

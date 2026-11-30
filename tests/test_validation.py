@@ -137,3 +137,23 @@ def test_cli_validate_on_real_references(tmp_path, capsys):
     assert code == 0, out
     assert "ref_01_bael_materials" in out and "100 % green" in out
     assert (tmp_path / "VALIDATION_REPORT.html").is_file()
+
+
+def test_adapter_notes_and_alternatives(tmp_path):
+    (tmp_path / "ref_n.yaml").write_text(
+        "id: n\nmodule: m\nexpected: {T: {value: 471, tol: 0.05, status: approx, note: thesis}}\n",
+        encoding="utf-8",
+    )
+
+    def adapter(_):
+        return {
+            "T": 488.65,
+            "_notes": {"T": "computed with bottom_edge"},
+            "_alternatives": {"T": {"bottom_edge": 488.65, "mid_band": 452.4}},
+        }
+
+    item = validation.run(tmp_path, {"m": adapter}.get).items[0]
+    assert item.result == GREEN
+    assert item.note.startswith("computed with bottom_edge | alternatives: ")
+    assert "bottom_edge 488.65 (+3.75 %)" in item.note and "mid_band 452.4 (-3.95 %)" in item.note
+    assert "closest to reference: bottom_edge" in item.note and item.note.endswith("| thesis")

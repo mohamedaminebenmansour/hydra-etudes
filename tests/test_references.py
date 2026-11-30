@@ -33,3 +33,10 @@ def test_ref_04_epanet_fully_green(report):
     s = report.summary("ref_04_epanet_net1")
     assert s.testable == 4
     assert s.pct_green == pytest.approx(100.0), validation.summary_text(report)
+
+
+def test_ref_03_implemented_items_all_green(report):
+    items = [i for i in report.items if i.ref_id == "ref_03_demo_100m3_hand"]
+    implemented = [i for i in items if i.result != validation.GREY]
+    assert len(implemented) >= 8  # geometry, hoop, housner x5, wind_factor
+    assert all(i.result == validation.GREEN for i in implemented), validation.summary_text(report)

@@ -1,0 +1,31 @@
+# =====================================================================
+# seismic.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# EC8-type spectrum + Housner two-mass model (spec_M3 §4, EC8-4 style).
+# ag comes from the project (seismic_ag_g x g); ag = 0 -> no seismic action.
+# =====================================================================
+meta:
+  status: DEMO
+
+importance_factor: 1.0         # DEMO: project ag taken as the design value; EC8-4 class IV would be 1.4
+behaviour_factor_q: 1.5        # DEMO: elevated tank, low dissipation (impulsive)
+damping_impulsive: 0.05
+damping_convective: 0.005
+eta_min: 0.55                  # EC8: eta = sqrt(10 / (5 + xi%)) >= 0.55
+beta_lower_bound: 0.2          # EC8: Sd >= beta ag
+soil:                          # EC8-1 Table 3.2 (type 1 spectrum)
+  A: {S: 1.00, TB: 0.15, TC: 0.4, TD: 2.0}
+  B: {S: 1.20, TB: 0.15, TC: 0.5, TD: 2.0}
+  C: {S: 1.15, TB: 0.20, TC: 0.6, TD: 2.0}
+  D: {S: 1.35, TB: 0.20, TC: 0.8, TD: 2.0}
+  E: {S: 1.40, TB: 0.15, TC: 0.5, TD: 2.0}
+spectrum: {plateau: 2.5, low_period: 0.666667}   # EC8: 2.5 plateau, 2/3 at T = 0 (design spectrum)
+housner:                       # coefficients of spec_M3 §4
+  k_i: 0.866                   # mi/m = tanh(k_i D/H) / (k_i D/H)
+  c_c: 0.23                    # mc/m = c_c (D/H) tanh(k_c H/D)
+  k_c: 3.68
+  hi_ratio: 0.375              # hi = 0.375 H  (H/D <= hi_ratio_limit)
+  hi_ratio_limit: 0.75
+  hi_slender: {a: 0.5, b: 0.09375}   # H/D > 0.75: hi = H (a - b D/H)  (ACI 350.3)
+  k_w: 1.841                   # convective: wc^2 = (k_w g / R) tanh(k_w H / R)
+  shaft_mass_fraction: 0.333333   # ms = m_container + 1/3 m_shaft
+  slosh_k: 0.84                # d_max = slosh_k R Sd(Tc) / g

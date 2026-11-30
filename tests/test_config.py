@@ -19,7 +19,7 @@ def test_all_configs_load_and_are_flagged_demo(name):
 def test_known_values():
     assert config.get("materials", "concrete.fck_mpa") == pytest.approx(30.0, rel=0.01)
     assert config.get("materials", "steel.gamma_s") == pytest.approx(1.15, rel=0.01)
-    assert config.get("demo_assumptions", "seismic.soil_factor_s.B") == pytest.approx(1.2, rel=0.01)
+    assert config.get("seismic", "soil.B.S") == pytest.approx(1.2, rel=0.01)
     assert config.get("checks", "hydraulics.min_service_pressure_kpa") == pytest.approx(100.0)
 
 

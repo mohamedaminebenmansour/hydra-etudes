@@ -313,3 +313,89 @@ class Trace(BaseModel):
 
     def to_dict(self) -> dict[str, Any]:
         return {"steps": [s.model_dump() for s in self.steps]}
+
+
+class Recorder:
+    """Collects the steps of one module run; calls return the step value.
+
+    rec = Recorder("M2", default_reference="spec_M2")
+    D = rec("GEO.D", "5.1", "Diameter", "D = ...", {...}, func, "m")
+    """
+
+    def __init__(self, prefix: str, default_reference: str = "") -> None:
+        self.prefix = prefix
+        self.default_reference = default_reference
+        self.steps: list[CalcStep] = []
+
+    def __call__(
+        self,
+        id: str,
+        section: str,
+        title: str,
+        formula: str,
+        vars: Mapping[str, Scalar],
+        func: Callable[..., Scalar],
+        unit: str,
+        reference: str = "",
+        note: str = "",
+    ) -> Any:
+        s = step(
+            f"{self.prefix}.{id}",
+            title,
+            formula,
+            vars,
+            func,
+            unit,
+            reference or self.default_reference,
+            section=section,
+            note=note,
+        )
+        self.steps.append(s)
+        return s.value
+
+    def check(
+        self,
+        id: str,
+        section: str,
+        title: str,
+        criterion: str,
+        lhs: float,
+        rhs: float,
+        unit: str,
+        lhs_symbol: str,
+        rhs_symbol: str,
+        sense: Sense = "<=",
+        reference: str = "",
+        note: str = "",
+    ) -> bool:
+        s = check(
+            f"{self.prefix}.{id}",
+            title,
+            criterion,
+            lhs,
+            rhs,
+            unit,
+            reference or self.default_reference,
+            sense=sense,
+            lhs_symbol=lhs_symbol,
+            rhs_symbol=rhs_symbol,
+            section=section,
+            note=note,
+        )
+        self.steps.append(s)
+        return bool(s.ok)
+
+    def info(self, id: str, section: str, title: str, text: str, reference: str = "") -> None:
+        """A step without calculation (e.g. 'no seismic action'). value = text."""
+        self.steps.append(
+            CalcStep(
+                id=f"{self.prefix}.{id}",
+                section=section,
+                title=title,
+                formula=text,
+                substituted=text,
+                value=text,
+                unit="-",
+                reference=reference or self.default_reference,
+            )
+        )

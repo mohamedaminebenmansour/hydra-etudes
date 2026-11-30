@@ -212,12 +212,34 @@ def evaluate_block(block: Block, adapter: Adapter | None) -> list[Item]:
             it.note = f"ADAPTER ERROR: {exc!r}" + (f" | {it.note}" if it.note else "")
             it.result = error_result[it.status]
         return items
+    notes = computed.get("_notes", {})
+    alternatives = computed.get("_alternatives", {})
     for it in items:
         if it.key in computed:
             compare(it, computed[it.key])
         else:
             it.note = "key not returned by adapter" + (f" | {it.note}" if it.note else "")
+        extra = [notes[it.key]] if it.key in notes else []
+        if it.key in alternatives:
+            extra.append(_alternatives_note(alternatives[it.key], it.expected))
+        if extra:
+            it.note = " | ".join([*extra, it.note] if it.note else extra)
     return items
+
+
+def _alternatives_note(alts: dict[str, Any], expected: Any) -> str:
+    """'alternatives: a 488.7 (+3.75 %), b 452.4 (-3.95 %); closest to reference: a'."""
+    parts = []
+    for label, value in alts.items():
+        diff = ""
+        if _is_number(value) and _is_number(expected) and expected != 0:
+            diff = f" ({(value - expected) / abs(expected) * 100:+.2f} %)"
+        parts.append(f"{label} {_fmt(value)}{diff}")
+    text = "alternatives: " + ", ".join(parts)
+    if _is_number(expected) and all(_is_number(v) for v in alts.values()) and alts:
+        best = min(alts, key=lambda k: abs(alts[k] - expected))
+        text += f"; closest to reference: {best}"
+    return text
 
 
 def run(

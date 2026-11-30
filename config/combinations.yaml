@@ -1,0 +1,18 @@
+# =====================================================================
+# combinations.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# BAEL-style combinations (spec_M3 §5). Factors per action:
+#   G = self weight, Wa = water, Q = live loads, W = wind (normal), E = seismic (+/-)
+# Water is given its own factor (real notes use 1.35 or 1.2 at ELU).
+# Every combination is evaluated for both cases EMPTY (Wa = 0) and FULL.
+# =====================================================================
+meta:
+  status: DEMO
+
+water_treated_as: G            # G | Q  (recorded in the note; the factors below are explicit)
+combinations:
+  - {name: ELU1, type: ELU, G: 1.35, Wa: 1.35, Q: 1.5, W: 0.0, E: 0.0}
+  - {name: ELU2, type: ELU, G: 1.35, Wa: 1.35, Q: 1.5, W: 1.5, E: 0.0}
+  - {name: ELS1, type: ELS, G: 1.0,  Wa: 1.0,  Q: 1.0, W: 0.0, E: 0.0}
+  - {name: ELS2, type: ELS, G: 1.0,  Wa: 1.0,  Q: 1.0, W: 1.0, E: 0.0}
+  - {name: ACC1, type: ACC, G: 1.0,  Wa: 1.0,  Q: 1.0, W: 0.0, E: 1.0}
+  - {name: ACC2, type: ACC, G: 0.8,  Wa: 0.8,  Q: 0.0, W: 0.0, E: 1.0}

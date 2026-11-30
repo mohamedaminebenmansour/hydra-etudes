@@ -106,6 +106,68 @@ def m1b_epanet_validation(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M2 geometry, M3 loads (ref_02, ref_03)
+# --------------------------------------------------------------------------- #
+
+
+def m2_geometry_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Useful volume from D and Hw (or from V)."""
+    _reject_unknown(inputs, {"D_m", "Hw_m", "V_m3", "tower_height_m"}, "m2_geometry")
+    from hydra_etudes import m2_geometry
+
+    geo, _ = m2_geometry.run(m2_geometry.GeometryInput(**inputs))
+    return {"V_m3": geo.V_useful_m3, "D_m": geo.D_m, "Hw_m": geo.Hw_m}
+
+
+def m3_hoop_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Hoop tension per band. Returns the adopted convention (input, else loads.yaml)
+    and both conventions as alternatives for T_max (shown in the report note)."""
+    known = {"gamma_w_kN_m3", "Hw_m", "R_int_m", "band_height_m", "band_convention"}
+    _reject_unknown(inputs, known, "m3_loads.hoop_tension")
+    from hydra_etudes import m3_loads
+
+    lcfg = load_config("loads")
+    args = (
+        float(inputs["gamma_w_kN_m3"]),
+        float(inputs["Hw_m"]),
+        float(inputs["R_int_m"]),
+        float(inputs.get("band_height_m", lcfg["hoop_band_height_m"])),
+    )
+    conv = inputs.get("band_convention", lcfg["hoop_band_convention"])
+    res = {c: m3_loads.hoop_bands(*args, c) for c in ("bottom_edge", "mid_band")}
+    adopted = res[conv]
+    alts = {c: r.T_max_kn_per_m for c, r in res.items()}
+    return {
+        "T_base_kN_per_m": adopted.bands[0].T_kn_per_m,
+        "T_max_kN_per_m": adopted.T_max_kn_per_m,
+        "_notes": {"T_max_kN_per_m": f"computed with {conv}"},
+        "_alternatives": {"T_max_kN_per_m": alts},
+    }
+
+
+def m3_wind_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """NV65 height factor; qH in daN/m2 when q10 is given in daN/m2 (display unit)."""
+    _reject_unknown(inputs, {"H_m", "q10_daN_m2"}, "m3_loads.wind")
+    from hydra_etudes import m3_loads
+
+    k = m3_loads.wind_height_factor(float(inputs["H_m"]), load_config("wind"))
+    out: dict[str, Any] = {"qH_over_q10": k}
+    if "q10_daN_m2" in inputs:
+        out["qH_daN_m2"] = float(inputs["q10_daN_m2"]) * k
+    return out
+
+
+def m3_housner_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    _reject_unknown(inputs, {"D_m", "H_m", "g"}, "m3_loads.seismic_housner")
+    from hydra_etudes import m3_loads
+
+    g = float(inputs.get("g", load_config("demo_assumptions")["physics"]["g_seismic_m_s2"]))
+    return m3_loads.housner_ratios(
+        float(inputs["D_m"]), float(inputs["H_m"]), g, load_config("seismic")
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
@@ -113,10 +175,10 @@ REGISTRY: dict[str, Adapter | None] = {
     "m5_rc_design.materials": m5_materials,
     "m1_hydraulics": m1_hydraulics_adapter,
     "m1b_epanet.validation": m1b_epanet_validation,
-    "m2_geometry": None,  # Prompt 4 (ref_03 geometry)
-    "m3_loads.hoop_tension": None,  # Prompt 4 (ref_02, ref_03)
-    "m3_loads.wind": None,  # Prompt 4 (ref_02 wind_nv65, ref_03 wind_factor)
-    "m3_loads.seismic_housner": None,  # Prompt 4 (ref_03 housner)
+    "m2_geometry": m2_geometry_adapter,
+    "m3_loads.hoop_tension": m3_hoop_adapter,
+    "m3_loads.wind": m3_wind_adapter,
+    "m3_loads.seismic_housner": m3_housner_adapter,
     "m5_rc_design.ring_tension_steel": None,  # Prompt 6 (ref_02 top_ring_beam)
     "m5_rc_design.hoop_steel": None,  # Prompt 6 (ref_03)
     "m5_rc_design.circular_plate": None,  # Prompt 6 (ref_03)

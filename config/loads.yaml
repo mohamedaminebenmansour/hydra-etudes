@@ -1,0 +1,15 @@
+# =====================================================================
+# loads.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Load take-down (spec_M3 §1-2). Concrete and water unit weights come from
+# materials.yaml (concrete.unit_weight_kn_m3, water.unit_weight_kn_m3).
+# =====================================================================
+meta:
+  status: DEMO
+
+hydrodynamic_factor: 0.0       # DEMO: some notes add +20 % to the water weight (0.20); 0 = off
+waterproofing_kn_m2: 0.20      # DEMO: inner coating on wall + floor
+roof_live_kn_m2: 1.0           # DEMO: roof live load
+walkway_width_m: 0.80          # DEMO: walkway around the top of the tank
+walkway_live_kn_m2: 1.5        # DEMO
+hoop_band_height_m: 1.0        # wall split in 1 m bands from the bottom
+hoop_band_convention: bottom_edge   # bottom_edge (conservative) | mid_band
