@@ -1,0 +1,107 @@
+# =====================================================================
+# hydraulics.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m1_hydraulics (spec_M1). Every value below must be confirmed by
+# the engineer for a real project (local standards, utility practice).
+# Units: SI unless the key suffix says otherwise (m3/day, L/s, %).
+# =====================================================================
+meta:
+  status: DEMO
+
+# --- Demand defaults (used when the project does not give them) -------
+growth_rate: 0.02              # DEMO: 2 %/yr
+horizon_years: 25              # DEMO
+dotation_l_per_day: 120        # DEMO: L/inhabitant/day (rural North Africa 80-150)
+round_population: true         # Pn rounded to whole inhabitants (as in real notes)
+losses: 0.20                   # DEMO: network losses (fraction), applied to capacity and pipes
+Kmax_j: 1.3                    # DEMO: max-day coefficient (usual 1.1-1.3)
+Kmin_j: 0.9                    # DEMO: min-day coefficient (usual 0.7-0.9)
+
+# --- Hourly peak coefficient --------------------------------------------
+peak_method: alpha_beta        # alpha_beta | cp  (both are always recorded)
+alpha: 1.3                     # DEMO: comfort/equipment coefficient (usual 1.2-1.4)
+beta_lookup: upper_row         # upper_row (first row with population >= Pn) | interpolate
+beta_table:                    # DEMO: classic table beta = f(population). TO CONFIRM.
+  - {population: 1000,    beta: 2.00}
+  - {population: 1500,    beta: 1.80}
+  - {population: 2500,    beta: 1.60}
+  - {population: 4000,    beta: 1.50}
+  - {population: 6000,    beta: 1.40}
+  - {population: 10000,   beta: 1.30}
+  - {population: 20000,   beta: 1.20}
+  - {population: 30000,   beta: 1.15}
+  - {population: 100000,  beta: 1.10}
+  - {population: 300000,  beta: 1.03}
+  - {population: 1000000, beta: 1.00}
+cp:                            # Cp = a + b / sqrt(Qmoy [L/s]), capped at cp_max
+  a: 1.5
+  b: 2.5
+  cp_max: 3.0                  # DEMO cap
+
+# --- Storage ---------------------------------------------------------------
+fire_reserve_m3: 120           # DEMO: 2 h x 60 m3/h (0 allowed)
+pumping_hours: 24              # DEMO: hours of supply per day (1..24)
+pumping_start_hour: 0          # supply runs from this hour for pumping_hours (wraps at 24)
+simplified_k: 0.5              # DEMO: V = k * Qmax,j (usual 0.25-0.5)
+
+# Hourly consumption in % of Qmax,j (24 values, hour 0-1 ... 23-24, sum = 100).
+# DEMO: classic "répartition des débits horaires selon le nombre d'habitants"
+# table found in North African notes. TO CONFIRM against the source used.
+distribution_class: auto       # auto (by population) | one of the class names below
+distribution_classes:          # ordered; first class with Pn <= max_population
+  - {name: lt_10k,        max_population: 10000}
+  - {name: 10k_50k,     max_population: 50000}
+  - {name: 50k_100k,    max_population: 100000}
+  - {name: gt_100k,       max_population: null}
+hourly_distribution_pct:
+  lt_10k:     [1.0, 1.0, 1.0, 1.0, 2.0, 3.0, 5.0, 6.5, 6.5, 5.5, 4.5, 5.5,
+                 7.0, 7.0, 5.5, 4.5, 5.0, 6.5, 6.5, 5.0, 4.5, 3.0, 2.0, 1.0]
+  10k_50k:  [1.5, 1.5, 1.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.25, 6.25, 6.25, 6.25,
+                 5.0, 5.0, 5.5, 6.0, 6.0, 5.5, 5.0, 4.5, 4.0, 3.0, 2.0, 1.5]
+  50k_100k: [3.0, 3.2, 2.5, 2.6, 3.5, 4.1, 4.5, 4.9, 4.9, 5.6, 4.8, 4.7,
+                 4.4, 4.1, 4.2, 4.4, 4.3, 4.1, 4.5, 4.5, 4.5, 4.8, 4.6, 3.3]
+  gt_100k:    [3.35, 3.25, 3.3, 3.2, 3.25, 3.4, 3.85, 4.45, 5.2, 5.05, 4.85, 4.6,
+                 4.6, 4.55, 4.75, 4.7, 4.65, 4.35, 4.4, 4.3, 4.3, 4.2, 3.75, 3.7]
+  rural:        [0.75, 0.75, 1.0, 1.0, 3.0, 5.5, 5.5, 5.5, 3.5, 3.5, 6.0, 8.5,
+                 8.5, 6.0, 5.0, 5.0, 3.5, 3.5, 6.0, 6.0, 6.0, 3.0, 2.0, 1.0]
+
+# --- Levels ------------------------------------------------------------------
+head_loss_to_critical_m: 5.0   # DEMO: sum of head losses tank -> critical user [m]
+water_depth_m: 3.55            # DEMO: water depth Hw (demo tank D = 6.00 m, ref_03)
+# min service pressure comes from checks.yaml (hydraulics.min_service_pressure_kpa)
+
+# --- Pipes -------------------------------------------------------------------
+g_m_s2: 9.81                   # gravity for hydraulics
+kinematic_viscosity_m2_s: 1.01e-6   # water at 20 °C
+head_loss_method: darcy        # darcy (Swamee-Jain f) | hazen_williams
+velocity_min_m_s: 0.5          # DEMO
+velocity_max_m_s: 1.5          # DEMO
+velocity_check_roles: [inlet, outlet]   # overflow / drain are gravity pipes: not checked
+drain_hours: 2.0               # DEMO: empty the tank in N hours
+swamee_jain: {a: 0.25, b: 3.7, c: 5.74, d: 0.9}
+hazen_williams: {k: 10.67, n_q: 1.852, n_d: 4.87}
+pipes:                         # per role: material, design velocity, length (DEMO)
+  inlet:    {material: fonte, velocity_m_s: 1.0, length_m: 25.0}
+  outlet:   {material: fonte, velocity_m_s: 1.0, length_m: 25.0}
+  overflow: {material: fonte, velocity_m_s: 1.0, length_m: 25.0}
+  drain:    {material: fonte, velocity_m_s: 1.0, length_m: 25.0}
+materials:
+  fonte:                       # ductile iron. DEMO: internal diameter = DN
+    roughness_m: 1.0e-4
+    hazen_williams_c: 130
+    dn_list: [{dn_mm: 60, d_int_m: 0.060}, {dn_mm: 80, d_int_m: 0.080},
+              {dn_mm: 100, d_int_m: 0.100}, {dn_mm: 125, d_int_m: 0.125},
+              {dn_mm: 150, d_int_m: 0.150}, {dn_mm: 200, d_int_m: 0.200},
+              {dn_mm: 250, d_int_m: 0.250}, {dn_mm: 300, d_int_m: 0.300},
+              {dn_mm: 350, d_int_m: 0.350}, {dn_mm: 400, d_int_m: 0.400},
+              {dn_mm: 450, d_int_m: 0.450}, {dn_mm: 500, d_int_m: 0.500},
+              {dn_mm: 600, d_int_m: 0.600}, {dn_mm: 700, d_int_m: 0.700},
+              {dn_mm: 800, d_int_m: 0.800}, {dn_mm: 900, d_int_m: 0.900},
+              {dn_mm: 1000, d_int_m: 1.000}]
+  pehd:                        # PE100 PN10 (SDR17). DEMO internal diameters
+    roughness_m: 7.0e-6
+    hazen_williams_c: 150
+    dn_list: [{dn_mm: 63, d_int_m: 0.0554}, {dn_mm: 75, d_int_m: 0.0660},
+              {dn_mm: 90, d_int_m: 0.0792}, {dn_mm: 110, d_int_m: 0.0968},
+              {dn_mm: 125, d_int_m: 0.1102}, {dn_mm: 160, d_int_m: 0.1410},
+              {dn_mm: 200, d_int_m: 0.1762}, {dn_mm: 250, d_int_m: 0.2204},
+              {dn_mm: 315, d_int_m: 0.2776}, {dn_mm: 400, d_int_m: 0.3526}]

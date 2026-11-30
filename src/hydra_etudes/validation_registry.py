@@ -13,6 +13,7 @@ import copy
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from hydra_etudes import m1_hydraulics
 from hydra_etudes.codes import bael91
 from hydra_etudes.config import load_config
 
@@ -56,12 +57,41 @@ def m5_materials(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M1 hydraulics (ref_02 'hydraulics')
+# --------------------------------------------------------------------------- #
+
+_HYDRAULICS_KEYS = {
+    "P0", "growth_rate", "horizon_years", "dotation_l_per_day", "extra_needs_m3_day",
+    "Kmax_j", "Kmin_j", "alpha", "beta", "fire_reserve_m3", "losses", "pumping_hours",
+}  # fmt: skip
+
+
+def m1_hydraulics_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Needs and storage. Kmax_h = alpha·beta (the reference gives alpha and beta).
+
+    storage_total = V_total of the hourly balance (shown next to the thesis value);
+    V_tower_adopted_m3 is a design choice of the thesis, not computed (grey).
+    """
+    _reject_unknown(inputs, _HYDRAULICS_KEYS, "m1_hydraulics")
+    res, _ = m1_hydraulics.run(m1_hydraulics.HydraulicsInput(**inputs))
+    return {
+        "Pn": res.Pn,
+        "Qdom_m3_day": res.Qdom_m3_day,
+        "Qmoy_j": res.Qmoy_j,
+        "Qmax_j": res.Qmax_j,
+        "Qmin_j": res.Qmin_j,
+        "Kmax_h": res.Kmax_h_alpha_beta,
+        "storage_total": res.V_total_m3,
+    }
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
 REGISTRY: dict[str, Adapter | None] = {
     "m5_rc_design.materials": m5_materials,
-    "m1_hydraulics": None,  # Prompt 2 (ref_02 hydraulics)
+    "m1_hydraulics": m1_hydraulics_adapter,
     "m1b_epanet.validation": None,  # Prompt 3 (ref_04)
     "m2_geometry": None,  # Prompt 4 (ref_03 geometry)
     "m3_loads.hoop_tension": None,  # Prompt 4 (ref_02, ref_03)
