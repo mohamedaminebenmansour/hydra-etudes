@@ -26,6 +26,8 @@ CONFIG_NAMES = (
     "seismic",
     "combinations",
     "structure",
+    "rc_design",
+    "foundation",
 )
 
 

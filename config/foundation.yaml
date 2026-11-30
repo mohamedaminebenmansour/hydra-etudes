@@ -1,0 +1,26 @@
+# =====================================================================
+# foundation.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# M6 circular raft and global stability (spec_M6).
+# q_adm comes from the project (soil_q_adm_kpa).
+# =====================================================================
+meta:
+  status: DEMO
+
+soil_unit_weight_kn_m3: 18.0   # DEMO: backfill over the raft
+friction_mu: 0.5               # spec_M6 demo value
+fs_overturning: 1.5
+fs_sliding: 1.5
+pressure_check: sigma_34       # sigma_34: (3 smax + smin)/4 <= q | sigma_max_133: smax <= 1.33 q
+q_factor:                      # DEMO, TO CONFIRM: allowed pressure = factor * q_adm per combination type
+  ELS: 1.0
+  ELU: 1.33
+  ACC: 1.5
+core_ratio:                    # eccentricity limit e <= ratio * Dr (circle core = D/8)
+  ELS: 0.125
+  ELU: 0.125
+  ACC: 0.25                    # DEMO: partial uplift accepted for accidental combinations
+uplift_allowed: {ELS: false, ELU: false, ACC: true}
+stability_types: [ELS, ACC]    # overturning / sliding checked on service and accidental combinations
+dr_step_m: 0.25                # spec_M6: increase Dr by 0.25 m until all checks pass
+max_dr_iterations: 60
+punching_k: 0.045              # BAEL A.5.2,42: Qu <= k uc h fc28 / gamma_b

@@ -88,18 +88,19 @@ class StructureResult(BaseModel):
     sections_z_m: list[float]
     table: list[SectionRow]
     base: list[SectionRow]
-    fe_check: list[FECheckRow]
-    fe_max_diff_pct: float
-    reactions: list[Reaction]
-    pdelta_amplification: dict[str, float]  # "ELU2_FULL" -> M_PDelta / M_linear at base
-    T_fe_empty_s: float
-    T_fe_full_s: float
+    # PyNite part (None when analyze_support(..., fe=False): statics only, design loop)
+    fe_check: list[FECheckRow] = []
+    fe_max_diff_pct: float | None = None
+    reactions: list[Reaction] = []
+    pdelta_amplification: dict[str, float] = {}  # "ELU2_FULL" -> M_PDelta / M_linear
+    T_fe_empty_s: float | None = None
+    T_fe_full_s: float | None = None
     T_analytic_empty_s: float
     T_analytic_full_s: float
-    period_diff_empty_pct: float
-    period_diff_full_pct: float
-    top_displacement_m: float
-    displacement_limit_m: float
+    period_diff_empty_pct: float | None = None
+    period_diff_full_pct: float | None = None
+    top_displacement_m: float | None = None
+    displacement_limit_m: float | None = None
     files: dict[str, str]
     runtime_s: float
 
@@ -116,13 +117,15 @@ def analyze_support(
     *,
     out_dir: Path | None = None,
     cfgs: Mapping[str, Mapping[str, Any]] | None = None,
+    fe: bool = True,
 ) -> tuple[StructureResult, list[CalcStep]]:
-    """Analyse the support. 'columns' (columns + bracing rings frame) is v2."""
+    """Analyse the support. 'columns' (columns + bracing rings frame) is v2.
+    fe=False: statics only (fast; used inside the design loop)."""
     if support_type == "columns":
         raise NotImplementedError("columns support: v2")
     if support_type != "shaft":
         raise ValueError(f"Unknown support type {support_type!r}")
-    return _analyze_shaft(geom, loads, out_dir=out_dir, cfgs=cfgs or {})
+    return _analyze_shaft(geom, loads, out_dir=out_dir, cfgs=cfgs or {}, fe=fe)
 
 
 # --------------------------------------------------------------------------- #
@@ -286,7 +289,8 @@ def _modal_period(loads: LoadsResult, model: _Model, xs: list[float], poisson: f
 
 
 def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
-                   cfgs: Mapping[str, Any]) -> tuple[StructureResult, list[CalcStep]]:  # fmt: skip
+                   cfgs: Mapping[str, Any], fe: bool = True,
+                   ) -> tuple[StructureResult, list[CalcStep]]:  # fmt: skip
     t0 = time.perf_counter()
 
     def cfg(name: str) -> Mapping[str, Any]:
@@ -317,36 +321,46 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
             f"{label}_max = max over combinations", {}, lambda v=value: v, unit,
             note=f"{row.combination} {row.case}")  # fmt: skip
 
+    if not fe:
+        res = StructureResult(
+            support_type="shaft", z_base_m=model.z_b, z_top_m=model.z_t,
+            L_m=model.z_t - model.z_b, A_m2=model.A, I_m4=loads.periods.I_m4, sections_z_m=zs,
+            table=table, base=base, T_analytic_empty_s=loads.periods.T_empty_s,
+            T_analytic_full_s=loads.periods.T_full_s, files={},
+            runtime_s=time.perf_counter() - t0,
+        )  # fmt: skip
+        return res, rec.steps
+
     # 2. PyNite cross-check ------------------------------------------------------
     poisson = scfg["poisson"]
-    fe = _fe_model(loads, model, xs, poisson)
+    fem = _fe_model(loads, model, xs, poisson)
     top = f"N{len(xs) - 1}"
-    fe.add_node_load(top, "FY", -model.G_top, case="G")
-    fe.add_member_self_weight("FY", -1.0, case="G")
-    fe.add_node_load(top, "FY", -model.W_top, case="WA")
-    fe.add_node_load(top, "FY", -model.Q_top, case="Q")
-    _add_horizontal(fe, model.wind, model, xs, "W")
+    fem.add_node_load(top, "FY", -model.G_top, case="G")
+    fem.add_member_self_weight("FY", -1.0, case="G")
+    fem.add_node_load(top, "FY", -model.W_top, case="WA")
+    fem.add_node_load(top, "FY", -model.Q_top, case="Q")
+    _add_horizontal(fem, model.wind, model, xs, "W")
     for name, pl in model.seis.items():
-        _add_horizontal(fe, pl, model, xs, name)
-        fe.add_load_combo(name, {name: 1.0})
+        _add_horizontal(fem, pl, model, xs, name)
+        fem.add_load_combo(name, {name: 1.0})
     for c in combos:
         for case in CASES:
-            fe.add_load_combo(f"{c['name']}_{case}", {
+            fem.add_load_combo(f"{c['name']}_{case}", {
                 "G": c["G"], "WA": c["Wa"] if case == "FULL" else 0.0, "Q": c["Q"], "W": c["W"],
             })  # fmt: skip
-    fe.analyze(check_statics=False)
+    fem.analyze(check_statics=False)
 
     def fe_base(c: Mapping[str, Any], case: Case, k: int = 0) -> tuple[float, float, float]:
-        n, v, m = _member_forces(fe, xs, k, f"{c['name']}_{case}")
+        n, v, m = _member_forces(fem, xs, k, f"{c['name']}_{case}")
         v, m = abs(v), abs(m)
         if c["E"] and model.seis:
             if case == "FULL":
-                _, vi, mi = _member_forces(fe, xs, k, "EI_FULL")
-                _, vc, mc = _member_forces(fe, xs, k, "EC_FULL")
+                _, vi, mi = _member_forces(fem, xs, k, "EI_FULL")
+                _, vc, mc = _member_forces(fem, xs, k, "EC_FULL")
                 v += c["E"] * math.hypot(vi, vc)
                 m += c["E"] * math.hypot(mi, mc)
             else:
-                _, vi, mi = _member_forces(fe, xs, k, "EI_EMPTY")
+                _, vi, mi = _member_forces(fem, xs, k, "EI_EMPTY")
                 v += c["E"] * abs(vi)
                 m += c["E"] * abs(mi)
         return n, v, m
@@ -370,7 +384,7 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
                 V_statics_kn=r.V_kn, V_fe_kn=v, M_statics_knm=r.M_knm, M_fe_knm=m,
                 max_diff_pct=d,
             ))  # fmt: skip
-            nd = fe.nodes["N0"]
+            nd = fem.nodes["N0"]
             combo = f"{c['name']}_{case}"
             reactions.append(Reaction(combination=c["name"], case=case,
                                       RX_kn=float(nd.RxnFX[combo]), RY_kn=float(nd.RxnFY[combo]),
@@ -383,7 +397,7 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
 
     # top displacement under wind (ELS, FULL), linear
     disp_combo = f"{scfg['displacement_combination']}_FULL"
-    delta = abs(float(fe.nodes[top].DX[disp_combo]))
+    delta = abs(float(fem.nodes[top].DX[disp_combo]))
     h_lim = rec("DISP.limit", "9.5.4", "Displacement limit", "d_lim = L / k",
                 {"L": model.z_t - model.z_b, "k": scfg["displacement_limit_ratio"]},
                 lambda L, k: L / k, "m")  # fmt: skip
@@ -395,10 +409,10 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
     pdelta: dict[str, float] = {}
     if scfg["pdelta"]:
         wind_full = [f"{c['name']}_FULL" for c in combos if c["W"]]
-        lin = {k: abs(_member_forces(fe, xs, 0, k)[2]) for k in wind_full}
-        fe.analyze_PDelta()
+        lin = {k: abs(_member_forces(fem, xs, 0, k)[2]) for k in wind_full}
+        fem.analyze_PDelta()
         for k in wind_full:
-            pdelta[k] = abs(_member_forces(fe, xs, 0, k)[2]) / lin[k] if lin[k] else 1.0
+            pdelta[k] = abs(_member_forces(fem, xs, 0, k)[2]) / lin[k] if lin[k] else 1.0
         if pdelta:
             k_max = max(pdelta, key=pdelta.get)
             rec("FE.pdelta", "9.5.2", "P-Delta amplification of the base moment",

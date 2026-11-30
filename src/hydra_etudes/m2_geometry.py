@@ -38,6 +38,13 @@ class GeometryInput(BaseModel):
     tower_height_m: float = Field(default=20.0, gt=0, description="Ground -> tank floor.")
     roof_type: RoofType | None = None
     support_type: Literal["shaft", "columns"] = "shaft"
+    # dimension overrides (set by the design loop when a check fails; None = config)
+    e_wall_m: float | None = Field(default=None, gt=0)
+    bottom_slab_thickness_m: float | None = Field(default=None, gt=0)
+    shaft_thickness_m: float | None = Field(default=None, gt=0)
+    raft_d_m: float | None = Field(default=None, gt=0)
+    raft_thickness_m: float | None = Field(default=None, gt=0)
+    freeboard_m: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _enough_data(self) -> GeometryInput:
@@ -207,7 +214,7 @@ def run(
             "V_req",
             sense=">=",
         )
-    f = c["freeboard_m"]
+    f = c["freeboard_m"] if inp.freeboard_m is None else inp.freeboard_m
     hp = rec(
         "GEO.Hp", "5.1", "Wall height", "Hp = Hw + f", {"Hw": hw, "f": f}, lambda Hw, f: Hw + f, "m"
     )
@@ -216,16 +223,21 @@ def run(
         for r in c["wall_thickness"]
         if r["max_volume_m3"] is None or v_useful <= r["max_volume_m3"]
     )
-    e = rec(
-        "GEO.e_wall",
-        "5.1",
-        "Wall thickness (minimum, checked in M5)",
-        "e = e_min(V)",
-        {"V": v_useful},
-        lambda V: float(e_row["e_m"]),
-        "m",
-        "geometry.yaml wall_thickness",
-    )
+    if inp.e_wall_m is None:
+        e = rec(
+            "GEO.e_wall",
+            "5.1",
+            "Wall thickness (minimum, checked in M5)",
+            "e = e_min(V)",
+            {"V": v_useful},
+            lambda V: float(e_row["e_m"]),
+            "m",
+            "geometry.yaml wall_thickness",
+        )
+    else:
+        e = rec("GEO.e_wall", "5.1", "Wall thickness (increased by the design loop)",
+                "e = e_design", {"e_design": inp.e_wall_m}, lambda e_design: e_design, "m",
+                "design loop")  # fmt: skip
     r_int = d / 2
     d_ext = rec(
         "GEO.D_ext",
@@ -239,6 +251,8 @@ def run(
 
     h = inp.tower_height_m
     t_b = c["bottom_slab_thickness_m"]
+    if inp.bottom_slab_thickness_m is not None:
+        t_b = inp.bottom_slab_thickness_m
     rb_b, rb_h = c["bottom_ring_beam"]["b_m"], c["bottom_ring_beam"]["h_m"]
     rt_b, rt_h = c["top_ring_beam"]["b_m"], c["top_ring_beam"]["h_m"]
     sh = c["shaft"]
@@ -249,11 +263,12 @@ def run(
         "Shaft external diameter",
         "Ds = ratio * D",
         {"ratio": sh["d_ext_ratio"], "D": d},
-        lambda ratio, D: ratio * D,
+        lambda ratio, D: round(ratio * D, 6),
         "m",
     )
-    t_s = sh["thickness_m"]
-    depth, t_r = ra["depth_m"], ra["thickness_m"]
+    t_s = sh["thickness_m"] if inp.shaft_thickness_m is None else inp.shaft_thickness_m
+    depth = ra["depth_m"]
+    t_r = ra["thickness_m"] if inp.raft_thickness_m is None else inp.raft_thickness_m
     l_s = rec(
         "GEO.L_shaft",
         "5.1",
@@ -263,15 +278,19 @@ def run(
         lambda H, t_b, d_f, t_r: H - t_b + d_f - t_r,
         "m",
     )
-    d_r = rec(
-        "GEO.raft_D",
-        "5.1",
-        "Raft diameter (start value, resized in M6)",
-        "Dr = ratio * Ds",
-        {"ratio": ra["d_ratio"], "Ds": d_s},
-        lambda ratio, Ds: ratio * Ds,
-        "m",
-    )
+    if inp.raft_d_m is None:
+        d_r = rec(
+            "GEO.raft_D",
+            "5.1",
+            "Raft diameter (start value, resized in M6)",
+            "Dr = ratio * Ds",
+            {"ratio": ra["d_ratio"], "Ds": d_s},
+            lambda ratio, Ds: round(ratio * Ds, 6),
+            "m",
+        )
+    else:
+        d_r = rec("GEO.raft_D", "5.1", "Raft diameter (from M6)", "Dr = Dr_design",
+                  {"Dr_design": inp.raft_d_m}, lambda Dr_design: Dr_design, "m", "M6")  # fmt: skip
 
     # 5.2 Elements --------------------------------------------------------------
     elements: list[Element] = []

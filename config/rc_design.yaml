@@ -1,0 +1,76 @@
+# =====================================================================
+# rc_design.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# M5 reinforced concrete design, BAEL 91 + Fascicule 74 practice (spec_M5).
+# Materials (fc28, fe, eta, gamma_b, gamma_s, cracking class) are in materials.yaml.
+# Steel areas are in m2 internally (cm2 only for display).
+# =====================================================================
+meta:
+  status: DEMO
+
+elu_combination: ELU1          # factors on G / water / live used for element ELU forces
+cover:                         # distance from the face to the bar axis (c, d = h - c)
+  water_m: 0.04                # spec_M5 §1: cover >= 3 cm for water-retaining elements (+ half bar)
+  other_m: 0.035
+  foundation_m: 0.06           # spec_M5 §1: cover 5 cm for foundations (+ half bar)
+bars_mm: [8, 10, 12, 14, 16, 20, 25]
+spacing: {min_m: 0.10, max_m: 0.20}   # spec_M5 §2: 10 <= s <= 20 cm
+ring_bars: {min_count: 4, max_count: 16}
+steel_density_kg_m3: 7850
+modular_ratio_n: 15
+
+watertightness:                # spec_M5 §2: sigma_b = T / (e * 1 m + n As) <= k * ft28
+  k_ft28: 1.1                  # DEMO, TO CONFIRM BY ENGINEER (Fascicule 74 practice)
+min_steel:
+  tension: non_fragility       # As >= B * ft28 / fe (BAEL A.4.2) | ratio
+  tension_ratio: 0.002         # used if tension = ratio
+  bending_k: 0.23              # As >= k * b * d * ft28 / fe (BAEL A.4.2,1)
+  dome_ratio: 0.0025           # dome shell, each direction
+  shaft_vertical_ratio: 0.0025 # DEMO: total vertical steel / concrete area
+  shaft_horizontal_ratio: 0.0025
+mu_limit: 0.392                # BAEL: above -> compression steel needed (flagged, thickness increased)
+
+wall_base_moment:
+  method: table                # table (cylindrical shell coefficients) | simplified
+  simplified_k: 0.1            # M = k * gamma_w * Hw^3 / 6
+  # DEMO: base moment coefficient M = coef * gamma_w * Hw^3, fixed base / free top,
+  # triangular load, versus Hw^2 / (D e) (PCA circular tanks type table). TO CONFIRM.
+  table:
+    - {h2_de: 0.4,  coef: 0.0205}
+    - {h2_de: 0.8,  coef: 0.0187}
+    - {h2_de: 1.2,  coef: 0.0171}
+    - {h2_de: 1.6,  coef: 0.0157}
+    - {h2_de: 2.0,  coef: 0.0145}
+    - {h2_de: 3.0,  coef: 0.0122}
+    - {h2_de: 4.0,  coef: 0.0105}
+    - {h2_de: 5.0,  coef: 0.0093}
+    - {h2_de: 6.0,  coef: 0.0084}
+    - {h2_de: 8.0,  coef: 0.0071}
+    - {h2_de: 10.0, coef: 0.0063}
+    - {h2_de: 12.0, coef: 0.0056}
+    - {h2_de: 14.0, coef: 0.0053}
+    - {h2_de: 16.0, coef: 0.0050}
+plate:
+  nu_elu: 0.0                  # BAEL: Poisson 0 at ELU (cracked), 0.2 at ELS
+  nu_els: 0.2
+  bottom_slab_edge: envelope   # envelope (simply supported + fixed) | simply_supported | fixed
+  ss_center_k: 3.0             # Mr(0) = (k + nu) p a^2 / 16 (simply supported)
+  fixed_center_k: 1.0          # Mr(0) = (k + nu) p a^2 / 16 (fixed edge)
+  fixed_edge_div: 8.0          # Mr(a) = -p a^2 / 8
+tau_u: {k_fc: 0.15, max_mpa: 4.0}   # FP / FTP: tau_lim = min(k fc28 / gamma_b, max)
+
+shaft_integration:             # annular section ELU (parabola-rectangle concrete, elastic-plastic steel)
+  n_theta: 72
+  n_r: 4
+  eps_cu: 0.0035
+  eps_c2: 0.002
+  eps_su: 0.010
+  max_steel_ratio: 0.04
+
+design_loop:                   # pipeline iteration (spec: max 10)
+  max_iterations: 10
+  steps:
+    e_wall_m: 0.05
+    bottom_slab_thickness_m: 0.05
+    shaft_thickness_m: 0.05
+    raft_thickness_m: 0.10
+    freeboard_m: 0.10

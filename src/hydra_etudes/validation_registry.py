@@ -168,6 +168,47 @@ def m3_housner_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M5 RC design (ref_02 top_ring_beam, ref_03 hoop_steel / circular_plate)
+# --------------------------------------------------------------------------- #
+
+
+def m5_ring_tension_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Au = Tu / (fe / gamma_s); reference units MN -> kN, result m2 -> cm2."""
+    _reject_unknown(inputs, {"Tu_MN", "fe_mpa", "gamma_s"}, "m5_rc_design.ring_tension_steel")
+    from hydra_etudes import m5_rc_design
+
+    au = m5_rc_design.ring_tension_steel(
+        float(inputs["Tu_MN"]) * 1000, float(inputs["fe_mpa"]), float(inputs["gamma_s"])
+    )
+    return {"Au_cm2": au * 1e4}
+
+
+def m5_hoop_steel_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    _reject_unknown(inputs, {"T_kN_per_m", "sigma_s_mpa"}, "m5_rc_design.hoop_steel")
+    from hydra_etudes import m5_rc_design
+
+    a = m5_rc_design.hoop_steel(float(inputs["T_kN_per_m"]), float(inputs["sigma_s_mpa"]))
+    return {"As_cm2_per_m": a * 1e4}
+
+
+def m5_circular_plate_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Timoshenko circular plate moments; edge = simply_supported | fixed."""
+    _reject_unknown(inputs, {"p_kPa", "a_m", "nu", "edge"}, "m5_rc_design.circular_plate")
+    from hydra_etudes import m5_rc_design
+
+    pc = load_config("rc_design")["plate"]
+    m = m5_rc_design.circular_plate_moments(
+        float(inputs["p_kPa"]), float(inputs["a_m"]), float(inputs.get("nu", pc["nu_elu"])), pc
+    )
+    edge = inputs.get("edge", "simply_supported")
+    if edge == "simply_supported":
+        return {"Mr_center_kNm_per_m": m["ss_center"]}
+    if edge == "fixed":
+        return {"Mr_center_kNm_per_m": m["fixed_center"], "Mr_edge_kNm_per_m": m["fixed_edge"]}
+    raise ValueError(f"unknown edge {edge!r}")
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
@@ -179,9 +220,9 @@ REGISTRY: dict[str, Adapter | None] = {
     "m3_loads.hoop_tension": m3_hoop_adapter,
     "m3_loads.wind": m3_wind_adapter,
     "m3_loads.seismic_housner": m3_housner_adapter,
-    "m5_rc_design.ring_tension_steel": None,  # Prompt 6 (ref_02 top_ring_beam)
-    "m5_rc_design.hoop_steel": None,  # Prompt 6 (ref_03)
-    "m5_rc_design.circular_plate": None,  # Prompt 6 (ref_03)
+    "m5_rc_design.ring_tension_steel": m5_ring_tension_adapter,
+    "m5_rc_design.hoop_steel": m5_hoop_steel_adapter,
+    "m5_rc_design.circular_plate": m5_circular_plate_adapter,
 }
 
 

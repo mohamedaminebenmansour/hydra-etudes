@@ -1,0 +1,180 @@
+"""Design loop M2 -> M6 with automatic resizing (Prompt 6 pipeline iteration).
+
+Each iteration runs M2 geometry, M3 loads, M4 statics (PyNite skipped for speed),
+M5 RC design and M6 foundation. Failing checks are mapped to the governing
+dimension, which is increased by the step of rc_design.yaml `design_loop.steps`;
+the raft diameter found by M6 is fed back to M2 so that M3 weighs the final raft.
+The loop stops when nothing fails and the raft diameter is stable, when a failure
+has no dimension to increase, or after `max_iterations` (10). The last iteration is
+rerun with the full M4 (PyNite cross-check, modal, P-Delta). Every iteration is
+recorded as a CalcStep (section 9.7).
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from hydra_etudes import m2_geometry as m2
+from hydra_etudes import m3_loads as m3
+from hydra_etudes import m4_structure as m4
+from hydra_etudes import m5_rc_design as m5
+from hydra_etudes import m6_foundation as m6
+from hydra_etudes.config import load_config
+from hydra_etudes.models import ProjectInput
+from hydra_etudes.trace import CalcStep, Recorder
+
+# check id prefix -> dimension increased when the check fails
+DIMENSION_OF: tuple[tuple[str, str], ...] = (
+    ("M5.WALL.", "e_wall_m"),
+    ("M5.SLAB.", "bottom_slab_thickness_m"),
+    ("M5.SHAFT.", "shaft_thickness_m"),
+    ("M6.PUNCH.", "raft_thickness_m"),
+    ("M6.RAFT.", "raft_thickness_m"),
+    ("M3.SEIS.check_freeboard", "freeboard_m"),
+)
+
+
+class Iteration(BaseModel):
+    iteration: int
+    dimensions: dict[str, float]
+    failing: list[str]
+    unmapped: list[str]
+    changes: dict[str, float]
+
+
+class DesignResult(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    geometry: m2.Geometry
+    loads: m3.LoadsResult
+    structure: m4.StructureResult
+    rc: m5.RCResult
+    foundation: m6.FoundationResult
+    iterations: list[Iteration]
+    converged: bool
+    steps: list[CalcStep]
+    runtime_s: float
+
+
+def _dimensions(g: m2.Geometry) -> dict[str, float]:
+    return {
+        "e_wall_m": g.e_wall_m,
+        "bottom_slab_thickness_m": g.element("bottom_slab").dims["t"],
+        "shaft_thickness_m": g.shaft_thickness_m,
+        "raft_d_m": g.raft_d_m,
+        "raft_thickness_m": g.raft_thickness_m,
+        "freeboard_m": g.freeboard_m,
+    }
+
+
+def _run_once(
+    geo_in: m2.GeometryInput,
+    ag_g: float,
+    soil_class: str,
+    q10_kpa: float | None,
+    q_adm_kpa: float,
+    cfgs: Mapping[str, Any],
+    fe: bool,
+    out_dir: Path | None,
+) -> tuple[Any, ...]:
+    geom, s2 = m2.run(geo_in, cfg=cfgs.get("geometry"))
+    loads, s3 = m3.run(geom, ag_g=ag_g, soil_class=soil_class, q10_kpa=q10_kpa, cfgs=cfgs)
+    st, s4 = m4.analyze_support(geom, loads, out_dir=out_dir, cfgs=cfgs, fe=fe)
+    rc, s5 = m5.run(geom, loads, st, cfgs=cfgs)
+    fd, s6 = m6.run(geom, loads, q_adm_kpa, cfgs=cfgs)
+    return geom, loads, st, rc, fd, [*s2, *s3, *s4, *s5, *s6]
+
+
+def design_structure(
+    geo_in: m2.GeometryInput,
+    *,
+    ag_g: float = 0.0,
+    soil_class: str = "B",
+    q10_kpa: float | None = None,
+    q_adm_kpa: float = 200.0,
+    cfgs: Mapping[str, Mapping[str, Any]] | None = None,
+    out_dir: Path | None = None,
+) -> DesignResult:
+    t0 = time.perf_counter()
+    cfgs = cfgs or {}
+    dl = (cfgs.get("rc_design") or load_config("rc_design"))["design_loop"]
+    rec = Recorder("LOOP", "design loop (rc_design.yaml)")
+    overrides: dict[str, float] = {}
+    iterations: list[Iteration] = []
+    converged = False
+    for k in range(1, dl["max_iterations"] + 1):
+        current = geo_in.model_copy(update=overrides)
+        geom, loads, st, rc, fd, steps = _run_once(
+            current, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, False, None
+        )
+        dims = _dimensions(geom)
+        failing = [s.id for s in steps if s.check is not None and not s.ok]
+        changes: dict[str, float] = {}
+        unmapped: list[str] = []
+        for sid in failing:
+            dim = next((d for p, d in DIMENSION_OF if sid.startswith(p)), None)
+            if dim is None:
+                unmapped.append(sid)
+            elif dim not in changes:
+                changes[dim] = round(dims[dim] + dl["steps"][dim], 6)
+        raft_moved = abs(fd.raft_d_m - geom.raft_d_m) > 1e-9
+        if raft_moved:
+            changes["raft_d_m"] = fd.raft_d_m
+        iterations.append(
+            Iteration(
+                iteration=k, dimensions=dims, failing=failing, unmapped=unmapped, changes=changes
+            )
+        )
+        dims_txt = ", ".join(f"{n} = {v:.2f}" for n, v in dims.items())
+        rec.info(
+            f"iter{k}",
+            "9.7",
+            f"Design iteration {k}",
+            f"{dims_txt}; failing: {', '.join(failing) or 'none'}; changes: "
+            f"{', '.join(f'{n} -> {v:.2f}' for n, v in changes.items()) or 'none'}",
+        )
+        if not failing and not raft_moved:
+            converged = True
+            break
+        if unmapped and not (set(changes) - {"raft_d_m"}) and not raft_moved:
+            break  # nothing left to increase
+        overrides.update(changes)
+    # final run with the full M4 (PyNite) on the last dimensions
+    final_in = geo_in.model_copy(update=overrides) if not converged else current
+    geom, loads, st, rc, fd, steps = _run_once(
+        final_in, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, True, out_dir
+    )
+    rec.info(
+        "result",
+        "9.7",
+        "Design loop result",
+        f"{'converged' if converged else 'NOT converged'} after {len(iterations)} "
+        f"iteration(s) (max {dl['max_iterations']})",
+    )
+    return DesignResult(
+        geometry=geom,
+        loads=loads,
+        structure=st,
+        rc=rc,
+        foundation=fd,
+        iterations=iterations,
+        converged=converged,
+        steps=[*steps, *rec.steps],
+        runtime_s=time.perf_counter() - t0,
+    )
+
+
+def design_for_project(p: ProjectInput, **kw: Any) -> DesignResult:
+    return design_structure(
+        m2.GeometryInput.from_project(p),
+        ag_g=p.seismic_ag_g,
+        soil_class=p.soil_class,
+        q10_kpa=p.wind_q_kpa,
+        q_adm_kpa=p.soil_q_adm_kpa,
+        **kw,
+    )
