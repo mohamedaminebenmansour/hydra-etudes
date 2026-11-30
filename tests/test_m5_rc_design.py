@@ -227,9 +227,26 @@ def test_shaft(demo):
     res, t, g = demo
     sh = _el(res, "shaft")
     assert t.get("M5.SHAFT.check_MRd").ok
-    m_rd = t.get("M5.SHAFT.M_Rd").value
-    assert 12_894.7 <= m_rd < 1.10 * 12_894.7  # governing ACC1 FULL, at most 10 % reserve
-    assert t.get("M5.SHAFT.As_req").value >= t.get("M5.SHAFT.As_min").value
+    # governing: ACC2 FULL (same M as ACC1 FULL, lower N -> lower M_Rd), base section
+    # N_Ed = 2581.6 kN, M_Ed = 12894.7 kNm; As is sized so that M_Rd = M_Ed
+    step = t.get("M5.SHAFT.M_Rd")
+    assert "ACC2 FULL" in step.title
+    assert step.inputs["N_Ed"] == pytest.approx(2581.6, rel=REL)
+    assert step.value == pytest.approx(12_894.7, rel=REL)
+    # As_min = 0.25 % * pi (1.8^2 - 1.55^2) = 0.0025 * 2.631 = 65.8 cm2
+    assert t.get("M5.SHAFT.As_min").value == pytest.approx(65.78e-4, rel=REL)
+    # Hand As, thin ring rigid-plastic (ACC: fbu = 0.85*25/1.15 = 18.48 MPa, fsu = 400 MPa,
+    # Ac = 2.631 m2, r = 1.675 m, concrete over 2a, all steel yielded):
+    #   N = fbu Ac a/pi + As fsu (2a/pi - 1);  M = (fbu Ac r + 2 As fsu r) sin(a)/pi
+    #   -> a = 24.06 deg, As_pl = 133.7 cm2.  Rigid-plastic over-estimates M_Rd (bars near
+    #   the neutral axis are not yielded with strain compatibility), so As_pl is a lower
+    #   bound: expect As_req in [As_pl, 1.06 As_pl] (engine 139.9 cm2, +4.7 %).
+    as_req = t.get("M5.SHAFT.As_req").value
+    assert 133.7e-4 <= as_req <= 1.06 * 133.7e-4
+    # same plastic ring at As_req gives an upper bound of M_Rd:
+    #   a from N: 18480*2.631 a/pi + 0.013995*400000 (2a/pi - 1) = 2581.6 -> a = 0.4296 rad
+    #   M_pl = (18480*2.631*1.675 + 2*0.013995*400000*1.675) sin(a)/pi = 13 283 kNm
+    assert step.value <= 13_283 * (1 + REL)
     # ELS: sigma = N/A + M/W (ELS2 FULL) = 3286.3/2.631 + 563.9/W
     w = math.pi * (1.8**4 - 1.55**4) / (4 * 1.8)
     assert t.get("M5.SHAFT.sigma_els").value == pytest.approx(3286.3 / 2.631 + 563.9 / w, rel=REL)

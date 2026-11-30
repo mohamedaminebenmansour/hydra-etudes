@@ -1491,8 +1491,16 @@ def _shaft(
     while fits and not ok_for(as_req, design) and as_req < as_max:
         as_req = min(as_req * 1.05, as_max)
     fits = fits and ok_for(as_req, design)
-    gov = max(design, key=lambda r: r.M_knm)
-    fb, fs = (cx.fbu_acc, cx.fsu_acc) if gov.type == "ACC" else (cx.fbu, cx.fsu)
+    def strengths(r: Any) -> tuple[float, float]:
+        return (cx.fbu_acc, cx.fsu_acc) if r.type == "ACC" else (cx.fbu, cx.fsu)
+
+    def utilisation(r: Any) -> float:
+        m_r = ann.m_rd(r.N_kn, max(as_req, as_min), *strengths(r), cx.es)
+        return r.M_knm / m_r if m_r > 0 else math.inf
+
+    # governing = highest M_Ed / M_Rd (max M alone mis-picks ties: lower N governs)
+    gov = max(design, key=utilisation)
+    fb, fs = strengths(gov)
     as_cap = rec(
         "SHAFT.As_req",
         sec,

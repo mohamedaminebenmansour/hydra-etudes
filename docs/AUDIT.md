@@ -1,6 +1,6 @@
 # AUDIT — code vs docs/spec_*.md (2026-11-30, audit only, no code changed)
 Legend: OK = matches spec · DIFF = differs from spec · MISS = missing · priority H/M/L.
-pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 207 passed. Validator: ref_01/03/04 100 % green;
+pytest: **175 passed, 0 skipped, 0 failed (9.3 s)**; after fixes 208 passed. Validator: ref_01/03/04 100 % green;
 ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_tower_adopted, info).
 ## trace (spec_00 §3) + codes/bael91 (spec_M5 §1, ref_01)
 | Item | Status | P |
@@ -73,8 +73,8 @@ ref_02 100 % green with 1 INCONSISTENT (thesis storage sum) + 1 NOT-IMPL (V_towe
 | Test | Issue | P |
 |---|---|---|
 | ~~test_m6 tautological~~ — DONE (hand W, N, M, σ, FS at Dr 14.20; punching uc/A_c/Q_lim; raft p_in/p_out, Mr vs FD, τ) | – | – |
-| test_design_loop demo | snapshot (2 iterations, Dr 10.45 m), no hand calc | M |
-| test_m5 shaft / annulus | M_Rd only in a 10 % window, no hand As shaft (totals: DONE, hand band-1 kg) | M |
+| ~~test_design_loop demo~~ | ~~snapshot, no hand calc~~ — DONE (hand N(Dr), M, e ≤ Dr/8: 13.95 fails, 14.20 OK; watertight σb 491.9 → 392.7 kPa at e 0.20 → 0.25) | – |
+| ~~test_m5 shaft / annulus~~ | ~~no hand As shaft~~ — DONE (thin-ring plastic As_pl 133.7 cm² lower bound, engine 139.9 (+4.7 %); M_Rd = M_Ed 1 %; governing case now max M_Ed/M_Rd → ACC2 FULL) | – |
 | ~~test_m4 modal~~ | ~~FE vs Rayleigh only; M3 difference snapshot~~ — DONE (hand T 0.3636/0.4837 s; PyNite base per combination within 1 % + hand ACC1 M; section steps hand N/M) | – |
 | ~~test_m3 wind~~ | ~~M_shaft_base has no hand value~~ — DONE (analytic 565.9 kNm; empty seismic V/M hand values) | – |
 | ~~test_m1b demo~~ | ~~no hand pressure/head-loss value~~ — DONE (MAIN H-W 2.44 m/km, head N11 = H_tank − 0.731 m) | – |

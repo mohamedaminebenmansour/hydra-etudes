@@ -1,5 +1,10 @@
 # PROGRESS
 
+## Validation (2026-11-30): modules 1-6 validated
+- pytest 208 passed. Validator PASS, 0 exact RED: ref_01 19 OK, ref_02 17 OK + 1 INCONS
+  (thesis storage sum) + 1 NOT-IMPL (info), ref_03 10 OK, ref_04 4 OK.
+- AUDIT.md: no H/M open (only L: test_smoke).
+
 ## Done
 - T0-T3: scaffold, trace v2, models, config, bael91, validator (`python -m hydra_etudes validate`).
 - T4 M1 (§3.1-3.8). T5 M1b EPANET (§3.9). T6 M2 (§5) + M3 (§6-8). T7 M4 shaft (§9.5.1-4).
@@ -26,13 +31,9 @@
   e <= Dr/8, s_min >= 0 for all combos (EC7 uplift = config option, off).
 - Loop: failing check id prefix -> dimension (+step); M6 raft fed back to M2; final
   run with full PyNite. Stops when nothing fails, nothing can grow, or at 10.
-- Audit fixed (docs/AUDIT.md): trace, bael91, M1 (24-h balance traced, no I/O with cfgs),
-  M1b (tank from M2), M2 (element steps, Hw_exact), M3 (combos, Sd(Tc), empty seismic),
-  M4 (N/V/M per section, H/500, modal vs M3). M5/M6: slab/raft on shaft, bottom ring,
-  tau, explicit As/sigma_s, punching 2 contours, step per Dr iteration + per combination,
-  BAEL literals -> config. 207 tests, validator 100 % green.
+- All audit H/M items fixed (details in docs/AUDIT.md). Shaft governing case reported =
+  max M_Ed/M_Rd (was max M); hand As shaft lower bound = thin-ring plastic (+4.7 %).
 
 ## Next
-- Remaining audit: test_m5 shaft has no hand As (M); test_design_loop snapshot (M).
 - Engineer to confirm: wall base shear/moment tables, watertightness 1.1 ft28, raft 14.2 m.
 - Prompt 7: outputs (DXF, Excel, Word note, EPANET/structure xlsx, pipeline).
