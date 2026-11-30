@@ -67,7 +67,7 @@ class StudyResult(BaseModel):
     @property
     def checks(self) -> ChecksSummary:
         checks = self.trace.checks()
-        failed = [s.id for s in checks if s.check is False]
+        failed = [s.id for s in checks if not s.ok]
         return ChecksSummary(
             total=len(checks),
             passed=len(checks) - len(failed),

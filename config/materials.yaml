@@ -5,7 +5,45 @@
 # =====================================================================
 meta:
   status: DEMO
-  basis: "EN 1992-1-1 / EN 1992-3 recommended values (no National Annex)"
+  basis: "BAEL 91 rev. 99 (active). EC2 blocks below kept for reference only."
+
+# ---------------------------------------------------------------------
+# Active design code
+# ---------------------------------------------------------------------
+code_system: BAEL91              # design code used by the engine
+cracking_water_elements: FTP     # FP | FTP — FTP for elements in contact with water
+eta: 1.6                         # BAEL A.4.5,33: cracking coeff. 1.6 HA bars (1.0 round bars)
+gamma_b:                         # BAEL A.4.3,41: concrete partial factor
+  durable: 1.5
+  accidental: 1.15
+gamma_s:                         # BAEL A.4.3,2: steel partial factor
+  durable: 1.15
+  accidental: 1.0
+
+bael91:
+  concrete:
+    fc28_mpa: 25.0               # DEMO: characteristic strength at 28 days
+  steel:
+    fe_mpa: 400.0                # DEMO: FeE400 high-bond (HA) bars
+  ft28:                          # BAEL A.2.1,12: ftj = a + b * fcj  [MPa]
+    a_mpa: 0.6
+    b: 0.06
+  eij:                           # BAEL A.2.1,21: Eij = k * fcj^(1/3)  [MPa]
+    k: 11000.0
+  evj:                           # BAEL A.2.1,22: Evj = k * fcj^(1/3)  [MPa]
+    k: 3700.0
+  fbu:                           # BAEL A.4.3,41: fbu = k * fc28 / (theta * gamma_b)
+    k: 0.85
+    theta: 1.0                   # load duration > 24 h (0.9: 1-24 h, 0.85: < 1 h)
+  sigma_bc:                      # BAEL A.4.5,2: sigma_bc = k * fc28
+    k: 0.6
+  sigma_s_fp:                    # BAEL A.4.5,33: min(k_max*fe, max(k_min*fe, k_eta*sqrt(eta*ft28)))
+    k_max: 0.666667              # 2/3
+    k_min: 0.5
+    k_eta: 110.0
+  sigma_s_ftp:                   # BAEL A.4.5,34: min(k_fe*fe, k_eta*sqrt(eta*ft28))
+    k_fe: 0.5
+    k_eta: 90.0
 
 concrete:
   grade: "C30/37"            # DEMO: typical for liquid-retaining structures

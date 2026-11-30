@@ -71,3 +71,81 @@ def test_trace_to_dict_roundtrip():
     assert t2.get("hydraulics.daily_volume").value == pytest.approx(600.0)
     with pytest.raises(ValidationError):
         Trace.model_validate({"steps": d["steps"] * 2})
+
+
+# --------------------------------------------------------------------------- #
+# v2: step / check helpers, substitution
+# --------------------------------------------------------------------------- #
+from hydra_etudes.trace import Check, check, fmt_sig, step, substitute  # noqa: E402
+
+
+def test_step_ring_tension_substituted():
+    # Hand calc: T = 10 * 3.55 * 3.0 = 106.5 kN/m
+    s = step(
+        "tank.ring_tension",
+        "Ring tension",
+        "T = gamma_w * h * R",
+        {"gamma_w": 10, "h": 3.55, "R": 3.0},
+        lambda gamma_w, h, R: gamma_w * h * R,
+        "kN/m",
+        "test",
+        section="M6 §2",
+    )
+    assert s.value == pytest.approx(106.5, rel=0.01)
+    assert s.substituted == "T = 10.0 * 3.55 * 3.00"
+    assert s.inputs == {"gamma_w": 10, "h": 3.55, "R": 3.0}
+    assert s.section == "M6 §2" and s.check is None and s.note == ""
+
+
+@pytest.mark.parametrize(
+    "x, expected",
+    [
+        (3.0, "3.00"),
+        (10, "10.0"),
+        (3.55, "3.55"),
+        (106.5, "107"),  # round half up
+        (2.675, "2.68"),  # repr-based: not 2.67 from binary 2.67499...
+        (999.6, "1000"),
+        (32164.2, "32200"),
+        (0.000153, "0.000153"),
+        (9.996, "10.0"),
+        (-2.5, "-2.50"),
+        (0, "0"),
+        ("FTP", "FTP"),
+    ],
+)
+def test_fmt_sig(x, expected):
+    assert fmt_sig(x) == expected
+
+
+def test_substitute_whole_words_only_and_negatives():
+    # 'h' must not be replaced inside 'h_w' or 'sqrt'; 'eta' not inside 'beta'
+    out = substitute("y = h + h_w * sqrt(eta) - beta + a", {"h": 2, "eta": 1.6, "a": -1})
+    assert out == "y = 2.00 + h_w * sqrt(1.60) - beta + (-1.00)"
+
+
+def test_check_helper_le_and_ge():
+    ok = check(
+        "structure.sigma_s",
+        "Steel stress",
+        "sigma_s <= sigma_s_adm",
+        150.0,
+        164.97,
+        "MPa",
+        "BAEL",
+        lhs_symbol="sigma_s",
+        rhs_symbol="sigma_s_adm",
+    )
+    assert ok.check.ok and ok.ok
+    assert ok.substituted == "150 <= 165"
+    # margin = (164.97 - 150) / 164.97 = 9.07 %
+    assert ok.check.margin_pct == pytest.approx(9.07, rel=0.01)
+    bad = check("stability.overturn", "Overturning", "Fs >= 1.5", 1.2, 1.5, "-", "x", sense=">=")
+    assert not bad.check.ok
+    assert bad.substituted == "1.20 >= 1.50"
+    assert bad.check.margin_pct == pytest.approx(-20.0, rel=0.01)
+
+
+def test_v1_bool_check_still_accepted():
+    s = make_step("a.b", "t", "f", {}, 1.0, "-", "r", True)
+    assert isinstance(s.check, Check) and s.check.ok

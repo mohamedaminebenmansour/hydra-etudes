@@ -1,19 +1,46 @@
 """Calculation trace: every engine calculation is recorded as a CalcStep.
 
-Step ids are namespaced as "<module>.<name>" (e.g. "hydraulics.daily_volume");
-the module is the part before the first dot and is used for filtering.
+Step ids are namespaced as "<module>.<name>" (e.g. "bael91.ft28"); the module
+is the part before the first dot and is used for filtering.
 
-Calculation functions stay pure: they build and return CalcStep objects
-(see `make_step`); the caller appends them to a Trace.
+Calculation functions stay pure: they build and return CalcStep objects with
+`step(...)` / `check(...)`; the caller appends them to a Trace.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import math
+import re
+from collections.abc import Callable, Mapping
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
 Scalar = float | int | str | bool
+SIG_FIGS = 3
+
+
+class Check(BaseModel):
+    """Result of a verification: `lhs <sense> rhs`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    criterion: str = Field(default="", description="e.g. 'sigma_s <= sigma_s_adm'.")
+    lhs: float | None = None
+    rhs: float | None = None
+    unit: str = ""
+    ok: bool
+    margin_pct: float | None = Field(
+        default=None, description="Reserve relative to rhs in %, negative if failed."
+    )
 
 
 class CalcStep(BaseModel):
@@ -22,15 +49,16 @@ class CalcStep(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str = Field(description="Namespaced id '<module>.<name>'.")
+    section: str = Field(default="", description="Report section / spec clause, e.g. 'M5 §1'.")
     title: str
-    formula: str = Field(description="Formula as written in the report, e.g. 'V = P * d'.")
-    inputs: dict[str, Scalar] = Field(default_factory=dict)
+    formula: str = Field(description="Symbolic formula, e.g. 'T = gamma_w * h * R'.")
+    substituted: str = Field(default="", description="Formula with numbers substituted.")
+    inputs: dict[str, Scalar] = Field(default_factory=dict, description="Symbol values used.")
     value: Scalar
     unit: str = Field(description="SI unit of `value` ('-' if dimensionless).")
     reference: str = Field(description="Source: standard clause or config key.")
-    check: bool | None = Field(
-        default=None, description="True = verified, False = failed, None = not a check."
-    )
+    check: Check | None = None
+    note: str = ""
 
     @field_validator("id")
     @classmethod
@@ -40,9 +68,149 @@ class CalcStep(BaseModel):
             raise ValueError(f"CalcStep id must be '<module>.<name>', got {v!r}")
         return v
 
+    @field_validator("check", mode="before")
+    @classmethod
+    def _bool_check_compat(cls, v: Any) -> Any:
+        # v1 compatibility: check=True/False
+        if isinstance(v, bool):
+            return {"ok": v}
+        return v
+
     @property
     def module(self) -> str:
         return self.id.split(".", 1)[0]
+
+    @property
+    def ok(self) -> bool | None:
+        return None if self.check is None else self.check.ok
+
+
+# --------------------------------------------------------------------------- #
+# Formatting and substitution
+# --------------------------------------------------------------------------- #
+
+
+def fmt_sig(x: Any, sig: int = SIG_FIGS) -> str:
+    """Format a number with `sig` significant figures, never in exponent form.
+
+    fmt_sig(3.0) -> '3.00', fmt_sig(10) -> '10.0', fmt_sig(32164) -> '32200'.
+    Non-numeric values are returned with str().
+    """
+    if isinstance(x, bool) or not isinstance(x, int | float):
+        return str(x)
+    x = float(x)
+    if x == 0 or not math.isfinite(x):
+        return "0" if x == 0 else str(x)
+    d = Decimal(repr(x))  # shortest repr: 106.5 stays 106.5, rounds half-up to 107
+    r = d
+    for _ in range(2):  # second pass if rounding bumps the magnitude (9.996 -> 10.0)
+        exp = r.adjusted() - sig + 1
+        r = d.quantize(Decimal(1).scaleb(exp), rounding=ROUND_HALF_UP)
+    return format(r, "f")
+
+
+def substitute(formula: str, values: Mapping[str, Any], sig: int = SIG_FIGS) -> str:
+    """Replace each whole-word symbol of `formula` that is in `values` by its value.
+
+    Single pass, so substituted numbers are never re-substituted. Negative
+    numbers are wrapped in parentheses.
+    """
+    if not values:
+        return formula
+    names = sorted(values, key=len, reverse=True)
+    pattern = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, names)) + r")(?!\w)")
+
+    def repl(m: re.Match[str]) -> str:
+        v = values[m.group(1)]
+        s = fmt_sig(v, sig)
+        return f"({s})" if s.startswith("-") else s
+
+    return pattern.sub(repl, formula)
+
+
+# --------------------------------------------------------------------------- #
+# Step builders
+# --------------------------------------------------------------------------- #
+
+
+def step(
+    id: str,
+    title: str,
+    formula: str,
+    vars: Mapping[str, Scalar],
+    func: Callable[..., Scalar],
+    unit: str,
+    reference: str,
+    *,
+    section: str = "",
+    note: str = "",
+) -> CalcStep:
+    """Compute value = func(**vars) and build the CalcStep with its substituted formula."""
+    value = func(**vars)
+    return CalcStep(
+        id=id,
+        section=section,
+        title=title,
+        formula=formula,
+        substituted=substitute(formula, vars),
+        inputs=dict(vars),
+        value=value,
+        unit=unit,
+        reference=reference,
+        note=note,
+    )
+
+
+Sense = Literal["<=", ">=", "<", ">"]
+
+
+def check(
+    id: str,
+    title: str,
+    criterion: str,
+    lhs: float,
+    rhs: float,
+    unit: str,
+    reference: str,
+    *,
+    sense: Sense = "<=",
+    lhs_symbol: str = "",
+    rhs_symbol: str = "",
+    section: str = "",
+    note: str = "",
+) -> CalcStep:
+    """Build a verification step `lhs <sense> rhs`.
+
+    `criterion` is the symbolic text (e.g. 'sigma_s <= sigma_s_adm'). If the
+    symbols are given they are substituted in it; otherwise the substituted
+    string is built as '<lhs> <sense> <rhs>'.
+    margin_pct = (rhs - lhs)/|rhs|*100 for <=, <  and (lhs - rhs)/|rhs|*100 for >=, >.
+    """
+    ok = {"<=": lhs <= rhs, ">=": lhs >= rhs, "<": lhs < rhs, ">": lhs > rhs}[sense]
+    margin = None
+    if rhs != 0:
+        diff = (rhs - lhs) if sense in ("<=", "<") else (lhs - rhs)
+        margin = diff / abs(rhs) * 100.0
+    if lhs_symbol and rhs_symbol:
+        substituted = substitute(criterion, {lhs_symbol: lhs, rhs_symbol: rhs})
+    else:
+        substituted = f"{fmt_sig(lhs)} {sense} {fmt_sig(rhs)}"
+    inputs: dict[str, Scalar] = (
+        {lhs_symbol: lhs, rhs_symbol: rhs} if lhs_symbol and rhs_symbol else {}
+    )
+    return CalcStep(
+        id=id,
+        section=section,
+        title=title,
+        formula=criterion,
+        substituted=substituted,
+        inputs=inputs,
+        value=lhs,
+        unit=unit,
+        reference=reference,
+        check=Check(criterion=criterion, lhs=lhs, rhs=rhs, unit=unit, ok=ok, margin_pct=margin),
+        note=note,
+    )
 
 
 def make_step(
@@ -53,19 +221,25 @@ def make_step(
     value: Scalar,
     unit: str,
     reference: str,
-    check: bool | None = None,
+    check: bool | Check | None = None,
 ) -> CalcStep:
-    """Convenience constructor for use inside pure calculation functions."""
+    """v1 constructor (value computed by the caller). Prefer `step` / `check`."""
     return CalcStep(
         id=id,
         title=title,
         formula=formula,
+        substituted=substitute(formula, inputs),
         inputs=inputs,
         value=value,
         unit=unit,
         reference=reference,
         check=check,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Recorder
+# --------------------------------------------------------------------------- #
 
 
 class Trace(BaseModel):
@@ -116,11 +290,11 @@ class Trace(BaseModel):
         return list(dict.fromkeys(s.module for s in self.steps))
 
     def checks(self) -> list[CalcStep]:
-        """Steps that are checks (check is not None)."""
+        """Steps that carry a Check."""
         return [s for s in self.steps if s.check is not None]
 
     def failed_checks(self) -> list[CalcStep]:
-        return [s for s in self.steps if s.check is False]
+        return [s for s in self.steps if s.check is not None and not s.check.ok]
 
     def to_dict(self) -> dict[str, Any]:
         return {"steps": [s.model_dump() for s in self.steps]}
