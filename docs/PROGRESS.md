@@ -1,8 +1,7 @@
 # PROGRESS
 
 ## Done
-- T0-T3: scaffold, trace v2 (+ `Recorder`), models, config loader, codes/bael91.py,
-  validator + `python -m hydra_etudes validate`. docs/spec_00, M1-M6 from the pack.
+- T0-T3: scaffold, trace v2, models, config, bael91, validator (`python -m hydra_etudes validate`).
 - T4 M1 (§3.1-3.8). T5 M1b EPANET (§3.9). T6 M2 (§5) + M3 (§6-8). T7 M4 shaft (§9.5.1-4).
 - T8 (Prompt 6): m5_rc_design.py (§9.1 roof flat/dome, §9.2 ring beams, §9.3 wall hoop
   bands + watertightness + base bending, §9.4 bottom slab envelope, §9.5.5 shaft annular
