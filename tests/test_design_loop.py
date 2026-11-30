@@ -20,9 +20,9 @@ def demo():
 def test_demo_converges_and_feeds_raft_back(demo):
     assert demo.converged
     assert len(demo.iterations) == 2
-    assert demo.iterations[0].changes == {"raft_d_m": pytest.approx(10.45)}
-    assert demo.iterations[1].dimensions["raft_d_m"] == pytest.approx(10.45)
-    assert demo.geometry.raft_d_m == pytest.approx(10.45)  # final M2/M3 weigh the final raft
+    assert demo.iterations[0].changes == {"raft_d_m": pytest.approx(14.20)}
+    assert demo.iterations[1].dimensions["raft_d_m"] == pytest.approx(14.20)
+    assert demo.geometry.raft_d_m == pytest.approx(14.20)  # final M2/M3 weigh the final raft
 
 
 def test_final_run_has_full_m4(demo):

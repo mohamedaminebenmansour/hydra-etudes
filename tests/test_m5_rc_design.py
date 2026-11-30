@@ -110,6 +110,11 @@ def test_wall_hoop_band_1(demo):
     # sigma_b = 106.5 / (0.20 + 15 * 11.0e-4) = 491.9 kPa <= 1.1 * 2.1 MPa
     assert band["sigma_b_kpa"] == pytest.approx(491.9, rel=REL)
     assert t.get("M5.WALL.B1.check_watertight").ok
+    # explicit steps: As_req = max(...) = 10.5 ; 2 x 7 HA10 = 11.0 ; sigma_s = 106.5 / 11.0e-4
+    assert t.get("M5.WALL.B1.As_req").value * 1e4 == pytest.approx(10.5, rel=REL)
+    assert t.get("M5.WALL.B1.As_prov").value * 1e4 == pytest.approx(11.0, rel=REL)
+    assert t.get("M5.WALL.B1.sigma_s").value == pytest.approx(96_860, rel=REL)
+    assert t.get("M5.WALL.B1.check_sigma_s").ok and t.get("M5.WALL.B1.check_As").ok
 
 
 def test_wall_base_bending(demo):
@@ -118,17 +123,65 @@ def test_wall_base_bending(demo):
     # M = 0.006124 * 10 * 3.55^3 = 2.740 ; Mu = 1.35 M = 3.699
     assert t.get("M5.WALL.base.Mser").value == pytest.approx(2.740, rel=REL)
     assert t.get("M5.WALL.base.Mu").value == pytest.approx(3.699, rel=REL)
+    # base shear V0 = 19.50, Vu = 26.33 kN/m ; tau = 26.33 / 0.16 = 164.5 kPa
+    assert t.get("M5.WALL.base.Vu").value == pytest.approx(26.33, rel=REL)
+    assert t.get("M5.WALL.base.tau").value == pytest.approx(164.5, rel=REL)
 
 
-def test_bottom_slab_envelope(demo):
+def test_ring_plate_closed_forms():
+    # support at the edge (b = a): Timoshenko simply supported, Mr(0) = 3 p a^2 / 16, Mr(a) = 0
+    s = m5.ring_plate(40.0, 40.0, 10.0, 3.0, 3.0, 0.0)
+    assert s.mr(0.0) == pytest.approx(67.5) and s.mr(3.0) == pytest.approx(0.0, abs=1e-9)
+    # b -> a: the line load sits on the support, same moments
+    assert m5.ring_plate(40.0, 40.0, 10.0, 3.0, 2.9999, 0.0).mr(0.0) == pytest.approx(67.5, rel=REL)
+    # no load inside the ring: pure bending, Mr = Mt = const for r < b
+    s = m5.ring_plate(0.0, 0.0, 10.0, 3.0, 1.5, 0.0)
+    assert s.mr(0.0) == pytest.approx(s.mr(1.5)) == pytest.approx(s.mt(1.5))
+    assert s.mr(3.0) == pytest.approx(0.0, abs=1e-9)  # free edge
+    # ring reaction: total load / (2 pi b) = (40 pi 9 + 10 * 2 pi 3) / (2 pi 1.5) = 140 kN/m
+    assert m5.ring_plate(40.0, 40.0, 10.0, 3.0, 1.5, 0.0).reaction() == pytest.approx(140.0)
+
+
+def test_ring_plate_vs_finite_differences():
+    # independent check: Ritz finite-difference energy solution, 4000 elements (scratch script)
+    s = m5.ring_plate(56.36, 56.36, 49.15, 3.0, 1.675, 0.0)
+    assert s.mr(0.0) == pytest.approx(-90.83, rel=REL)
+    assert s.mr(1.675) == pytest.approx(-120.47, rel=REL)
+    assert s.mt(1.675) == pytest.approx(-100.71, rel=REL)
+    assert s.mt(3.0) == pytest.approx(-74.67, rel=REL)
+    s = m5.ring_plate(41.75, 41.75, 36.2, 3.0, 1.675, 0.2)
+    assert s.mr(1.675) == pytest.approx(-92.80, rel=REL)
+    s = m5.ring_plate(100.0, 80.0, 0.0, 5.225, 1.675, 0.0)  # different load in / out
+    assert s.mr(0.0) == pytest.approx(-449.27, rel=REL)
+    assert s.mt(5.225) == pytest.approx(-216.21, rel=REL)
+
+
+def test_bottom_slab_on_shaft(demo):
     _, t, _ = demo
+    assert t.get("M5.SLAB.b").value == pytest.approx(1.675)  # (3.6 + 3.1) / 4
     assert t.get("M5.SLAB.p_ser").value == pytest.approx(41.75, rel=REL)  # 35.5 + 6.25
     assert t.get("M5.SLAB.p_u").value == pytest.approx(56.36, rel=REL)  # 1.35 * 41.75
-    assert t.get("M5.SLAB.Mu_span").value == pytest.approx(95.11, rel=REL)  # 3*56.36*9/16
-    assert t.get("M5.SLAB.Mu_edge").value == pytest.approx(63.41, rel=REL)  # 56.36*9/8
-    # mu = 95.11 / (1 * 0.21^2 * 14167) = 0.152 ; alpha = 0.207 ; z = 0.1926 m
-    assert t.get("M5.SLAB.span.mu").value == pytest.approx(0.1522, rel=REL)
-    assert t.get("M5.SLAB.span.As_u").value * 1e4 == pytest.approx(14.20, rel=REL)
+    # edge: wall 374.95 + top ring 44.53 + bottom ring 100.53 + roof 128.30 = 648.3 kN
+    assert t.get("M5.SLAB.G_edge").value == pytest.approx(648.3, rel=REL)
+    assert t.get("M5.SLAB.Q_edge").value == pytest.approx(34.21, rel=REL)  # 1 * pi * 3.3^2
+    assert t.get("M5.SLAB.q_ser").value == pytest.approx(36.21, rel=REL)  # 682.5 / (6 pi)
+    assert t.get("M5.SLAB.q_u").value == pytest.approx(49.15, rel=REL)  # (875.2 + 51.3) / 18.85
+    # elastic ring support (FD -120.47), inner panel SS 3*56.36*1.675^2/16, fixed /8
+    assert t.get("M5.SLAB.Mrb_u").value == pytest.approx(-120.47, rel=REL)
+    assert t.get("M5.SLAB.Mpos_u").value == pytest.approx(0.0, abs=0.01)  # all hogging
+    assert t.get("M5.SLAB.Mss_u").value == pytest.approx(29.65, rel=REL)
+    assert t.get("M5.SLAB.Mfix_u").value == pytest.approx(19.77, rel=REL)
+    assert t.get("M5.SLAB.M_span_u").value == pytest.approx(29.65, rel=REL)  # envelope
+    assert t.get("M5.SLAB.M_sup_u").value == pytest.approx(120.47, rel=REL)
+    assert t.get("M5.SLAB.M_sup_ser").value == pytest.approx(92.80, rel=REL)
+    # top face: mu = 120.43 / (0.21^2 * 14167) = 0.1928 ; alpha 0.2702 ; z 0.1873 ; As_u 18.49
+    assert t.get("M5.SLAB.sup.mu").value == pytest.approx(0.1928, rel=REL)
+    assert t.get("M5.SLAB.sup.As_u").value * 1e4 == pytest.approx(18.49, rel=REL)
+    # shear outside the ring: (56.36 (9 - 2.806) / 2 + 49.15 * 3) / 1.675 = 192.3 kN/m
+    assert t.get("M5.SLAB.V_u").value == pytest.approx(192.3, rel=REL)
+    assert t.get("M5.SLAB.tau").value == pytest.approx(915.5, rel=REL)  # 192.3 / 0.21
+    assert t.get("M5.SLAB.tau_lim").value == pytest.approx(1166.7, rel=REL)  # 0.07*25/1.5
+    assert t.get("M5.SLAB.check_tau").ok
 
 
 def test_roof_and_rings(demo):
@@ -136,9 +189,22 @@ def test_roof_and_rings(demo):
     # flat roof a = 3.1: pu = 1.35*3.75 + 1.5*1.0 = 6.5625 ; Mu = 3*6.5625*3.1^2/16 = 11.82
     assert t.get("M5.ROOF.Mu").value == pytest.approx(11.82, rel=REL)
     assert _el(res, "top ring beam").force == "Tu = 0.0 kN"  # flat roof: no thrust
-    # bottom ring: T = 10 * 3.55 * 3.0 * 0.5 = 53.25 kN ; As_min = 0.4*0.5*2.1/400 = 10.5 cm2
-    assert t.get("M5.RING.bottom.T").value == pytest.approx(53.25, rel=REL)
-    assert _el(res, "bottom ring beam").As_req_m2 * 1e4 == pytest.approx(10.5, rel=REL)
+    # top ring shear: Vu = 6.5625 * 3.1 / 2 = 10.17 kN/m ; tau = 10.17 / 0.26 = 39.1 kPa
+    assert t.get("M5.RING.top.tau").value == pytest.approx(39.12, rel=REL)
+    assert t.get("M5.RING.top.tau_lim").value == pytest.approx(2500.0)  # min(0.15*25/1.5, 4)
+    # bottom ring: V0 = 0.15474 * 10 * 3.55^2 = 19.50 kN/m ; T = 19.50 * 3.0 = 58.50 kN
+    assert t.get("M5.WALL.base.coefV").value == pytest.approx(0.15474, rel=REL)
+    assert t.get("M5.RING.bottom.T").value == pytest.approx(58.50, rel=REL)
+    assert t.get("M5.RING.bottom.Tu").value == pytest.approx(78.98, rel=REL)
+    # bending from the slab on the shaft: Mu = |Mt(a)| * b = 74.67 * 0.4 = 29.87 kNm
+    assert t.get("M5.RING.bottom.M_u").value == pytest.approx(29.87, rel=REL)
+    # Au = (78.98 + 2 * 29.87 / 0.42) / 347826 = 6.36 cm2 ; As_min = 0.4*0.5*2.1/400 = 10.5
+    assert t.get("M5.RING.bottom.Au").value * 1e4 == pytest.approx(6.36, rel=REL)
+    assert t.get("M5.RING.bottom.As_req").value * 1e4 == pytest.approx(10.5, rel=REL)
+    assert _el(res, "bottom ring beam").bars.label == "14 HA10"  # 11.0 cm2
+    # sigma_s = (58.50 + 2 * 17.62 / 0.42) / 11.0e-4 = 129.5 MPa <= 165 MPa (FTP)
+    assert t.get("M5.RING.bottom.sigma_s").value == pytest.approx(129_500, rel=REL)
+    assert t.get("M5.RING.bottom.check_sigma_s").ok
 
 
 def test_dome_roof():
@@ -175,6 +241,9 @@ def test_shaft(demo):
 def test_totals(demo):
     res, t, _ = demo
     assert res.all_ok
-    assert res.steel_total_kg == pytest.approx(sum(e.steel_kg for e in res.elements))
+    # band 1: 11.0e-4 m2/m * 1.0 m * pi * 6.2 m * 7850 kg/m3 = 168.2 kg
+    assert _el(res, "wall hoop band 1").steel_kg == pytest.approx(168.2, rel=REL)
+    assert t.get("M5.STEEL.total").value == pytest.approx(res.steel_total_kg)
+    assert len(t.get("M5.STEEL.total").inputs) == len(res.elements)
     assert t.modules() == ["M5"]
     assert all(s.section.startswith(("9.1", "9.2", "9.3", "9.4", "9.5.5")) for s in t.steps)

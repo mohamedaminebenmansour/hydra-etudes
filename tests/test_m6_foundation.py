@@ -41,64 +41,114 @@ def test_effective_area_circle():
     assert m6.effective_area_circle(1.0, 1.0) == 0.0
 
 
-def test_iterations(demo):
+def _comb(loads, name, case):
+    return next(c for c in loads.combinations if c.name == name and c.case == case)
+
+
+def test_iterations_recorded(demo):
     res, t = demo
-    assert res.converged and res.raft_d_m == pytest.approx(10.45)
+    # spec v1: no uplift and e <= Dr/8 for every combination -> ACC2 FULL governs
+    assert res.converged and res.raft_d_m == pytest.approx(14.20)
     assert res.iterations[0]["Dr_m"] == pytest.approx(7.20)
-    assert "ACC2 FULL" in res.iterations[0]["failing"]
-    assert res.iterations[-1]["failing"] == []
-    assert len(res.iterations) == 14  # 7.20 -> 10.45 by 0.25
-    assert "Dr = 7.20 m: fails" in t.get("M6.ITER.Dr").note
+    assert len(res.iterations) == 29  # 7.20 -> 14.20 by 0.25
+    for k, it in enumerate(res.iterations):  # one CalcStep per iteration
+        assert t.get(f"M6.ITER.{k:02d}").value == pytest.approx(it["Dr_m"])
+    assert t.get("M6.ITER.27").note == "fails: ACC2 FULL: pressure, eccentricity"
+    assert t.get("M6.ITER.28").note == "all combinations OK"
+    assert t.get("M6.ITER.Dr").value == pytest.approx(14.20)
 
 
-def test_soil_table_hand(demo):
-    res, _ = demo
-    # raft: 25 * pi * 10.45^2/4 * 0.8 = 1715.3 ; soil: 18 * pi (10.45^2 - 3.6^2)/4 * 1.2 = 1632.7
-    assert res.W_raft_kn == pytest.approx(1715.3, rel=REL)
-    assert res.W_soil_kn == pytest.approx(1632.7, rel=REL)
-    r = _row(res, "ELS2", "EMPTY")
-    assert r.N_kn == pytest.approx(2282.5 + 1715.3 + 1632.7, rel=REL)
-    assert r.M_knm == pytest.approx(563.9 + 35.94 * 0.8, rel=REL)  # M + V t_r
-    a, w = math.pi * 10.45**2 / 4, math.pi * 10.45**3 / 32
-    assert r.sigma_max_kpa == pytest.approx(r.N_kn / a + r.M_knm / w, rel=1e-9)
-    assert r.sigma_34_kpa == pytest.approx((3 * r.sigma_max_kpa + r.sigma_min_kpa) / 4)
-    assert r.fs_overturning == pytest.approx(r.N_kn * 10.45 / 2 / r.M_knm)
-    assert r.fs_sliding == pytest.approx(0.5 * r.N_kn / r.V_kn)
+def test_soil_table_hand(demo, geo_loads):
+    res, t = demo
+    _, loads = geo_loads
+    # raft: 25 * pi * 14.2^2/4 * 0.8 = 3167.4 ; soil: 18 * pi (14.2^2 - 3.6^2)/4 * 1.2 = 3200.9
+    assert t.get("M6.RAFT.W").value == pytest.approx(3167.4, rel=REL)
+    assert t.get("M6.RAFT.W_soil").value == pytest.approx(3200.9, rel=REL)
+    # ELS2 EMPTY (empty + wind): N = 2282.5 + 6368.3 = 8650.8 ; M = 563.9 + 35.94 * 0.8 = 592.7
+    p = "M6.SOIL.ELS2.EMPTY"
+    assert t.get(f"{p}.N").value == pytest.approx(8650.8, rel=REL)
+    assert t.get(f"{p}.M").value == pytest.approx(592.7, rel=REL)
+    # A = 158.37 m2, W = pi 14.2^3 / 32 = 281.10 m3 : 54.62 +/- 2.108
+    assert t.get(f"{p}.s_max").value == pytest.approx(56.73, rel=REL)
+    assert t.get(f"{p}.s_min").value == pytest.approx(52.52, rel=REL)
+    assert t.get(f"{p}.s_34").value == pytest.approx(55.68, rel=REL)
+    assert t.get(f"{p}.e").value == pytest.approx(0.0685, rel=REL)
+    # overturning FS = 8650.8 * 7.1 / 592.7 = 103.6 ; sliding 0.5 * 8650.8 / 35.94 = 120.4
+    assert t.get("M6.STAB.ELS2.EMPTY.FS_o").value == pytest.approx(103.6, rel=REL)
+    assert t.get("M6.STAB.ELS2.EMPTY.FS_s").value == pytest.approx(120.4, rel=REL)
+    assert t.get("M6.STAB.ELS2.EMPTY.check_FS_o").ok
+    # ACC2 FULL (0.8 G): N = N_sb + 0.8 * 6368.3 ; e <= 14.2 / 8 = 1.775 and s_min >= 0
+    c = _comb(loads, "ACC2", "FULL")
+    n = c.N_shaft_base_kn + 0.8 * 6368.3
+    m = c.M_shaft_base_knm + c.V_shaft_base_kn * 0.8
+    assert t.get("M6.SOIL.ACC2.FULL.N").value == pytest.approx(n, rel=REL)
+    assert t.get("M6.SOIL.ACC2.FULL.s_min").value == pytest.approx(n / 158.37 - m / 281.10, abs=0.5)
+    assert t.get("M6.SOIL.ACC2.FULL.check_e").check.rhs == pytest.approx(1.775)
+    assert t.get("M6.SOIL.ACC2.FULL.check_uplift").ok
+    assert t.get("M6.STAB.overturning").ok and t.get("M6.STAB.sliding").ok
     assert _row(res, "ELU1", "FULL").fs_overturning is None  # ELU not a stability type
+    assert all(r.q_allowed_kpa == pytest.approx(200.0) for r in res.rows)  # spec: q_adm
 
 
-def test_accidental_uplift_effective_area(demo):
-    res, _ = demo
+def test_uplift_option_effective_area(geo_loads):
+    g, loads = geo_loads
+    fc = copy.deepcopy(load_config("foundation"))
+    fc["uplift_allowed"]["ACC"] = True
+    fc["core_ratio"]["ACC"] = 0.25
+    res, steps = m6.run(g, loads, 200.0, cfgs={"foundation": fc})
+    t = Trace()
+    t.add(*steps)
+    assert res.raft_d_m == pytest.approx(10.45)  # partial uplift accepted for ACC
     r = _row(res, "ACC2", "FULL")
-    assert r.sigma_min_kpa < 0  # partial uplift, accepted for ACC
+    assert r.sigma_min_kpa < 0
     a_eff = m6.effective_area_circle(10.45 / 2, r.e_m)
     assert r.sigma_ref_kpa == pytest.approx(r.N_kn / a_eff, rel=1e-9)
-    assert r.e_m <= 0.25 * 10.45  # governing eccentricity limit for ACC
-    assert r.q_allowed_kpa == pytest.approx(1.5 * 200)
+    assert "M6.SOIL.ACC2.FULL.check_uplift" not in t
+    assert "EC7" in t.get("M6.SOIL.ACC2.FULL.check_pressure").note
 
 
-def test_checks_and_punching(demo):
+def test_punching_hand(demo, geo_loads):
     res, t = demo
+    _, loads = geo_loads
+    nu = max(c.N_shaft_base_kn for c in loads.combinations if c.type == "ELU")
+    assert t.get("M6.PUNCH.Nu").value == pytest.approx(nu)  # shaft only, no raft / soil
+    # uc = pi (3.6 + 0.8) + pi (3.1 - 0.8) = 21.05 m ; A_c = pi/4 (4.4^2 - 2.3^2) = 11.05 m2
+    assert t.get("M6.PUNCH.uc").value == pytest.approx(21.05, rel=REL)
+    assert t.get("M6.PUNCH.A_c").value == pytest.approx(11.05, rel=REL)
+    p_net = t.get("M6.PUNCH.p_net").value
+    assert t.get("M6.PUNCH.Qu").value == pytest.approx(nu - p_net * 11.05, rel=REL)
+    # Q_lim = 0.045 * 21.05 * 0.8 * 25000 / 1.5 = 12630 kN
+    assert t.get("M6.PUNCH.Q_lim").value == pytest.approx(12630, rel=REL)
     for sid in ("SOIL.check_pressure", "SOIL.check_e", "STAB.overturning", "STAB.sliding",
-                "PUNCH.check"):  # fmt: skip
+                "PUNCH.check", "RAFT.check_tau"):  # fmt: skip
         assert t.get(f"M6.{sid}").ok, sid
-    # Q_lim = 0.045 * pi * (3.6 + 0.8) * 0.8 * 25000 / 1.5 = 8293.8 kN
-    assert t.get("M6.PUNCH.Q_lim").value == pytest.approx(8293.8, rel=REL)
     assert res.all_ok and res.steel_kg > 0
 
 
-def test_raft_steel(demo):
+def test_raft_steel_plate_on_shaft(demo):
     res, t = demo
-    # overhang c = (10.45 - 3.6)/2 = 3.425 ; Mu = pu c^2 / 2
-    pu = t.get("M6.RAFT.p_u").value
-    assert t.get("M6.RAFT.Mu_out").value == pytest.approx(pu * 3.425**2 / 2, rel=1e-9)
+    s34 = max(r.sigma_34_kpa for r in res.rows if r.type == "ELU")
+    # p_in = s34 - 1.35 * 25 * 0.8 = s34 - 27.0 ; p_out = s34 - 1.35 (20 + 18 * 1.2) = s34 - 56.16
+    assert t.get("M6.RAFT.p_in_u").value == pytest.approx(s34 - 27.0, rel=REL)
+    assert t.get("M6.RAFT.p_out_u").value == pytest.approx(s34 - 56.16, rel=REL)
+    assert s34 == pytest.approx(83.94, rel=REL)
+    # ring support b = 1.675, a = 7.1: FD check Mr(b) = -427.55, Mr(0) = -397.57 (bottom face)
+    assert t.get("M6.RAFT.Mrb_u").value == pytest.approx(-427.55, rel=REL)
+    assert t.get("M6.RAFT.Mr0_u").value == pytest.approx(-397.57, rel=REL)
+    assert t.get("M6.RAFT.M_sup_u").value == pytest.approx(427.55, rel=REL)
+    # inner panel SS: 3 * 56.94 * 1.675^2 / 16 = 29.95 (top face)
+    assert t.get("M6.RAFT.M_span_u").value == pytest.approx(29.95, rel=REL)
+    # mu = 427.8 / (0.74^2 * 14167) = 0.0551 ; shear (27.78 * (50.41 - 2.806) / 2) / 1.675
+    assert t.get("M6.RAFT.bot.mu").value == pytest.approx(0.0551, rel=REL)
+    assert t.get("M6.RAFT.V_u").value == pytest.approx(394.7, rel=REL)
+    assert t.get("M6.RAFT.tau").value == pytest.approx(533.4, rel=REL)  # 394.7 / 0.74
     assert {s.element for s in res.steel} == {"raft (bottom face)", "raft (top face)"}
 
 
 def test_soft_soil_needs_bigger_raft(geo_loads):
     g, loads = geo_loads
     res, _ = m6.run(g, loads, 100.0)  # 1 bar
-    assert res.converged and res.raft_d_m > 10.45
+    assert res.converged and res.raft_d_m >= 14.20
 
 
 def test_not_converged_is_reported(geo_loads):

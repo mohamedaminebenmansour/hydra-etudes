@@ -8,9 +8,10 @@ Units: kN, m, kPa internally; stresses from bael91 in MPa are converted (x1000).
 Steel areas in m2 (per metre width where stated: m2/m). Water-retaining elements
 use the FTP steel stress (materials.yaml cracking_water_elements).
 
-v1 simplifications (recorded in notes): bottom ring beam = hydrostatic hoop over
-its height; bottom slab = circular plate on its edge (envelope simply supported /
-fixed), the shaft support inside the edge is not modelled; shaft openings ignored.
+Bottom slab: circular plate on the shaft (ring support at the shaft mean radius),
+free edge loaded by wall + ring beams + roof, enveloped with the inner panel simply
+supported / fixed on the shaft. Bottom ring: tension T = V0 R from the wall base
+shear, hoop bending from the slab edge moment Mt(a). v1: shaft openings ignored.
 """
 
 from __future__ import annotations
@@ -90,6 +91,97 @@ def circular_plate_moments(p: float, a: float, nu: float, pcfg: Mapping[str, Any
     }
 
 
+class RingPlate:
+    """Solid circular plate, radius a, free edge, on a rigid ring support at radius b.
+
+    Axisymmetric Kirchhoff plate (Timoshenko & Woinowsky-Krieger, ch. 3), load p_in on
+    r < b, p_out on b < r < a, line load q at r = a, all in the same direction
+    (towards +w). Deflection per region (D = 1, moments do not depend on D):
+        w = p r^4 / 64 + A r^2 + B + C ln r + E r^2 ln r   (C = E = 0 for r < b)
+    Six conditions: w(b-) = w(b+) = 0, w' and Mr continuous at b, Mr(a) = 0,
+    Qr(a) = q. Sign: M > 0 = tension on the face away from the load (far face).
+    If b >= a the plate is simply supported on its edge.
+    """
+
+    def __init__(self, p_in: float, p_out: float, q: float, a: float, b: float, nu: float):
+        self.p_in, self.p_out, self.q, self.a, self.b, self.nu = p_in, p_out, q, a, b, nu
+        self.edge = b >= a
+        if self.edge:  # simply supported at r = a: Mr(a) = 0
+            a1 = -p_in * a**2 * (3 + nu) / (32 * (1 + nu))
+            self.c1 = (a1, -p_in * a**4 / 64 - a1 * a**2)
+            self.c2 = (0.0, 0.0, 0.0, 0.0)
+            return
+        lb, la, dp = math.log(b), math.log(a), p_in - p_out
+        m = np.array(
+            [
+                [b**2, 1, 0, 0, 0, 0],
+                [0, 0, b**2, 1, lb, b**2 * lb],
+                [2 * b, 0, -2 * b, 0, -1 / b, -(2 * b * lb + b)],
+                [2, 0, -2, 0, 1 / b**2, -(2 * lb + 3)],
+                [0, 0, -2 * (1 + nu), 0, (1 - nu) / a**2, -(2 * (1 + nu) * la + 3 + nu)],
+                [0, 0, 0, 0, 0, -4 / a],
+            ]
+        )
+        rhs = np.array(
+            [
+                -p_in * b**4 / 64,
+                -p_out * b**4 / 64,
+                -dp * b**3 / 16,
+                -3 * dp * b**2 / 16,
+                (3 + nu) * p_out * a**2 / 16,
+                q + p_out * a / 2,
+            ]
+        )
+        x = np.linalg.solve(m, rhs)
+        self.c1 = (float(x[0]), float(x[1]))
+        self.c2 = tuple(float(v) for v in x[2:])
+
+    def _coef(self, r: float) -> tuple[float, float, float, float]:
+        if self.edge or r <= self.b:
+            return self.p_in, self.c1[0], 0.0, 0.0
+        p, a2, _, c2, e2 = self.p_out, *self.c2
+        return p, a2, c2, e2
+
+    def mr(self, r: float) -> float:
+        p, a_, c_, e_ = self._coef(r)
+        nu = self.nu
+        lr = math.log(r) if r > 0 else 0.0
+        val = 2 * a_ * (1 + nu) + (3 + nu) * p * r**2 / 16
+        if c_ or e_:
+            val += -(1 - nu) * c_ / r**2 + e_ * (2 * (1 + nu) * lr + 3 + nu)
+        return -val
+
+    def mt(self, r: float) -> float:
+        p, a_, c_, e_ = self._coef(r)
+        nu = self.nu
+        lr = math.log(r) if r > 0 else 0.0
+        val = 2 * a_ * (1 + nu) + (1 + 3 * nu) * p * r**2 / 16
+        if c_ or e_:
+            val += (1 - nu) * c_ / r**2 + e_ * (2 * (1 + nu) * lr + 1 + 3 * nu)
+        return -val
+
+    def reaction(self) -> float:
+        """Ring reaction per metre of support (kN/m)."""
+        b, a = self.b, self.a
+        if self.edge:
+            return self.p_in * a / 2 + self.q
+        return (self.p_in * b**2 + self.p_out * (a**2 - b**2) + 2 * a * self.q) / (2 * b)
+
+    def extremes(self, n: int) -> dict[str, tuple[float, float]]:
+        """Max positive and max negative of Mr and Mt on n points per region: (M, r)."""
+        rs = np.linspace(0.0, min(self.a, self.b), n)
+        if not self.edge:
+            rs = np.concatenate([rs, np.linspace(self.b, self.a, n)])
+        vals = [(max(self.mr(r), self.mt(r)), min(self.mr(r), self.mt(r)), r) for r in rs]
+        pos = max(vals, key=lambda v: v[0])
+        neg = min(vals, key=lambda v: v[1])
+        return {"positive": (pos[0], float(pos[2])), "negative": (neg[1], float(neg[2]))}
+
+
+def ring_plate(p_in: float, p_out: float, q: float, a: float, b: float, nu: float) -> RingPlate:
+    return RingPlate(p_in, p_out, q, a, b, nu)
+
+
 def els_rect(m_ser: float, As: float, b: float, d: float, n: float) -> tuple[float, float]:
     """Elastic cracked rectangular section (singly reinforced): (sigma_bc, sigma_s) [kPa]."""
     if As <= 0:
@@ -159,8 +251,9 @@ def choose_ring_bars(As_req: float, rc: Mapping[str, Any]) -> Bars:
     )
 
 
-def wall_base_coefficient(h2_de: float, rc: Mapping[str, Any]) -> float:
-    t = rc["wall_base_moment"]["table"]
+def wall_base_coefficient(h2_de: float, rc: Mapping[str, Any], table: str = "table") -> float:
+    """Shell coefficient vs Hw^2 / (D e): base moment ('table') or base shear ('shear_table')."""
+    t = rc["wall_base_moment"][table]
     return float(np.interp(h2_de, [r["h2_de"] for r in t], [r["coef"] for r in t]))
 
 
@@ -244,25 +337,26 @@ def _rect_bending(
         "mu_l",
         reference="BAEL 91",
     )
+    bk = cx.rc["bending"]
     alpha = rec(
         f"{pid}.alpha",
         sec,
         "Neutral axis ratio",
-        "alpha = 1.25 * (1 - sqrt(1 - 2 * mu))",
-        {"mu": min(mu_r, 0.5)},
-        lambda mu: 1.25 * (1 - math.sqrt(1 - 2 * mu)),
+        "alpha = k_a * (1 - sqrt(1 - 2 * mu))",
+        {"k_a": bk["alpha_k"], "mu": min(mu_r, bk["mu_clamp"])},
+        lambda k_a, mu: k_a * (1 - math.sqrt(1 - 2 * mu)),
         "-",
-        "BAEL 91",
+        "BAEL 91 A.4.3",
     )
     z = rec(
         f"{pid}.z",
         sec,
         "Lever arm",
-        "z = d * (1 - 0.4 * alpha)",
-        {"d": d, "alpha": alpha},
-        lambda d, alpha: d * (1 - 0.4 * alpha),
+        "z = d * (1 - k_z * alpha)",
+        {"d": d, "k_z": bk["z_k"], "alpha": alpha},
+        lambda d, k_z, alpha: d * (1 - k_z * alpha),
         "m",
-        "BAEL 91",
+        "BAEL 91 A.4.3",
     )
     as_u = rec(
         f"{pid}.As_u",
@@ -364,8 +458,11 @@ def _rect_element(
 # --------------------------------------------------------------------------- #
 
 
-def _roof(rec: Recorder, cx: _Ctx, geom: Geometry) -> tuple[list[ElementDesign], float, float]:
-    """Returns (designs, ring tension ELS, ring tension ELU) for the top ring beam."""
+def _roof(
+    rec: Recorder, cx: _Ctx, geom: Geometry
+) -> tuple[list[ElementDesign], float, float, float]:
+    """Returns (designs, ring tension ELS, ring tension ELU, vertical edge load ELU per
+    metre) for the top ring beam."""
     roof = geom.element("roof")
     q = cx.loads_cfg["roof_live_kn_m2"]
     pc = cx.rc["plate"]
@@ -417,7 +514,16 @@ def _roof(rec: Recorder, cx: _Ctx, geom: Geometry) -> tuple[list[ElementDesign],
             2,
             f"Mu = {mu:.1f} kNm/m",
         )
-        return [d], 0.0, 0.0
+        v_u = rec(
+            "ROOF.V_u",
+            "9.1",
+            "Roof edge reaction on the top ring, ELU",
+            "Vu = pu * a / 2",
+            {"pu": pu, "a": a},
+            lambda pu, a: pu * a / 2,
+            "kN/m",
+        )
+        return [d], 0.0, 0.0, v_u
     # dome: membrane forces
     t, r_d = roof.dims["t"], roof.dims["R_d"]
     r = geom.R_int_m
@@ -514,7 +620,78 @@ def _roof(rec: Recorder, cx: _Ctx, geom: Geometry) -> tuple[list[ElementDesign],
         lambda H, r: H * r,
         "kN",
     )
-    return [d], t_ser, t_u
+    v_u = rec(
+        "ROOF.V_u",
+        "9.1",
+        "Dome vertical edge reaction on the top ring, ELU",
+        "Vu = -Nphi * sin(phi0)",
+        {"Nphi": out["u"][0], "phi0": phi0},
+        lambda Nphi, phi0: -Nphi * math.sin(phi0),
+        "kN/m",
+    )
+    return [d], t_ser, t_u, v_u
+
+
+def _tau(
+    rec: Recorder,
+    cx: _Ctx,
+    pid: str,
+    sec: str,
+    name: str,
+    vu: float,
+    d: float,
+    kind: str,
+    note: str = "",
+) -> bool:
+    """tau_u = Vu / (b0 d), b0 = 1 m. kind 'slab': no shear steel (BAEL A.5.2,2);
+    'beam': FP/FTP limit min(k fc28 / gamma_b, max) (BAEL A.5.1,21)."""
+    gb = cx.mat["gamma_b"]["durable"]
+    tau = rec(
+        f"{pid}.tau",
+        sec,
+        f"{name}: shear stress, ELU",
+        "tau_u = Vu / (b0 * d)",
+        {"Vu": vu, "b0": 1.0, "d": d},
+        lambda Vu, b0, d: Vu / (b0 * d),
+        "kPa",
+        "BAEL 91 A.5.1,1",
+        note=note,
+    )
+    if kind == "slab":
+        lim = rec(
+            f"{pid}.tau_lim",
+            sec,
+            f"{name}: shear limit without shear steel",
+            "tau_lim = k * fc28 / gamma_b",
+            {"k": cx.rc["tau_u_slab_k_fc"], "fc28": cx.fc28 * KPA, "gamma_b": gb},
+            lambda k, fc28, gamma_b: k * fc28 / gamma_b,
+            "kPa",
+            "BAEL 91 A.5.2,2",
+        )
+    else:
+        tc = cx.rc["tau_u"]
+        lim = rec(
+            f"{pid}.tau_lim",
+            sec,
+            f"{name}: shear limit (FP/FTP)",
+            "tau_lim = min(k * fc28 / gamma_b, tau_max)",
+            {"k": tc["k_fc"], "fc28": cx.fc28 * KPA, "gamma_b": gb, "tau_max": tc["max_mpa"] * KPA},
+            lambda k, fc28, gamma_b, tau_max: min(k * fc28 / gamma_b, tau_max),
+            "kPa",
+            "BAEL 91 A.5.1,21",
+        )
+    return rec.check(
+        f"{pid}.check_tau",
+        sec,
+        f"{name}: shear stress",
+        "tau_u <= tau_lim",
+        tau,
+        lim,
+        "kPa",
+        "tau_u",
+        "tau_lim",
+        reference="BAEL 91 A.5.1",
+    )
 
 
 def _ring(
@@ -528,28 +705,43 @@ def _ring(
     h: float,
     r_axis: float,
     note: str = "",
+    m_ser: float = 0.0,
+    m_u: float = 0.0,
+    v_u: float = 0.0,
 ) -> ElementDesign:
+    """Ring beam in tension T (+ hoop bending M): steel-only section, symmetric bars,
+    As = (T + 2 M / z_s) / sigma (both steel layers at +/- z_s / 2, concrete ignored)."""
     sec = "9.2"
+    c = cx.rc["cover"]["water_m"]
+    z_s = rec(
+        f"{pid}.z_s",
+        sec,
+        f"{name}: lever arm between the steel layers",
+        "z_s = h - 2 * c",
+        {"h": h, "c": c},
+        lambda h, c: h - 2 * c,
+        "m",
+    )
     au = rec(
         f"{pid}.Au",
         sec,
-        f"{name}: steel for tension, ELU",
-        "Au = Tu / fsu",
-        {"Tu": t_u, "fsu": cx.fsu},
-        lambda Tu, fsu: Tu / fsu,
+        f"{name}: steel for tension + bending, ELU",
+        "Au = (Tu + 2 * Mu / z_s) / fsu",
+        {"Tu": t_u, "Mu": m_u, "z_s": z_s, "fsu": cx.fsu},
+        lambda Tu, Mu, z_s, fsu: (Tu + 2 * Mu / z_s) / fsu,
         "m2",
-        "BAEL 91",
+        "BAEL 91 A.4.3 (section entirely in tension, concrete ignored)",
         note=note,
     )
     a_ser = rec(
         f"{pid}.As_ser",
         sec,
-        f"{name}: steel for tension, ELS ({cx.cracking})",
-        "As = T / sigma_s",
-        {"T": t_ser, "sigma_s": cx.sigma_s_w},
-        lambda T, sigma_s: T / sigma_s,
+        f"{name}: steel for tension + bending, ELS ({cx.cracking})",
+        "As = (T + 2 * M / z_s) / sigma_s",
+        {"T": t_ser, "M": m_ser, "z_s": z_s, "sigma_s": cx.sigma_s_w},
+        lambda T, M, z_s, sigma_s: (T + 2 * M / z_s) / sigma_s,
         "m2",
-        "BAEL 91 A.4.5",
+        "BAEL 91 A.4.5,34",
     )
     a_min = rec(
         f"{pid}.As_min",
@@ -561,23 +753,75 @@ def _ring(
         "m2",
         "BAEL 91 A.4.2",
     )
-    a_req = max(au, a_ser, a_min)
+    a_req = rec(
+        f"{pid}.As_req",
+        sec,
+        f"{name}: steel required",
+        "As_req = max(Au, As_ser, As_min)",
+        {"Au": au, "As_ser": a_ser, "As_min": a_min},
+        lambda Au, As_ser, As_min: max(Au, As_ser, As_min),
+        "m2",
+    )
     bars = choose_ring_bars(a_req, cx.rc)
+    a_prov = rec(
+        f"{pid}.As_prov",
+        sec,
+        f"{name}: steel provided ({bars.label})",
+        "As_prov = n * pi * phi^2 / 4",
+        {"n": int(bars.count), "phi": bars.bar_mm / 1000},
+        lambda n, phi: n * PI * phi**2 / 4,
+        "m2",
+        note=f"bars: {bars.label}" + ("" if bars.fits else " (max bar count exceeded)"),
+    )
     ok = rec.check(
         f"{pid}.check_As",
         sec,
         f"{name}: steel provided",
         "As_prov >= As_req",
-        bars.As_prov_m2,
+        a_prov,
         a_req,
         "m2",
         "As_prov",
         "As_req",
         sense=">=",
     )
+    s_s = rec(
+        f"{pid}.sigma_s",
+        sec,
+        f"{name}: steel stress, ELS",
+        "sigma_s = (T + 2 * M / z_s) / As_prov",
+        {"T": t_ser, "M": m_ser, "z_s": z_s, "As_prov": a_prov},
+        lambda T, M, z_s, As_prov: (T + 2 * M / z_s) / As_prov,
+        "kPa",
+    )
+    ok &= rec.check(
+        f"{pid}.check_sigma_s",
+        sec,
+        f"{name}: steel stress, ELS ({cx.cracking})",
+        "sigma_s <= sigma_s_lim",
+        s_s,
+        cx.sigma_s_w,
+        "kPa",
+        "sigma_s",
+        "sigma_s_lim",
+        reference="BAEL 91 A.4.5,34",
+    )
+    if v_u > 0:
+        ok &= _tau(
+            rec,
+            cx,
+            pid,
+            sec,
+            name,
+            v_u,
+            h - c,
+            "beam",
+            note="load transmitted through the ring height, per metre",
+        )
+    force = f"Tu = {t_u:.1f} kN" + (f", Mu = {m_u:.1f} kNm" if m_u else "")
     return ElementDesign(
         element=name,
-        force=f"Tu = {t_u:.1f} kN",
+        force=force,
         As_req_m2=a_req,
         As_min_m2=a_min,
         bars=bars,
@@ -586,9 +830,173 @@ def _ring(
     )
 
 
+class PlateDesignForces(BaseModel):
+    M_span_u: float  # far face (positive)
+    M_sup_u: float  # load face (hogging, as a positive value)
+    M_span_s: float
+    M_sup_s: float
+    Mt_edge_u: float  # |Mt(a)| of the elastic solution (bottom ring bending)
+    Mt_edge_s: float
+    V_u: float  # max |Qr| at the ring support
+
+
+def plate_on_ring(
+    rec: Recorder,
+    cx: _Ctx,
+    pid: str,
+    sec: str,
+    name: str,
+    loads_u: tuple[float, float, float],
+    loads_s: tuple[float, float, float],
+    a: float,
+    b: float,
+    mode: str,
+) -> PlateDesignForces:
+    """Circular plate on a ring support (RingPlate), ELU and ELS; mode 'envelope' adds
+    the inner panel r < b simply supported and fixed on the ring (spec_M5 §5 envelope).
+    loads = (p_in, p_out, q_edge). Returns positive design moments per face."""
+    pc = cx.rc["plate"]
+    npts = pc["n_points"]
+    out: dict[str, float] = {}
+    for tag, (p_in, p_out, q), nu in (
+        ("u", loads_u, pc["nu_elu"]),
+        ("ser", loads_s, pc["nu_els"]),
+    ):
+        lbl = "ELU" if tag == "u" else "ELS"
+        v = {"p_in": p_in, "p_out": p_out, "q": q, "a": a, "b": b, "nu": nu}
+        args = "(p_in, p_out, q, a, b, nu)"
+        ref = "Timoshenko & Woinowsky-Krieger ch. 3 (axisymmetric plate)"
+        rec(
+            f"{pid}.Mr0_{tag}",
+            sec,
+            f"{name}: Mr = Mt at the centre, {lbl} (ring support)",
+            f"M(0) = ring_plate{args}",
+            v,
+            lambda **k: ring_plate(**k).mr(0.0),
+            "kNm/m",
+            ref,
+        )
+        rec(
+            f"{pid}.Mrb_{tag}",
+            sec,
+            f"{name}: radial moment over the support r = b, {lbl}",
+            f"Mr(b) = ring_plate{args}",
+            v,
+            lambda **k: ring_plate(**k).mr(k["b"]),
+            "kNm/m",
+            ref,
+        )
+        rec(
+            f"{pid}.Mtb_{tag}",
+            sec,
+            f"{name}: tangential moment over the support, {lbl}",
+            f"Mt(b) = ring_plate{args}",
+            v,
+            lambda **k: ring_plate(**k).mt(k["b"]),
+            "kNm/m",
+            ref,
+        )
+        mta = rec(
+            f"{pid}.Mta_{tag}",
+            sec,
+            f"{name}: tangential moment at the edge r = a, {lbl}",
+            f"Mt(a) = ring_plate{args}",
+            v,
+            lambda **k: ring_plate(**k).mt(k["a"]),
+            "kNm/m",
+            ref,
+        )
+        ext = ring_plate(**v).extremes(npts)
+        pos = rec(
+            f"{pid}.Mpos_{tag}",
+            sec,
+            f"{name}: max positive moment (far face), {lbl}",
+            "M_pos = max(Mr, Mt) over r",
+            v,
+            lambda **k: max(0.0, ring_plate(**k).extremes(npts)["positive"][0]) + 0.0,
+            "kNm/m",
+            ref,
+            note=f"at r = {ext['positive'][1]:.3f} m",
+        )
+        neg = rec(
+            f"{pid}.Mneg_{tag}",
+            sec,
+            f"{name}: max negative moment (load face), {lbl}",
+            "M_neg = -min(Mr, Mt) over r",
+            v,
+            lambda **k: max(0.0, -ring_plate(**k).extremes(npts)["negative"][0]) + 0.0,
+            "kNm/m",
+            ref,
+            note=f"at r = {ext['negative'][1]:.3f} m",
+        )
+        span, sup = pos, neg
+        if mode == "envelope":
+            mss = rec(
+                f"{pid}.Mss_{tag}",
+                sec,
+                f"{name}: inner panel simply supported on the ring, centre, {lbl}",
+                "M = (k + nu) * p_in * b^2 / 16",
+                {"k": pc["ss_center_k"], "nu": nu, "p_in": p_in, "b": b},
+                lambda k, nu, p_in, b: (k + nu) * p_in * b**2 / 16,
+                "kNm/m",
+                "Timoshenko",
+            )
+            mfx = rec(
+                f"{pid}.Mfix_{tag}",
+                sec,
+                f"{name}: inner panel fixed on the ring, support, {lbl}",
+                "M = p_in * b^2 / k",
+                {"p_in": p_in, "b": b, "k": pc["fixed_edge_div"]},
+                lambda p_in, b, k: p_in * b**2 / k,
+                "kNm/m",
+                "Timoshenko",
+            )
+            span = rec(
+                f"{pid}.M_span_{tag}",
+                sec,
+                f"{name}: far-face design moment, {lbl}",
+                "M_span = max(M_pos, M_ss)",
+                {"M_pos": pos, "M_ss": mss},
+                lambda **k: max(k.values()),
+                "kNm/m",
+                note="envelope: elastic ring support / inner panel simply supported",
+            )
+            sup = rec(
+                f"{pid}.M_sup_{tag}",
+                sec,
+                f"{name}: load-face design moment, {lbl}",
+                "M_sup = max(M_neg, M_fix)",
+                {"M_neg": neg, "M_fix": mfx},
+                lambda **k: max(k.values()),
+                "kNm/m",
+                note="envelope: elastic ring support / inner panel fixed",
+            )
+        out[f"span_{tag}"], out[f"sup_{tag}"], out[f"mta_{tag}"] = span, sup, abs(mta)
+    p_in, p_out, q = loads_u
+    vu = rec(
+        f"{pid}.V_u",
+        sec,
+        f"{name}: shear at the ring support, ELU",
+        "Vu = max(p_in * b / 2, (p_out * (a^2 - b^2) / 2 + q * a) / b)",
+        {"p_in": p_in, "p_out": p_out, "q": q, "a": a, "b": b},
+        lambda p_in, p_out, q, a, b: max(p_in * b / 2, (p_out * (a**2 - b**2) / 2 + q * a) / b),
+        "kN/m",
+        note="equilibrium of the inner disc / outer annulus",
+    )
+    return PlateDesignForces(
+        M_span_u=out["span_u"],
+        M_sup_u=out["sup_u"],
+        M_span_s=out["span_ser"],
+        M_sup_s=out["sup_ser"],
+        Mt_edge_u=out["mta_u"],
+        Mt_edge_s=out["mta_ser"],
+        V_u=vu,
+    )
+
+
 def _wall(
     rec: Recorder, cx: _Ctx, geom: Geometry, loads: LoadsResult
-) -> tuple[list[ElementDesign], list[dict[str, Any]]]:
+) -> tuple[list[ElementDesign], list[dict[str, Any]], float]:
     e = geom.e_wall_m
     d_mean = geom.D_m + e
     k_ft = cx.rc["watertightness"]["k_ft28"]
@@ -640,14 +1048,66 @@ def _wall(
                 lambda rho, e: rho * e,
                 "m2/m",
             )
-        as_req = max(as_u, as_ser, as_min)
+        as_req = rec(
+            f"{pid}.As_req",
+            sec,
+            f"Hoop steel required band {band.band}",
+            "As_req = max(As_u, As_ser, As_min)",
+            {"As_u": as_u, "As_ser": as_ser, "As_min": as_min},
+            lambda As_u, As_ser, As_min: max(As_u, As_ser, As_min),
+            "m2/m",
+        )
         bars = choose_bars(as_req, 2, cx.rc)
+        as_prov = rec(
+            f"{pid}.As_prov",
+            sec,
+            f"Hoop steel provided band {band.band} ({bars.label})",
+            "As_prov = layers * n * pi * phi^2 / 4",
+            {"layers": bars.layers, "n": int(bars.count), "phi": bars.bar_mm / 1000},
+            lambda layers, n, phi: layers * n * PI * phi**2 / 4,
+            "m2/m",
+            note=f"bars from rc_design.yaml bars_mm, spacing {cx.rc['spacing']['min_m']}-"
+            f"{cx.rc['spacing']['max_m']} m" + ("" if bars.fits else " (does not fit)"),
+        )
+        ok_as = rec.check(
+            f"{pid}.check_As",
+            sec,
+            f"Hoop steel provided band {band.band}",
+            "As_prov >= As_req",
+            as_prov,
+            as_req,
+            "m2/m",
+            "As_prov",
+            "As_req",
+            sense=">=",
+        )
+        s_s = rec(
+            f"{pid}.sigma_s",
+            sec,
+            f"Hoop steel stress band {band.band}, ELS",
+            "sigma_s = T / As_prov",
+            {"T": t, "As_prov": as_prov},
+            lambda T, As_prov: T / As_prov,
+            "kPa",
+        )
+        ok_as &= rec.check(
+            f"{pid}.check_sigma_s",
+            sec,
+            f"Hoop steel stress band {band.band}, ELS ({cx.cracking})",
+            "sigma_s <= sigma_s_lim",
+            s_s,
+            cx.sigma_s_w,
+            "kPa",
+            "sigma_s",
+            "sigma_s_lim",
+            reference="BAEL 91 A.4.5,34",
+        )
         sb = rec(
             f"{pid}.sigma_b",
             sec,
             f"Concrete tension band {band.band} (watertightness)",
             "sigma_b = T / (e * 1 + n * As)",
-            {"T": t, "e": e, "n": cx.n, "As": bars.As_prov_m2},
+            {"T": t, "e": e, "n": cx.n, "As": as_prov},
             lambda T, e, n, As: T / (e + n * As),
             "kPa",
             "Fascicule 74 practice",
@@ -665,6 +1125,7 @@ def _wall(
             "k * ft28",
             reference="Fascicule 74 practice",
         )
+        ok &= ok_as
         kg = bars.As_prov_m2 * (band.z_top_m - band.z_bottom_m) * PI * d_mean * cx.rho_s
         rows.append(
             {
@@ -691,16 +1152,16 @@ def _wall(
     # 9.3.2 vertical bending at the base
     hw = geom.Hw_m
     method = cx.rc["wall_base_moment"]["method"]
+    ratio = rec(
+        "WALL.base.h2de",
+        "9.3.2",
+        "Shell parameter",
+        "x = Hw^2 / (D * e)",
+        {"Hw": hw, "D": geom.D_m, "e": e},
+        lambda Hw, D, e: Hw**2 / (D * e),
+        "-",
+    )
     if method == "table":
-        ratio = rec(
-            "WALL.base.h2de",
-            "9.3.2",
-            "Shell parameter",
-            "x = Hw^2 / (D * e)",
-            {"Hw": hw, "D": geom.D_m, "e": e},
-            lambda Hw, D, e: Hw**2 / (D * e),
-            "-",
-        )
         coef = rec(
             "WALL.base.coef",
             "9.3.2",
@@ -756,15 +1217,60 @@ def _wall(
         2,
         f"Mu = {mu:.1f} kNm/m",
     )
-    designs.append(d)
-    return designs, rows
+    # base radial shear (fixed base): bottom ring tension and wall shear check
+    coef_v = rec(
+        "WALL.base.coefV",
+        "9.3.2",
+        "Base shear coefficient",
+        "k_V = shear_table(x)",
+        {"x": ratio},
+        lambda x: wall_base_coefficient(x, cx.rc, "shear_table"),
+        "-",
+        "rc_design.yaml wall_base_moment.shear_table (DEMO)",
+    )
+    v0 = rec(
+        "WALL.base.V0",
+        "9.3.2",
+        "Wall base radial shear, ELS",
+        "V0 = k_V * gamma_w * Hw^2",
+        {"k_V": coef_v, "gamma_w": cx.gw, "Hw": hw},
+        lambda k_V, gamma_w, Hw: k_V * gamma_w * Hw**2,
+        "kN/m",
+        note="cylindrical shell, fixed base, triangular load (TO CONFIRM)",
+    )
+    v0u = rec(
+        "WALL.base.Vu",
+        "9.3.2",
+        "Wall base radial shear, ELU",
+        "Vu = k_Wa * V0",
+        {"k_Wa": cx.kWa, "V0": v0},
+        lambda k_Wa, V0: k_Wa * V0,
+        "kN/m",
+    )
+    ok_t = _tau(rec, cx, "WALL.base", "9.3.2", "wall base", v0u, e - cx.rc["cover"]["water_m"],
+                "slab")  # fmt: skip
+    designs.append(d.model_copy(update={"checks_ok": d.checks_ok and ok_t}))
+    return designs, rows, v0
 
 
-def _bottom(rec: Recorder, cx: _Ctx, geom: Geometry) -> list[ElementDesign]:
+def _bottom(
+    rec: Recorder, cx: _Ctx, geom: Geometry
+) -> tuple[list[ElementDesign], PlateDesignForces, float]:
+    """Bottom slab = circular plate radius a = R_int on the shaft (ring support at the
+    shaft mean radius b), uniform water + self weight, free edge carrying the wall,
+    ring beams and roof (line load q at r = a). Returns (designs, forces, q_u)."""
     sec = "9.4"
-    pc = cx.rc["plate"]
     t = geom.element("bottom_slab").dims["t"]
     a = geom.R_int_m
+    b = rec(
+        "SLAB.b",
+        sec,
+        "Ring support radius (shaft mean radius)",
+        "b = (Ds_ext + Ds_int) / 4",
+        {"Ds_ext": geom.shaft_d_ext_m, "Ds_int": geom.shaft_d_int_m},
+        lambda Ds_ext, Ds_int: (Ds_ext + Ds_int) / 4,
+        "m",
+    )
     pw, pg = cx.gw * geom.Hw_m, cx.gc * t
     p_ser = rec(
         "SLAB.p_ser",
@@ -784,85 +1290,94 @@ def _bottom(rec: Recorder, cx: _Ctx, geom: Geometry) -> list[ElementDesign]:
         lambda k_Wa, p_w, k_G, p_g: k_Wa * p_w + k_G * p_g,
         "kPa",
     )
-    mu = circular_plate_moments(p_u, a, pc["nu_elu"], pc)
-    ms = circular_plate_moments(p_ser, a, pc["nu_els"], pc)
-    edge = pc["bottom_slab_edge"]
-    out = []
-    span_u = {
-        "simply_supported": mu["ss_center"],
-        "fixed": mu["fixed_center"],
-        "envelope": max(mu["ss_center"], mu["fixed_center"]),
-    }[edge]
-    span_s = {
-        "simply_supported": ms["ss_center"],
-        "fixed": ms["fixed_center"],
-        "envelope": max(ms["ss_center"], ms["fixed_center"]),
-    }[edge]
-    rec(
-        "SLAB.Mu_span",
+    vols = {
+        n: geom.element(n).volume_m3 for n in ("wall", "top_ring_beam", "bottom_ring_beam", "roof")
+    }
+    g_edge = rec(
+        "SLAB.G_edge",
         sec,
-        f"Span moment at centre, ELU ({edge})",
-        "Mu = (k + nu) * pu * a^2 / 16",
+        "Weight carried by the slab edge (wall + ring beams + roof)",
+        "G = gamma_c * (V_wall + V_rt + V_rb + V_roof)",
         {
-            "k": pc["ss_center_k"] if edge != "fixed" else pc["fixed_center_k"],
-            "nu": pc["nu_elu"],
-            "pu": p_u,
-            "a": a,
+            "gamma_c": cx.gc,
+            "V_wall": vols["wall"],
+            "V_rt": vols["top_ring_beam"],
+            "V_rb": vols["bottom_ring_beam"],
+            "V_roof": vols["roof"],
         },
-        lambda k, nu, pu, a: (k + nu) * pu * a**2 / 16,
-        "kNm/m",
-        "Timoshenko",
-        note="envelope of simply supported and fixed edge" if edge == "envelope" else "",
+        lambda gamma_c, V_wall, V_rt, V_rb, V_roof: gamma_c * (V_wall + V_rt + V_rb + V_roof),
+        "kN",
+    )
+    r_roof = geom.R_int_m + max(geom.e_wall_m, geom.element("top_ring_beam").dims["b"])
+    q_edge = rec(
+        "SLAB.Q_edge",
+        sec,
+        "Roof live load carried by the slab edge",
+        "Q = q_roof * pi * r_roof^2",
+        {"q_roof": cx.loads_cfg["roof_live_kn_m2"], "r_roof": r_roof},
+        lambda q_roof, r_roof: q_roof * PI * r_roof**2,
+        "kN",
+    )
+    q_s = rec(
+        "SLAB.q_ser",
+        sec,
+        "Edge line load, ELS",
+        "q = (G + Q) / (2 * pi * a)",
+        {"G": g_edge, "Q": q_edge, "a": a},
+        lambda G, Q, a: (G + Q) / (2 * PI * a),
+        "kN/m",
+        note="v1: applied at the slab edge r = R_int",
+    )
+    q_u = rec(
+        "SLAB.q_u",
+        sec,
+        "Edge line load, ELU",
+        "qu = (k_G * G + k_Q * Q) / (2 * pi * a)",
+        {"k_G": cx.kG, "G": g_edge, "k_Q": cx.kQ, "Q": q_edge, "a": a},
+        lambda k_G, G, k_Q, Q, a: (k_G * G + k_Q * Q) / (2 * PI * a),
+        "kN/m",
+    )
+    mode = cx.rc["plate"]["bottom_slab_edge"]
+    f = plate_on_ring(
+        rec, cx, "SLAB", sec, "bottom slab", (p_u, p_u, q_u), (p_ser, p_ser, q_s), a, b, mode
     )
     area = PI * a**2
     c = cx.rc["cover"]["water_m"]
-    out.append(
+    out = [
         _rect_element(
             rec,
             cx,
-            "bottom slab (span, bottom face)",
+            "bottom slab (bottom face)",
             "SLAB.span",
             sec,
-            span_u,
-            span_s,
+            f.M_span_u,
+            f.M_span_s,
             t,
             c,
             cx.sigma_s_w,
             area,
             2,
-            f"Mu = {span_u:.1f} kNm/m",
-        )
-    )
-    if edge in ("fixed", "envelope"):
-        eu = rec(
-            "SLAB.Mu_edge",
+            f"Mu = {f.M_span_u:.1f} kNm/m",
+        ),
+        _rect_element(
+            rec,
+            cx,
+            "bottom slab (top face)",
+            "SLAB.sup",
             sec,
-            "Edge moment, ELU (fixed edge)",
-            "Mu = pu * a^2 / k",
-            {"pu": p_u, "a": a, "k": pc["fixed_edge_div"]},
-            lambda pu, a, k: pu * a**2 / k,
-            "kNm/m",
-            "Timoshenko",
-        )
-        es = abs(ms["fixed_edge"])
-        out.append(
-            _rect_element(
-                rec,
-                cx,
-                "bottom slab (edge, top face)",
-                "SLAB.edge",
-                sec,
-                eu,
-                es,
-                t,
-                c,
-                cx.sigma_s_w,
-                area,
-                2,
-                f"Mu = {eu:.1f} kNm/m",
-            )
-        )
-    return out
+            f.M_sup_u,
+            f.M_sup_s,
+            t,
+            c,
+            cx.sigma_s_w,
+            area,
+            2,
+            f"Mu = {f.M_sup_u:.1f} kNm/m",
+        ),
+    ]
+    ok = _tau(rec, cx, "SLAB", sec, "bottom slab at the shaft", f.V_u, t - c, "slab")
+    out[1] = out[1].model_copy(update={"checks_ok": out[1].checks_ok and ok})
+    return out, f, q_u
 
 
 # --------------------------------------------------------------------------- #
@@ -885,24 +1400,25 @@ class _Annulus:
         self.h = 2 * r_e
         self.ns = 2 * nt
         self.eps_cu, self.eps_c2, self.eps_su = sc["eps_cu"], sc["eps_c2"], sc["eps_su"]
+        self.k_c, self.n_par = sc["pivot_c_ratio"], sc["parabola_exponent"]
 
     def forces(
         self, x: Any, As: float, fbu: float, fsu: float, es: float
     ) -> tuple[np.ndarray, np.ndarray]:
         """(N, M) for neutral axis depth(s) x (array), compression > 0, about the centre.
-        Pivots BAEL: A (steel 10 per mille), B (concrete 3.5 per mille), C (2 per mille at 3h/7)."""
+        Pivots BAEL: A (steel eps_su), B (concrete eps_cu), C (eps_c2 at k_c h, k_c = 3/7)."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
         x_ab = self.eps_cu / (self.eps_cu + self.eps_su) * self.d_s
         k = np.where(
             x <= x_ab,
             self.eps_su / np.maximum(self.d_s - x, 1e-12),
             np.where(
-                x <= self.h, self.eps_cu / x, self.eps_c2 / np.maximum(x - 3 * self.h / 7, 1e-12)
+                x <= self.h, self.eps_cu / x, self.eps_c2 / np.maximum(x - self.k_c * self.h, 1e-12)
             ),
         )
         eps_c = k[:, None] * (x[:, None] - (self.r_e - self.yc[None, :]))
         e = np.minimum(np.clip(eps_c, 0, None) / self.eps_c2, 1.0)
-        sc = fbu * (1 - (1 - e) ** 2) * (eps_c > 0)
+        sc = fbu * (1 - (1 - e) ** self.n_par) * (eps_c > 0)
         eps_s = k[:, None] * (x[:, None] - (self.r_e - self.ys[None, :]))
         ss = np.clip(es * eps_s, -fsu, fsu)
         a_s = As / self.ns
@@ -1036,21 +1552,21 @@ def _shaft(
         "sigma",
         "sigma_bc_lim",
     )
-    # shear: tau = 2 V / A (thin annulus)
+    # shear: tau = k V / A (thin annulus, k = 2)
     tau_c = cx.rc["tau_u"]
     worst_tau = []
     for r in design:
         gb = cx.mat["gamma_b"]["accidental" if r.type == "ACC" else "durable"]
         lim = min(tau_c["k_fc"] * cx.fc28 / gb, tau_c["max_mpa"]) * KPA
-        worst_tau.append((2 * r.V_kn / area / lim, r, lim))
+        worst_tau.append((sc["tau_k"] * r.V_kn / area / lim, r, lim))
     ratio, r_t, lim = max(worst_tau, key=lambda x: x[0])
     tau = rec(
         "SHAFT.tau",
         sec,
         f"Shear stress ({r_t.combination} {r_t.case})",
-        "tau = 2 * V / A",
-        {"V": r_t.V_kn, "A": area},
-        lambda V, A: 2 * V / A,
+        "tau = k * V / A",
+        {"k": sc["tau_k"], "V": r_t.V_kn, "A": area},
+        lambda k, V, A: k * V / A,
         "kPa",
         "thin annulus",
     )
@@ -1112,8 +1628,10 @@ def run(
 ) -> tuple[RCResult, list[CalcStep]]:
     cx = _Ctx(cfgs or {})
     rec = Recorder("M5", "spec_M5")
-    roof, t_ser, t_u = _roof(rec, cx, geom)
+    roof, t_ser, t_u, v_roof = _roof(rec, cx, geom)
     elements = list(roof)
+    wall, bands, v0 = _wall(rec, cx, geom, loads)
+    slab, plate, q_u = _bottom(rec, cx, geom)
     rt = geom.element("top_ring_beam").dims
     elements.append(
         _ring(
@@ -1127,19 +1645,42 @@ def run(
             rt["h"],
             geom.R_int_m + rt["b"] / 2,
             "flat roof: no thrust (minimum steel)" if geom.roof_type == "flat" else "dome thrust",
+            v_u=v_roof,
         )
     )
     rb = geom.element("bottom_ring_beam").dims
+    r_w = geom.R_int_m
     t_b_ser = rec(
         "RING.bottom.T",
         "9.2",
-        "Bottom ring tension (hydrostatic over its height)",
-        "T = gamma_w * Hw * R * h_rb",
-        {"gamma_w": cx.gw, "Hw": geom.Hw_m, "R": geom.R_int_m, "h_rb": rb["h"]},
-        lambda gamma_w, Hw, R, h_rb: gamma_w * Hw * R * h_rb,
+        "Bottom ring tension from the wall base shear (ELS)",
+        "T = V0 * R",
+        {"V0": v0, "R": r_w},
+        lambda V0, R: V0 * R,
         "kN",
-        note="v1 simplification: bending from the support not modelled",
+        note="flat bottom slab: no membrane thrust from the bottom element",
     )
+    t_b_u = rec(
+        "RING.bottom.Tu",
+        "9.2",
+        "Bottom ring tension (ELU)",
+        "Tu = k_Wa * T",
+        {"k_Wa": cx.kWa, "T": t_b_ser},
+        lambda k_Wa, T: k_Wa * T,
+        "kN",
+    )
+    m_b = {}
+    for tag, mt in (("ser", plate.Mt_edge_s), ("u", plate.Mt_edge_u)):
+        m_b[tag] = rec(
+            f"RING.bottom.M_{tag}",
+            "9.2",
+            f"Bottom ring hoop bending from the slab on the shaft ({tag})",
+            "M = |Mt(a)| * b_rb",
+            {"Mt_a": mt, "b_rb": rb["b"]},
+            lambda Mt_a, b_rb: Mt_a * b_rb,
+            "kNm",
+            note="slab edge tangential moment over the ring width (support bending)",
+        )
     elements.append(
         _ring(
             rec,
@@ -1147,26 +1688,29 @@ def run(
             "bottom ring beam",
             "RING.bottom",
             t_b_ser,
-            cx.kWa * t_b_ser,
+            t_b_u,
             rb["b"],
             rb["h"],
             geom.R_int_m + rb["b"] / 2,
+            m_ser=m_b["ser"],
+            m_u=m_b["u"],
+            v_u=q_u,
         )
     )
-    wall, bands = _wall(rec, cx, geom, loads)
     elements += wall
-    elements += _bottom(rec, cx, geom)
+    elements += slab
     shaft, as_shaft = _shaft(rec, cx, geom, structure)
     elements.append(shaft)
-    total = sum(e.steel_kg for e in elements)
-    rec(
+    kgs = {f"W{i + 1}": e.steel_kg for i, e in enumerate(elements)}
+    total = rec(
         "STEEL.total",
         "9.5.5",
         "Total steel weight (tank + shaft)",
-        "W = sum(W_i)",
-        {},
-        lambda: total,
+        "W = " + " + ".join(kgs),
+        kgs,
+        lambda **w: sum(w.values()),
         "kg",
+        note="; ".join(f"{k} = {e.element}" for k, e in zip(kgs, elements, strict=True)),
     )
     return RCResult(
         elements=elements,

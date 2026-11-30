@@ -28,12 +28,32 @@ min_steel:
   shaft_vertical_ratio: 0.0025 # DEMO: total vertical steel / concrete area
   shaft_horizontal_ratio: 0.0025
 mu_limit: 0.392                # BAEL: above -> compression steel needed (flagged, thickness increased)
+bending:                       # BAEL 91 A.4.3 rectangular section, parabola-rectangle block
+  alpha_k: 1.25                # alpha = k * (1 - sqrt(1 - 2 mu))
+  z_k: 0.4                     # z = d (1 - k alpha)
+  mu_clamp: 0.5                # mu used in alpha is clamped (sqrt defined); mu > mu_limit is flagged anyway
 
 wall_base_moment:
   method: table                # table (cylindrical shell coefficients) | simplified
   simplified_k: 0.1            # M = k * gamma_w * Hw^3 / 6
   # DEMO: base moment coefficient M = coef * gamma_w * Hw^3, fixed base / free top,
   # triangular load, versus Hw^2 / (D e) (PCA circular tanks type table). TO CONFIRM.
+  # DEMO: base radial shear V0 = coef * gamma_w * Hw^2 (same table type, fixed base). TO CONFIRM.
+  shear_table:
+    - {h2_de: 0.4,  coef: 0.436}
+    - {h2_de: 0.8,  coef: 0.374}
+    - {h2_de: 1.2,  coef: 0.339}
+    - {h2_de: 1.6,  coef: 0.317}
+    - {h2_de: 2.0,  coef: 0.299}
+    - {h2_de: 3.0,  coef: 0.262}
+    - {h2_de: 4.0,  coef: 0.236}
+    - {h2_de: 5.0,  coef: 0.213}
+    - {h2_de: 6.0,  coef: 0.197}
+    - {h2_de: 8.0,  coef: 0.174}
+    - {h2_de: 10.0, coef: 0.158}
+    - {h2_de: 12.0, coef: 0.145}
+    - {h2_de: 14.0, coef: 0.135}
+    - {h2_de: 16.0, coef: 0.127}
   table:
     - {h2_de: 0.4,  coef: 0.0205}
     - {h2_de: 0.8,  coef: 0.0187}
@@ -52,11 +72,17 @@ wall_base_moment:
 plate:
   nu_elu: 0.0                  # BAEL: Poisson 0 at ELU (cracked), 0.2 at ELS
   nu_els: 0.2
-  bottom_slab_edge: envelope   # envelope (simply supported + fixed) | simply_supported | fixed
+  # spec_M5 §5: bottom slab = circular plate (radius R_int) on the shaft (ring support at the
+  # shaft mean radius), free edge loaded by wall + rings + roof. envelope = elastic ring-supported
+  # plate enveloped with the inner panel (r < b) simply supported and fixed on the shaft.
+  bottom_slab_edge: envelope   # envelope | elastic
+  raft_support: envelope       # M6 raft on the shaft (same model, load = net soil pressure)
+  n_points: 101                # points per region to find the moment extremes
   ss_center_k: 3.0             # Mr(0) = (k + nu) p a^2 / 16 (simply supported)
   fixed_center_k: 1.0          # Mr(0) = (k + nu) p a^2 / 16 (fixed edge)
   fixed_edge_div: 8.0          # Mr(a) = -p a^2 / 8
-tau_u: {k_fc: 0.15, max_mpa: 4.0}   # FP / FTP: tau_lim = min(k fc28 / gamma_b, max)
+tau_u: {k_fc: 0.15, max_mpa: 4.0}   # FP / FTP: tau_lim = min(k fc28 / gamma_b, max)  (shaft, ring beams)
+tau_u_slab_k_fc: 0.07          # BAEL A.5.2,2: slabs / walls without shear steel: tau_lim = k fc28 / gamma_b
 
 shaft_integration:             # annular section ELU (parabola-rectangle concrete, elastic-plastic steel)
   n_theta: 72
@@ -65,6 +91,9 @@ shaft_integration:             # annular section ELU (parabola-rectangle concret
   eps_c2: 0.002
   eps_su: 0.010
   max_steel_ratio: 0.04
+  pivot_c_ratio: 0.428571      # BAEL pivot C: eps_c2 at 3h/7 from the compressed fibre
+  parabola_exponent: 2.0       # sigma = fbu (1 - (1 - eps/eps_c2)^n)
+  tau_k: 2.0                   # thin annulus: tau_max = k V / A
 
 design_loop:                   # pipeline iteration (spec: max 10)
   max_iterations: 10

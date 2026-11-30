@@ -97,13 +97,15 @@ def design_structure(
     ag_g: float = 0.0,
     soil_class: str = "B",
     q10_kpa: float | None = None,
-    q_adm_kpa: float = 200.0,
+    q_adm_kpa: float | None = None,
     cfgs: Mapping[str, Mapping[str, Any]] | None = None,
     out_dir: Path | None = None,
 ) -> DesignResult:
     t0 = time.perf_counter()
     cfgs = cfgs or {}
     dl = (cfgs.get("rc_design") or load_config("rc_design"))["design_loop"]
+    if q_adm_kpa is None:
+        q_adm_kpa = (cfgs.get("foundation") or load_config("foundation"))["default_q_adm_kpa"]
     rec = Recorder("LOOP", "design loop (rc_design.yaml)")
     overrides: dict[str, float] = {}
     iterations: list[Iteration] = []
