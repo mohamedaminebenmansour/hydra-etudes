@@ -5,7 +5,7 @@
 # =====================================================================
 meta:
   status: DEMO
-  basis: "BAEL 91 rev. 99 (active). EC2 blocks below kept for reference only."
+  basis: "BAEL 91 (spec_M5 §1, not the rev. 99 FP/FTP variant) (active). EC2 blocks below kept for reference only."
 
 # ---------------------------------------------------------------------
 # Active design code
@@ -37,9 +37,8 @@ bael91:
     theta: 1.0                   # load duration > 24 h (0.9: 1-24 h, 0.85: < 1 h)
   sigma_bc:                      # BAEL A.4.5,2: sigma_bc = k * fc28
     k: 0.6
-  sigma_s_fp:                    # BAEL A.4.5,33: min(k_max*fe, max(k_min*fe, k_eta*sqrt(eta*ft28)))
-    k_max: 0.666667              # 2/3
-    k_min: 0.5
+  sigma_s_fp:                    # BAEL 91 A.4.5,33 (spec_M5 §1): min(k_fe*fe, k_eta*sqrt(eta*ft28))
+    k_fe: 0.666667               # 2/3
     k_eta: 110.0
   sigma_s_ftp:                   # BAEL A.4.5,34: min(k_fe*fe, k_eta*sqrt(eta*ft28))
     k_fe: 0.5

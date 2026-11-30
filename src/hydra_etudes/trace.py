@@ -1,7 +1,9 @@
 """Calculation trace: every engine calculation is recorded as a CalcStep.
 
-Step ids are namespaced as "<module>.<name>" (e.g. "bael91.ft28"); the module
-is the part before the first dot and is used for filtering.
+Step ids are namespaced as "<module>.<name>" (spec_00 §3: e.g. "M3.HOOP.B1",
+"M5.MAT.ft28"); the module is the part before the first dot, used for filtering.
+`section` is the section number in the generated note (e.g. "5.3.2").
+A module returns `(results_model, list[CalcStep])`.
 
 Calculation functions stay pure: they build and return CalcStep objects with
 `step(...)` / `check(...)`; the caller appends them to a Trace.
@@ -91,12 +93,15 @@ class CalcStep(BaseModel):
 
 
 def fmt_sig(x: Any, sig: int = SIG_FIGS) -> str:
-    """Format a number with `sig` significant figures, never in exponent form.
+    """Format a float with `sig` significant figures, never in exponent form.
 
-    fmt_sig(3.0) -> '3.00', fmt_sig(10) -> '10.0', fmt_sig(32164) -> '32200'.
+    Integers are exact data and are shown as-is (spec_00 §3: 'T = 10 × 3.55 × 3.00').
+    fmt_sig(3.0) -> '3.00', fmt_sig(10) -> '10', fmt_sig(32164.2) -> '32200'.
     Non-numeric values are returned with str().
     """
     if isinstance(x, bool) or not isinstance(x, int | float):
+        return str(x)
+    if isinstance(x, int):
         return str(x)
     x = float(x)
     if x == 0 or not math.isfinite(x):
@@ -125,7 +130,17 @@ def substitute(formula: str, values: Mapping[str, Any], sig: int = SIG_FIGS) -> 
         s = fmt_sig(v, sig)
         return f"({s})" if s.startswith("-") else s
 
-    return pattern.sub(repl, formula)
+    return pretty_ops(pattern.sub(repl, formula))
+
+
+_OPS = (("<=", "≤"), (">=", "≥"), ("*", "×"))
+
+
+def pretty_ops(text: str) -> str:
+    """Display operators in substituted strings: '*' -> '×', '<=' -> '≤', '>=' -> '≥'."""
+    for a, b in _OPS:
+        text = text.replace(a, b)
+    return text
 
 
 # --------------------------------------------------------------------------- #
@@ -194,7 +209,7 @@ def check(
     if lhs_symbol and rhs_symbol:
         substituted = substitute(criterion, {lhs_symbol: lhs, rhs_symbol: rhs})
     else:
-        substituted = f"{fmt_sig(lhs)} {sense} {fmt_sig(rhs)}"
+        substituted = pretty_ops(f"{fmt_sig(lhs)} {sense} {fmt_sig(rhs)}")
     inputs: dict[str, Scalar] = (
         {lhs_symbol: lhs, rhs_symbol: rhs} if lhs_symbol and rhs_symbol else {}
     )

@@ -89,19 +89,21 @@ def test_step_ring_tension_substituted():
         lambda gamma_w, h, R: gamma_w * h * R,
         "kN/m",
         "test",
-        section="M6 §2",
+        section="5.3.2",
     )
     assert s.value == pytest.approx(106.5, rel=0.01)
-    assert s.substituted == "T = 10.0 * 3.55 * 3.00"
+    assert s.substituted == "T = 10 × 3.55 × 3.00"  # spec_00 §3
     assert s.inputs == {"gamma_w": 10, "h": 3.55, "R": 3.0}
-    assert s.section == "M6 §2" and s.check is None and s.note == ""
+    assert s.section == "5.3.2" and s.check is None and s.note == ""
 
 
 @pytest.mark.parametrize(
     "x, expected",
     [
         (3.0, "3.00"),
-        (10, "10.0"),
+        (10, "10"),  # ints shown as-is
+        (10.0, "10.0"),
+        (2500, "2500"),
         (3.55, "3.55"),
         (106.5, "107"),  # round half up
         (2.675, "2.68"),  # repr-based: not 2.67 from binary 2.67499...
@@ -121,7 +123,7 @@ def test_fmt_sig(x, expected):
 def test_substitute_whole_words_only_and_negatives():
     # 'h' must not be replaced inside 'h_w' or 'sqrt'; 'eta' not inside 'beta'
     out = substitute("y = h + h_w * sqrt(eta) - beta + a", {"h": 2, "eta": 1.6, "a": -1})
-    assert out == "y = 2.00 + h_w * sqrt(1.60) - beta + (-1.00)"
+    assert out == "y = 2 + h_w × sqrt(1.60) - beta + (-1)"
 
 
 def test_check_helper_le_and_ge():
@@ -137,12 +139,12 @@ def test_check_helper_le_and_ge():
         rhs_symbol="sigma_s_adm",
     )
     assert ok.check.ok and ok.ok
-    assert ok.substituted == "150 <= 165"
+    assert ok.substituted == "150 ≤ 165"
     # margin = (164.97 - 150) / 164.97 = 9.07 %
     assert ok.check.margin_pct == pytest.approx(9.07, rel=0.01)
     bad = check("stability.overturn", "Overturning", "Fs >= 1.5", 1.2, 1.5, "-", "x", sense=">=")
     assert not bad.check.ok
-    assert bad.substituted == "1.20 >= 1.50"
+    assert bad.substituted == "1.20 ≥ 1.50"
     assert bad.check.margin_pct == pytest.approx(-20.0, rel=0.01)
 
 

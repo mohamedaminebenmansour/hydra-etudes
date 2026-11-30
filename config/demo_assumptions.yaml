@@ -7,7 +7,8 @@ meta:
   status: DEMO
 
 physics:
-  g_m_s2: 9.81               # standard gravity
+  g_weights_m_s2: 10.0       # spec_00 §2: 1 t = 10 kN for weights (set 9.81 to refine)
+  g_seismic_m_s2: 9.81       # spec_00 §2: seismic always uses 9.81 m/s2
 
 hydraulics:
   peak_day_factor: 1.5       # DEMO: daily peak coefficient Kj
