@@ -34,9 +34,11 @@ DEMO = ProjectInput(
 
 
 @pytest.fixture(scope="module")
-def study(tmp_path_factory):
+def study(tmp_path_factory, former_config_dir):
     root = tmp_path_factory.mktemp("outputs")
-    st = run_study(DEMO, root, date="2026-11-30")
+    with pytest.MonkeyPatch.context() as mp:  # pinned: hand values use the former demo rules
+        mp.setenv("HYDRA_CONFIG_DIR", str(former_config_dir))
+        st = run_study(DEMO, root, date="2026-11-30")
     return st, root / slugify(DEMO.project_name)
 
 

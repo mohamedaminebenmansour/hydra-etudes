@@ -26,6 +26,7 @@ DEMO = m1.HydraulicsInput(
     critical_ground_level_m=105.0,
     tank_volume_m3=100.0,
     tower_height_m=20.0,
+    fire_reserve_m3=120,  # pinned: the hand values below use 120 m3
 )
 
 
@@ -251,5 +252,7 @@ def test_from_project():
         seismic_ag_g=0.1,
         soil_class="B",
     )
-    inp = m1.HydraulicsInput.from_project(p, growth_rate=0.02, horizon_years=25)
+    inp = m1.HydraulicsInput.from_project(
+        p, growth_rate=0.02, horizon_years=25, fire_reserve_m3=120
+    )
     assert inp == DEMO

@@ -12,12 +12,15 @@ from hydra_etudes.config import load_config
 from hydra_etudes.models import ProjectInput
 
 APP = Path(__file__).resolve().parents[1] / "src" / "hydra_etudes" / "app.py"
-DEMO = load_config("ui_fr")["demo_project"]
+# pinned: the hand values below use the former demo population and ag
+DEMO = {**load_config("ui_fr")["demo_project"], "population": 2500, "seismic_ag_g": 0.15}
 
 
 @pytest.fixture(scope="module")
-def launched(tmp_path_factory):
-    return ui.launch(ProjectInput(**DEMO), tmp_path_factory.mktemp("outputs"))
+def launched(tmp_path_factory, former_config_dir):
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("HYDRA_CONFIG_DIR", str(former_config_dir))
+        return ui.launch(ProjectInput(**DEMO), tmp_path_factory.mktemp("outputs"))
 
 
 def test_french_numbers():

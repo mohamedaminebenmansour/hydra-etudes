@@ -7,7 +7,7 @@ meta:
 
 demo_project:                  # default values of the form
   project_name: "Démo Château 100 m3"
-  population: 2500
+  population: 900              # DEMO – to confirm by engineer (small rural village matching a 100 m3 tank)
   dotation_l_per_day: 120.0
   tank_volume_m3: 100.0
   tower_height_m: 20.0
@@ -16,7 +16,7 @@ demo_project:                  # default values of the form
   support_type: shaft
   soil_q_adm_kpa: 200.0
   wind_q_kpa: 0.7
-  seismic_ag_g: 0.15
+  seismic_ag_g: 0.10           # DEMO – to confirm by engineer (moderate seismic zone)
   soil_class: B
 
 fields:                        # ProjectInput field -> form label

@@ -22,9 +22,9 @@ def geo_loads():
 
 
 @pytest.fixture(scope="module")
-def demo(geo_loads):
+def demo(geo_loads, no_uplift_foundation):
     g, loads = geo_loads
-    res, steps = m6.run(g, loads, 200.0)
+    res, steps = m6.run(g, loads, 200.0, cfgs={"foundation": no_uplift_foundation})
     t = Trace()
     t.add(*steps)
     return res, t
@@ -145,9 +145,9 @@ def test_raft_steel_plate_on_shaft(demo):
     assert {s.element for s in res.steel} == {"raft (bottom face)", "raft (top face)"}
 
 
-def test_soft_soil_needs_bigger_raft(geo_loads):
+def test_soft_soil_needs_bigger_raft(geo_loads, no_uplift_foundation):
     g, loads = geo_loads
-    res, _ = m6.run(g, loads, 100.0)  # 1 bar
+    res, _ = m6.run(g, loads, 100.0, cfgs={"foundation": no_uplift_foundation})  # 1 bar
     assert res.converged and res.raft_d_m >= 14.20
 
 

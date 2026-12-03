@@ -19,10 +19,13 @@ q_factor:                      # allowed pressure = factor * q_adm; spec_M6: q_a
 core_ratio:                    # eccentricity limit e <= ratio * Dr (circle core = D/8: no uplift)
   ELS: 0.125
   ELU: 0.125
-  ACC: 0.125
+  ACC: 0.25                    # DEMO – to confirm by engineer (partial uplift under earthquake)
 # spec_M6 v1: smin < 0 -> flag and enlarge the raft. true = accept partial uplift and check the
 # EC7 Annex D effective area instead (then set core_ratio to e.g. 0.25). DEMO option.
-uplift_allowed: {ELS: false, ELU: false, ACC: false}
+uplift_allowed:
+  ELS: false
+  ELU: false
+  ACC: true                    # DEMO – to confirm by engineer (see docs/DEMO_DECISIONS.md)
 stability_types: [ELS, ACC]    # overturning / sliding checked on service and accidental combinations
 dr_step_m: 0.25                # spec_M6: increase Dr by 0.25 m until all checks pass
 max_dr_iterations: 60

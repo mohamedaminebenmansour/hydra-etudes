@@ -14,8 +14,9 @@ DEMO = m2.GeometryInput(V_m3=100, tower_height_m=20)
 
 
 @pytest.fixture(scope="module")
-def demo():
-    return dl.design_structure(DEMO, ag_g=0.15, soil_class="B", q_adm_kpa=200)
+def demo(no_uplift_foundation):
+    cfgs = {"foundation": no_uplift_foundation}  # pinned: hand values without uplift
+    return dl.design_structure(DEMO, ag_g=0.15, soil_class="B", q_adm_kpa=200, cfgs=cfgs)
 
 
 def test_demo_converges_and_feeds_raft_back(demo):

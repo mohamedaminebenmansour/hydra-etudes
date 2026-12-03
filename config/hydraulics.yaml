@@ -38,7 +38,8 @@ cp:                            # Cp = a + b / sqrt(Qmoy [L/s]), capped at cp_max
   cp_max: 3.0                  # DEMO cap
 
 # --- Storage ---------------------------------------------------------------
-fire_reserve_m3: 120           # DEMO: 2 h x 60 m3/h (0 allowed)
+fire_reserve_m3: 30            # DEMO – to confirm by engineer: 1 h x 30 m3/h, low-risk rural village (0 allowed);
+                               # 2 h x 60 m3/h = 120 m3 needs a separate ground reservoir
 pumping_hours: 24              # DEMO: hours of supply per day (1..24)
 pumping_start_hour: 0          # supply runs from this hour for pumping_hours (wraps at 24)
 simplified_k: 0.5              # DEMO: V = k * Qmax,j (usual 0.25-0.5)
