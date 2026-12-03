@@ -63,6 +63,29 @@ errors:                        # pydantic error type -> message
   extra_forbidden: "champ inconnu"
   default: "valeur non valide"
 
+ai:                            # text box "Décrivez votre projet" (ai_layer.py)
+  hint: >-
+    Le texte est envoyé au service Claude (Anthropic), qui y lit les données du projet.
+    Rien n'est calculé avant votre confirmation.
+  example: >-
+    Exemple : château d'eau de 150 m³ pour 1 200 habitants, fût de 18 m,
+    sol à 2 bars, terrain à la cote 52 m, usager le plus haut à 55 m.
+  warnings:
+    one_level: "Une seule des deux cotes (terrain, usager critique) est dans le texte, l'autre est celle de la démonstration. Vérifiez qu'elles vont ensemble."
+    columns: "Le support sur poteaux n'est pas encore calculé : choisissez le fût dans le formulaire avant de lancer l'étude."
+  errors:
+    no_key: "La lecture d'un texte demande une clé Claude. Définissez la variable d'environnement ANTHROPIC_API_KEY, puis redémarrez l'application. Sans clé, le formulaire et le calcul fonctionnent normalement."
+    bad_key: "La clé ANTHROPIC_API_KEY est refusée par le service Claude. Vérifiez-la, puis redémarrez l'application."
+    busy: "Le service Claude est saturé ou indisponible. Réessayez dans un instant, ou remplissez le formulaire."
+    offline: "Le service Claude ne répond pas. Vérifiez la connexion internet, ou remplissez le formulaire."
+    refused: "Le service Claude a refusé la demande (code {code}). Remplissez le formulaire."
+    not_understood: "Le texte n'a pas pu être lu. Reformulez-le, ou remplissez le formulaire."
+    empty: "Écrivez d'abord une description du projet."
+    too_long: "Le texte est trop long ({limit} caractères au maximum)."
+    nothing_found: "Aucune donnée de projet n'a été trouvée dans ce texte. Indiquez par exemple la population, le volume ou la hauteur."
+    invalid: "Les données lues ne sont pas utilisables. Corrigez le texte, ou remplissez le formulaire."
+    default_used: "Absent du texte, pris dans la démonstration : {values}. Précisez cette donnée dans le texte."
+
 watermark: "PROTOTYPE – NE PAS UTILISER POUR EXÉCUTION"
 
 modules:

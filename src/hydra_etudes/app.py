@@ -13,6 +13,7 @@ from typing import Any, get_args
 import streamlit as st
 from pydantic import ValidationError
 
+from hydra_etudes import ai_layer
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.models import ProjectInput, SoilClass, StudyResult, SupportType
@@ -53,20 +54,20 @@ def project_form() -> dict[str, Any] | None:
     cfg = load_config("ui_fr")
     demo, label = cfg["demo_project"], cfg["fields"]
     v: dict[str, Any] = {}
+    for name, value in demo.items():  # not `value=`: a confirmed description also writes these keys
+        st.session_state.setdefault(f"in_{name}", value)
 
     def number(name: str, **kw: Any) -> None:
-        v[name] = st.number_input(label[name], value=demo[name], key=f"in_{name}", **kw)
+        v[name] = st.number_input(label[name], key=f"in_{name}", **kw)
 
     def choice(name: str, options: tuple[str, ...], **kw: Any) -> None:
-        v[name] = st.selectbox(
-            label[name], options, index=options.index(demo[name]), key=f"in_{name}", **kw
-        )
+        v[name] = st.selectbox(label[name], options, key=f"in_{name}", **kw)
 
     with st.form("project", border=False):
         st.subheader("Données du projet")
         sent = st.form_submit_button("Lancer l'étude", type="primary", width="stretch")
         v["project_name"] = st.text_input(
-            label["project_name"], demo["project_name"], key="in_project_name", max_chars=80
+            label["project_name"], key="in_project_name", max_chars=80
         ).strip()
         st.markdown("**Besoins en eau**")
         number("population", min_value=0, step=100)
@@ -83,6 +84,64 @@ def project_form() -> dict[str, Any] | None:
         number("wind_q_kpa", min_value=0.0, step=0.05, format="%.2f")
         number("seismic_ag_g", min_value=0.0, step=0.01, format="%.2f")
     return v if sent else None
+
+
+def fill_form(parsed: ai_layer.ParsedRequest, launch: bool) -> None:
+    """Button callback: runs before the widgets of the form are drawn."""
+    values = parsed.project.model_dump()
+    for name, value in values.items():
+        st.session_state[f"in_{name}"] = value
+    st.session_state.pop("ai_parsed", None)
+    if launch:
+        st.session_state["ai_run"] = values
+
+
+def drop_parsed() -> None:
+    st.session_state.pop("ai_parsed", None)
+
+
+def description_box() -> None:
+    """Text -> ProjectInput (ai_layer), confirmed by the user before any run."""
+    texts, missing = load_config("ui_fr")["ai"], ai_layer.unavailable()
+    with st.expander("Décrivez votre projet", expanded="study" not in st.session_state):
+        text = st.text_area(
+            "Description du projet", key="ai_text", placeholder=texts["example"],
+            disabled=bool(missing), on_change=drop_parsed,
+        )  # fmt: skip
+        if missing:
+            st.info(missing)
+            return
+        st.caption(texts["hint"])
+        if st.button("Lire le texte", key="ai_read"):
+            drop_parsed()
+            try:
+                with st.spinner("Lecture du texte en cours…"):
+                    st.session_state["ai_parsed"] = ai_layer.parse_request(text)
+            except ai_layer.AiError as exc:
+                st.error("\n\n".join(exc.messages))
+        parsed = st.session_state.get("ai_parsed")
+        if parsed is None:
+            return
+        rows = ui.input_rows(parsed.project, parsed.assumptions)
+        for column, title, assumed in zip(
+            st.columns(2), ("Lu dans le texte", "Hypothèses retenues (valeurs de démonstration)"),
+            (False, True), strict=True,
+        ):  # fmt: skip
+            with column:
+                st.markdown(f"**{title}**")
+                kept = [r for r in rows if r["assumed"] is assumed]
+                st.dataframe(
+                    [{"Donnée": r["label"], "Valeur": r["text"]} for r in kept],
+                    hide_index=True, width="stretch",
+                )  # fmt: skip
+        for message in parsed.warnings:
+            st.warning(message)
+        with st.container(horizontal=True):
+            st.button("Confirmer et lancer l'étude", key="ai_confirm", type="primary",
+                      on_click=fill_form, args=(parsed, True))  # fmt: skip
+            st.button("Modifier dans le formulaire", key="ai_edit",
+                      on_click=fill_form, args=(parsed, False))  # fmt: skip
+            st.button("Annuler", key="ai_cancel", on_click=drop_parsed)
 
 
 def run(values: dict[str, Any]) -> None:
@@ -369,9 +428,10 @@ def main() -> None:
     st.set_page_config(page_title="Hydra Études – Château d'eau", page_icon="💧", layout="wide")
     st.html(CSS)
     with st.sidebar:
-        values = project_form()
+        values = project_form() or st.session_state.pop("ai_run", None)
     st.html('<div class="hy-head"><h1>Étude de château d\'eau en béton armé</h1>'
             "<p>Prototype de démonstration. Ne pas utiliser pour la construction.</p></div>")
+    description_box()
     if values is not None:
         run(values)
     if "study" not in st.session_state:

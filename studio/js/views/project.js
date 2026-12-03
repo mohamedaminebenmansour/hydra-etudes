@@ -1,6 +1,6 @@
 // Projet: ProjectInput form, run, and replay of the pipeline with the measured times.
 
-import { runStudy } from "../api.js";
+import { describe, runStudy } from "../api.js";
 import { STATUS, duration, html, number, reducedMotion } from "../format.js";
 import { setStudy, state } from "../state.js";
 
@@ -20,6 +20,9 @@ let root = null; // element of the mounted view, null elsewhere
 // phase: idle | computing | replay | done | error
 const run = { phase: "idle", started: 0, modules: null, done: 0, errors: [] };
 
+// text box: kept when another view is open
+const ai = { text: "", busy: false, found: null, errors: [] };
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function mount(main) {
@@ -35,9 +38,11 @@ export function mount(main) {
           <fieldset><legend>${legend}</legend><div class="fields">${fields.map(field)}</div></fieldset>`)}
         <div class="field description">
           <label for="description">Décrivez votre projet</label>
-          <textarea id="description" rows="2" disabled aria-describedby="description-hint"></textarea>
-          <p id="description-hint" class="hint">Bientôt : le formulaire sera rempli à partir d'un texte. Pour le moment,
-            utilisez les champs ci-dessus.</p>
+          <textarea id="description" rows="3" aria-describedby="description-hint" placeholder="${state.form.ai.example}"
+            ${state.form.ai.unavailable ? "disabled" : ""}>${ai.text}</textarea>
+          <p id="description-hint" class="hint">${state.form.ai.unavailable ?? state.form.ai.hint}</p>
+          <button type="button" data-ai="read" ${state.form.ai.unavailable ? "hidden" : ""}>Lire le texte</button>
+          <div id="description-result" aria-live="polite"></div>
         </div>
         <button type="submit" hidden></button><!-- lets the Enter key run the study -->
       </form>
@@ -54,7 +59,17 @@ export function mount(main) {
     event.preventDefault();
     submit();
   });
+  form.querySelector("#description").addEventListener("input", (event) => {
+    Object.assign(ai, { text: event.target.value, found: null, errors: [] }); // read before this change
+    paintDescription();
+  });
+  form.querySelector(".description").addEventListener("click", (event) => {
+    const action = event.target.closest("[data-ai]")?.dataset.ai;
+    if (action === "read") readText();
+    else if (action) answer(action);
+  });
   paint();
+  paintDescription();
   return () => { root = null; };
 }
 
@@ -65,7 +80,7 @@ function field(name) {
   const options = { support_type: Object.entries(supports), soil_class: soils.map((c) => [c, c]) }[name];
   const control = options
     ? html`<select id="${id}" name="${name}">${options.map(([v, label]) => html`
-        <option value="${v}" ${v === value ? "selected" : ""} ${v === "columns" ? "disabled" : ""}>${label}</option>`)}</select>`
+        <option value="${v}" ${v === value ? "selected" : ""} ${v === "columns" && v !== value ? "disabled" : ""}>${label}</option>`)}</select>`
     : name === "project_name"
       ? html`<input id="${id}" name="${name}" value="${value}" autocomplete="off">`
       : html`<input id="${id}" name="${name}" value="${value}" type="number" step="any" class="mono">`;
@@ -80,6 +95,58 @@ function read(form) {
     out[name] = !isNumber ? value.trim() : value === "" ? null : Number(value);
   }
   return out;
+}
+
+async function readText() {
+  Object.assign(ai, { busy: true, found: null, errors: [] });
+  paintDescription();
+  try {
+    ai.found = await describe(ai.text);
+  } catch (error) {
+    if (!error.messages) throw error;
+    ai.errors = error.messages;
+  } finally {
+    ai.busy = false;
+    paintDescription();
+  }
+}
+
+/** Answer of the user: "run" and "edit" write the values read in the form, "cancel" drops them. */
+function answer(action) {
+  const { project } = ai.found;
+  ai.found = null;
+  paintDescription();
+  if (action === "cancel") {
+    root.querySelector("#description").focus();
+    return;
+  }
+  typing = null;
+  state.draft = { ...project };
+  root.querySelectorAll(".fields").forEach((box, i) => { box.innerHTML = html`${FIELD_GROUPS[i][1].map(field)}`; });
+  if (action === "run") Promise.resolve(running).then(submit); // after a run in progress, which has other values
+  else root.querySelector("#f-project_name").focus();
+}
+
+function paintDescription() {
+  if (!root || state.form.ai.unavailable) return;
+  root.querySelector("#description").readOnly = ai.busy;
+  const button = root.querySelector("[data-ai=read]");
+  button.disabled = ai.busy;
+  button.textContent = ai.busy ? "Lecture en cours…" : "Lire le texte";
+  const list = (title, rows) => rows.length ? html`
+    <h3>${title}</h3>
+    <dl>${rows.map((r) => html`<div><dt>${r.label}</dt><dd class="mono">${r.text}</dd></div>`)}</dl>` : "";
+  root.querySelector("#description-result").innerHTML = html`
+    ${ai.errors.length ? html`<div class="errors">${ai.errors.map((m) => html`<p>${m}</p>`)}</div>` : ""}
+    ${ai.found ? html`
+      ${list("Lu dans le texte", ai.found.inputs.filter((r) => !r.assumed))}
+      ${list("Hypothèses retenues (valeurs de démonstration)", ai.found.inputs.filter((r) => r.assumed))}
+      ${ai.found.warnings.map((m) => html`<p class="ai-warning">${m}</p>`)}
+      <p class="ai-actions">
+        <button type="button" class="primary" data-ai="run">Confirmer et lancer l'étude</button>
+        <button type="button" data-ai="edit">Modifier dans le formulaire</button>
+        <button type="button" data-ai="cancel">Annuler</button>
+      </p>` : ""}`;
 }
 
 let typing = null; // a new animation of the form ends the former one

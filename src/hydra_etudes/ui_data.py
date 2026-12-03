@@ -54,6 +54,22 @@ def fr(x: float, decimals: int = 0) -> str:
     return f"{x:,.{decimals}f}".replace(",", NBSP).replace(".", ",")
 
 
+def input_text(name: str, value: Any) -> str:
+    """French text of one ProjectInput value, without rounding: 1234.5 -> '1 234,5'."""
+    if isinstance(value, str):
+        return load_config("ui_fr")["support_types"].get(value, value)
+    return fr(value, 6).rstrip("0").rstrip(",")
+
+
+def input_rows(project: ProjectInput, assumptions: Sequence[str]) -> list[Row]:
+    """Inputs read in a text, to confirm: `assumed` = demo default, absent from the text."""
+    labels = load_config("ui_fr")["fields"]
+    return [
+        {"field": k, "label": labels[k], "text": input_text(k, v), "assumed": k in assumptions}
+        for k, v in project.model_dump().items()
+    ]
+
+
 def mark(ok: Any) -> str:
     return OK_MARK if ok else KO_MARK
 

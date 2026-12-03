@@ -83,6 +83,15 @@ legend { padding: 0; margin-bottom: var(--s1); font-size: 16px; font-weight: 650
 input, select, textarea { width: 100%; min-height: 34px; padding: 4px 8px; background: var(--surface); border: 1px solid var(--off); border-radius: var(--radius); }
 textarea { resize: vertical; }
 textarea:disabled { background: var(--bg); border-color: var(--line); }
+#description + .hint { margin: 4px 0 var(--s1); }
+#description-result .errors, #description-result h3 { margin: var(--s2) 0 var(--s1); }
+#description-result h3 { font-size: 14px; }
+#description-result dl { margin: 0; font-size: 13px; }
+#description-result dl div { display: flex; justify-content: space-between; gap: var(--s2); padding: 4px 0; border-bottom: 1px solid var(--line); }
+#description-result dt { color: var(--muted); }
+#description-result dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.ai-warning { margin-top: var(--s1); padding: 8px 12px; color: var(--warning); background: var(--warning-soft); border-radius: var(--radius); }
+.ai-actions { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: var(--s2); }
 #run-state { margin: 4px 0 12px; color: var(--muted); min-height: 42px; }
 .run-bar { height: 3px; margin: -8px 0 12px; overflow: hidden; background: var(--accent-soft); }
 .run-bar::after { content: ""; display: block; width: 30%; height: 100%; background: var(--accent); animation: slide 1.2s linear infinite; }

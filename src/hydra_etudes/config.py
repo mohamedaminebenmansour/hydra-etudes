@@ -31,6 +31,7 @@ CONFIG_NAMES = (
     "foundation",
     "outputs",
     "costs",
+    "ai",
     "ui_fr",
 )
 

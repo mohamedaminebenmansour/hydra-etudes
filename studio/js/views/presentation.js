@@ -221,7 +221,7 @@ function onKey(event) {
     stop();
   } else if (event.key === "ArrowRight") go(1);
   else if (event.key === "ArrowLeft") go(-1);
-  else if (event.key === " " && !event.target.closest("button, a, input, select, summary")) setPaused(!paused);
+  else if (event.key === " " && !event.target.closest("button, a, input, select, textarea, summary")) setPaused(!paused);
   else return;
   event.preventDefault();
   event.stopPropagation(); // not also for a slider or the 3D view

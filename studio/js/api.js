@@ -31,6 +31,13 @@ export const getPreview = (url) => request(url);
 /** Validation summary and items; the first call may run the validator. */
 export const getValidation = () => request("/api/validation");
 
+/** Project described by a text: inputs to confirm. Nothing is calculated. */
+export const describe = (text) => request("/api/describe", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ text }),
+});
+
 /** Full study JSON for the given ProjectInput. */
 export const runStudy = (project) => request("/api/study", {
   method: "POST",

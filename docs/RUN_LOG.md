@@ -90,3 +90,14 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   2. Not checked: other browsers, the DXF in a CAD program, the presentation on a failing project. Note, Excel and DXF texts are in English.
   3. OPEN (engine, unchanged): bars that do not fit mark the element not OK but have no CalcStep, so the checks total misses them;
      in Word/Excel the OK mark of some raft and slab rows ignores the shared shear check.
+
+## Step 4: AI layer (text -> project)
+- Status: GREEN (0 fix attempts). ANTHROPIC_API_KEY not set: MOCKED TESTS ONLY, never run against the real API
+- Tests: 334 passed, test_api.py repeated 6 times clean | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 106 checks, 0 fail, 1134 steps | Raft: 8.45 m | Run time: 5.0 s
+- Files: src/hydra_etudes/ai_layer.py, config/ai.yaml, tests/test_ai_layer.py (new), src/hydra_etudes/{api,app,config,ui_data}.py,
+  config/ui_fr.yaml, studio/js/api.js, studio/js/views/{project,presentation}.js, studio/css/app.css, docs/PROGRESS.md
+- Summary:
+  1. "Décrivez votre projet" in the Studio and Streamlit: values read and assumptions are listed, nothing runs before confirmation.
+  2. Only the tool input is used, validated by ProjectInput; the key is read from the environment only. Without a key the box is disabled with a message.
+  3. `anthropic` was in pyproject.toml but not installed: now installed in .venv; other machines must reinstall the dependencies.

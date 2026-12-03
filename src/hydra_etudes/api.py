@@ -17,8 +17,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
-from hydra_etudes import __version__, validation
+from hydra_etudes import __version__, ai_layer, validation
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.models import ProjectInput
@@ -32,6 +33,10 @@ mimetypes.add_type("text/javascript", ".js")
 STUDIO_DIR = Path(__file__).resolve().parents[2] / "studio"
 log = logging.getLogger(__name__)
 CLOSE_WAIT_S = 5.0  # longest wait for a client that reads until the server closes
+
+
+class Description(BaseModel):
+    text: str
 
 
 class CloseAfterClient:
@@ -118,7 +123,26 @@ def create_app(
 
     @app.get("/api/form")
     def get_form() -> JSONResponse:
-        return JSONResponse(form_contract())
+        texts = load_config("ui_fr")["ai"]
+        ai = {k: texts[k] for k in ("hint", "example")}
+        return JSONResponse(
+            {**form_contract(), "ai": {**ai, "unavailable": ai_layer.unavailable()}}
+        )
+
+    @app.post("/api/describe")
+    def post_describe(body: Description) -> JSONResponse:
+        """Text -> inputs to confirm. The study is not run."""
+        try:
+            parsed = ai_layer.parse_request(body.text)
+        except ai_layer.AiError as exc:
+            raise HTTPException(exc.status, exc.messages) from exc
+        return JSONResponse(
+            {
+                "project": parsed.project.model_dump(mode="json"),
+                "inputs": ui.input_rows(parsed.project, parsed.assumptions),
+                "warnings": parsed.warnings,
+            }
+        )
 
     @app.post("/api/study")
     def post_study(project: ProjectInput) -> JSONResponse:
