@@ -94,6 +94,7 @@ class WindResult(BaseModel):
     V_extreme_kn: float
     M_shaft_base_extreme_knm: float
     M_raft_extreme_knm: float
+    z_resultant_m: float  # where V acts (z = 0 at ground)
     profile: list[WindSlice] = []
 
 
@@ -135,6 +136,8 @@ class SeismicResult(BaseModel):
     M_shaft_base_knm: float
     M_raft_knm: float
     d_max_m: float
+    d_i_m: float  # peak displacements of the two masses: drawing only, used by no check
+    d_c_m: float
     T_empty_s: float
     Sd_empty_m_s2: float
     V_empty_kn: float
@@ -660,6 +663,16 @@ def _wind(
             ref,
         )
         out[tag] = (v, ms, mr)
+    z_r = rec(
+        "WIND.z_R",
+        "7.2",
+        "Height of the wind resultant (above ground)",
+        "z_R = z_sb + M / V",
+        {"z_sb": z_sb, "M": out[""][1], "V": out[""][0]},
+        lambda z_sb, M, V: z_sb + M / V,
+        "m",
+        note="same height for normal and extreme wind",
+    )
     return WindResult(
         q10_kpa=q10,
         q10_extreme_kpa=q10x,
@@ -672,6 +685,7 @@ def _wind(
         V_extreme_kn=out["_extreme"][0],
         M_shaft_base_extreme_knm=out["_extreme"][1],
         M_raft_extreme_knm=out["_extreme"][2],
+        z_resultant_m=z_r,
         profile=[
             WindSlice(z_m=z, q_kpa=wind_height_factor(z, wcfg) * q10, t_kn_m=f * q10 * n / h_top)
             for z, f in zip(map(float, zs), map(float, t), strict=True)
@@ -970,6 +984,23 @@ def _seismic(
         "d",
         "f",
     )
+    # Peak displacements of the two masses, for the animation of the Studio
+    moves = {}
+    for tag, name, t, sd, q_d in (
+        ("i", "impulsive", ti, sd_i, q),
+        ("c", "convective", hr["Tc_s"], sd_c, q_c),
+    ):
+        moves[tag] = rec(
+            f"SEIS.d_{tag}",
+            "8.6",
+            f"Displacement of the {name} mass",
+            "d = q * Sd * (T / (2 * pi))^2",
+            {"q": q_d, "Sd": sd, "T": t},
+            lambda q, Sd, T: q * Sd * (T / (2 * PI)) ** 2,
+            "m",
+            "EC8-1 §4.3.4",
+            note="information only: used by no check",
+        )
     # Tank empty: structure mass only
     t_e = rec(
         "SEIS.T_empty",
@@ -1045,6 +1076,8 @@ def _seismic(
         M_shaft_base_knm=m_sb,
         M_raft_knm=m_rf,
         d_max_m=d_max,
+        d_i_m=moves["i"],
+        d_c_m=moves["c"],
         T_empty_s=t_e,
         Sd_empty_m_s2=sd_e,
         V_empty_kn=v_e,

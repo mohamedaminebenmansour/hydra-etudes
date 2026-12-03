@@ -4,9 +4,11 @@ import { html } from "../format.js";
 import { state } from "../state.js";
 import { checksTable, orderedRows } from "./checks.js";
 
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
 export const verdict = (ok, ko) => html`
   <p class="verdict ${ko ? "error" : "ok"}">
-    <strong>${ko ? `✘ ${ko} vérifications non conformes sur ${ok + ko}` : `✔ ${ok} vérifications conformes sur ${ok}`}</strong>
+    <strong>${ko ? `✘ ${plural(ko, "vérification non conforme", "vérifications non conformes")} sur ${ok + ko}` : `✔ ${plural(ok, "vérification conforme", "vérifications conformes")} sur ${ok}`}</strong>
     <a href="#/verifications">Voir toutes les vérifications</a>
   </p>`;
 
@@ -27,6 +29,7 @@ export const value = (text, step, name, input = null) => html`
 /** Verdict of the engine module `id`. */
 export function moduleVerdict(id) {
   const m = state.study.modules.find((x) => x.id === id);
+  if (!m.checks_ok && !m.checks_ko) return html`<p class="verdict">Aucune vérification dans ce module pour ce projet.</p>`;
   return verdict(m.checks_ok, m.checks_ko);
 }
 
@@ -35,5 +38,29 @@ export const checksCard = () => html`
 
 export function fillChecks(main, id) {
   const rows = orderedRows().filter((r) => r.module === id);
-  checksTable(main.querySelector(".checks-box"), () => rows);
+  const box = main.querySelector(".checks-box");
+  if (rows.length) checksTable(box, () => rows);
+  else box.innerHTML = `<p class="empty">Aucune vérification dans ce module pour ce projet.</p>`;
+}
+
+/**
+ * Shapes, labels and rows of `root` with the same data-element are highlighted together, with the mouse
+ * or the keyboard. `onSelect(name)` follows; returns the function that selects an element from outside.
+ */
+export function linkElements(root, onSelect) {
+  let current = null;
+  const select = (name) => {
+    if (name === current) return;
+    current = name;
+    root.querySelectorAll("[data-element]").forEach((e) => e.classList.toggle("selected", e.dataset.element === name));
+    onSelect?.(name);
+  };
+  const follow = (event) => {
+    if (event.target.tagName === "CANVAS") return; // the 3D view answers for itself
+    select(event.target.closest?.("[data-element]")?.dataset.element ?? null);
+  };
+  root.addEventListener("pointerover", follow);
+  root.addEventListener("focusin", follow);
+  root.addEventListener("pointerleave", () => select(null));
+  return select;
 }

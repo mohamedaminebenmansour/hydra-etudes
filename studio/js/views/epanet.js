@@ -237,7 +237,7 @@ export function mount(main) {
     live.forEach(({ cell, content }) => { cell.innerHTML = content(hour); });
   };
   const player = mountPlayer($(".player"), {
-    max: e.times.length - 1, start: hour, hoursPerSecond: HOURS_PER_SECOND, speeds: SPEEDS,
+    max: e.times.length - 1, start: hour, rate: HOURS_PER_SECOND, speeds: SPEEDS,
     label: "Heure de la simulation", text: clock,
     draw(t) {
       time = t;

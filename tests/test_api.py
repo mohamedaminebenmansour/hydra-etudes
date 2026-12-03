@@ -163,6 +163,33 @@ def test_wind_profile(demo):
     assert sum(x["t"] for x in w) * dz == pytest.approx(ld["wind"]["V_kn"])
     m = sum(x["t"] * (x["z"] + 1.2) for x in w) * dz
     assert m == pytest.approx(ld["wind"]["M_shaft_base_knm"])
+    # same resultant for the drawing: sum(t z) / sum(t)
+    z_r = sum(x["t"] * x["z"] for x in w) / sum(x["t"] for x in w)
+    assert ld["wind"]["z_resultant_m"] == pytest.approx(z_r)
+
+
+def test_geometry_and_loads_for_the_studio(demo):
+    """Data of the Géométrie and Charges views."""
+    d, _ = demo
+    names = load_config("ui_fr")["tower_elements"]
+    rows = {r["name"]: r for r in d["loads"]["table"]}
+    assert set(rows) == set(names) and all(rows[k]["label"] == v for k, v in names.items())
+    assert all(e["label"] == names[e["name"]] for e in d["geometry"]["elements"])
+    steps = {s["id"]: s for s in d["trace"]}
+    for name, row in rows.items():  # every weight opens its calculation
+        assert steps[f"M3.TD.{name}"]["value"] == row["weight_kn"]
+    assert all(f"M2.EL.{e['name']}.V" in steps for e in d["geometry"]["elements"])
+    # ag = 0.10 g: Sd = 1.962 and 0.5898 m/s2 -> d = 1.5*1.962*0.07022^2, 1.0*0.5898*0.41283^2
+    s = d["loads"]["seismic"]
+    assert s["d_i_m"] == pytest.approx(0.01451, rel=REL)
+    assert s["d_c_m"] == pytest.approx(0.1005, rel=REL)
+    # governing combinations: same steps as the checks, named in the combinations table
+    governing = {g["step"]: g["combo"] for g in d["loads"]["governing"]}
+    assert set(governing) == set(load_config("ui_fr")["governing_steps"])
+    cases = {c["combo"]: c["FS_overturning"] for c in d["foundation"]["cases"]}
+    lowest = min((k for k in cases if cases[k] is not None), key=cases.get)
+    assert governing["M6.STAB.overturning"] == lowest == "ACC2_FULL"
+    assert set(governing.values()) <= {c["combo"] for c in d["loads"]["combinations"]}
 
 
 def test_structure_sections(demo):

@@ -6,7 +6,9 @@ import { initInspector } from "./inspector.js";
 import { onStudy, state } from "./state.js";
 import * as checks from "./views/checks.js";
 import * as epanet from "./views/epanet.js";
+import * as geometry from "./views/geometry.js";
 import * as hydraulics from "./views/hydraulics.js";
+import * as loads from "./views/loads.js";
 import * as moduleView from "./views/module.js";
 import * as overview from "./views/overview.js";
 import * as project from "./views/project.js";
@@ -17,8 +19,8 @@ const ROUTES = [
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
   { path: "hydraulique", name: "Hydraulique", view: hydraulics, modules: ["M1"] },
   { path: "epanet", name: "EPANET", view: epanet, modules: ["M1b"] },
-  { path: "geometrie", name: "Géométrie", view: moduleView, modules: ["M2"] },
-  { path: "charges", name: "Charges", view: moduleView, modules: ["M3"] },
+  { path: "geometrie", name: "Géométrie", view: geometry, modules: ["M2"] },
+  { path: "charges", name: "Charges", view: loads, modules: ["M3"] },
   { path: "structure", name: "Structure", view: moduleView, modules: ["M4"] },
   { path: "ferraillage", name: "Ferraillage", view: moduleView, modules: ["M5"] },
   { path: "fondation", name: "Fondation", view: moduleView, modules: ["M6"] },

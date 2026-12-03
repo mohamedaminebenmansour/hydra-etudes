@@ -51,3 +51,15 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
      The 230 s demo test was the PC sleeping (17:07:09-17:10:55 in the Windows event log): keep the PC awake during test runs.
   3. OPEN for engineer: EPANET places the tank at the minimum computed floor level, not at the tower height entered;
      25 of 26 demo pipes are below 0.5 m/s at peak hour and the engine has no check for it.
+
+## Studio 4: Géométrie + Charges (vent, séisme Housner)
+- Status: GREEN (0 fix attempts)
+- Tests: 275 passed, test_api.py repeated 6 times clean | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 106 checks, 0 fail, 1102 steps | Raft: 8.45 m | Run time: 4.2 s
+- Files: studio/js/views/{geometry,loads}.js, studio/js/viz/{housner,section,towerloads}.js (new), studio/css/app.css, studio/js/app.js,
+  studio/js/views/{epanet,hydraulics,overview,parts}.js, studio/js/viz/{diagrams,player,tower3d}.js,
+  src/hydra_etudes/{m3_loads,serialize}.py, config/ui_fr.yaml (labels), tests/test_{api,m3_loads}.py, docs/PROGRESS.md
+- Summary:
+  1. Both views work in headless Edge, hover synced between section, list and 3D; the dome roof drawing was never run.
+  2. Three new traced M3 steps for the drawings, used by no check: WIND.z_R, SEIS.d_i, SEIS.d_c. They also appear in the calculation note.
+  3. OPEN for engineer: confirm the displacement formula d = q*Sd*(T/2pi)^2 (EC8-1 §4.3.4): 14.5 mm and 100.5 mm in the demo.

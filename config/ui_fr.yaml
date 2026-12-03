@@ -85,6 +85,26 @@ pipe_roles:
   overflow: "Trop-plein"
   drain: "Vidange"
 
+# elements of the load take-down (M2 and M3 names)
+tower_elements:
+  roof: "Couverture"
+  top_ring_beam: "Ceinture supérieure"
+  wall: "Voile de la cuve"
+  bottom_ring_beam: "Ceinture inférieure"
+  bottom_slab: "Dalle de fond"
+  shaft: "Fût"
+  raft: "Radier"
+  waterproofing: "Étanchéité"
+  water: "Eau"
+
+# steps whose title names the governing combination, and what this combination governs
+governing_steps:
+  M5.SHAFT.M_Rd: "Flexion du fût"
+  M6.SOIL.check_pressure: "Contrainte du sol"
+  M6.SOIL.check_e: "Excentricité"
+  M6.STAB.overturning: "Renversement"
+  M6.STAB.sliding: "Glissement"
+
 # [regex on the full engine text, French replacement]; first match wins
 elements:
   - ['roof slab', 'Dalle de couverture']

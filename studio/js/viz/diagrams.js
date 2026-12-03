@@ -4,16 +4,17 @@
 import { html, number } from "../format.js";
 import { value } from "../views/parts.js";
 
-/** SVG of w x h units; labels = [{x, y, side, body}] placed in the same units. */
-const figure = (w, h, className, title, shapes, labels) => html`
+/** SVG of w x h units; labels = [{x, y, side, body, element}] placed in the same units.
+ *  side = where the text goes from its point: right, left, middle, turned (along a vertical line). */
+export const figure = (w, h, className, title, shapes, labels) => html`
   <div class="diagram ${className}" style="aspect-ratio: ${w} / ${h}">
     <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}">${shapes}</svg>
-    ${labels.map((l) => html`<p class="tag ${l.side ?? "right"}"
+    ${labels.map((l) => html`<p class="tag ${l.side ?? "right"}" ${l.element ? html`data-element="${l.element}"` : ""}
       style="left: ${(100 * l.x) / w}%; top: ${(100 * l.y) / h}%">${l.body}</p>`)}
   </div>`;
 
 /** Move labels (sorted from top to bottom) apart by at least `gap`; keeps the true height in `at`. */
-function spread(labels, gap) {
+export function spread(labels, gap) {
   const out = labels.map((l) => ({ ...l, at: l.y })).sort((a, b) => a.y - b.y);
   for (let i = out.length - 2; i >= 0; i -= 1) out[i].y = Math.min(out[i].y, out[i + 1].y - gap);
   return out;

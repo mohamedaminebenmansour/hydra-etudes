@@ -56,5 +56,5 @@ export function mount(main) {
         </section>
       </div>
     </div>`;
-  return mountTower(main.querySelector(".tower"), state.study.geometry);
+  return mountTower(main.querySelector(".tower"), state.study.geometry).stop;
 }

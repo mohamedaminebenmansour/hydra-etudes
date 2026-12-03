@@ -8,6 +8,7 @@ Combination keys are "<combination>_<EMPTY|FULL>", e.g. "ELU2_FULL".
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, get_args
@@ -62,7 +63,7 @@ def to_contract(study: StudyResult, validation: Mapping[str, Any] | None = None)
         "hydraulics": section("M1", dict),
         "epanet": section("M1b", _epanet),
         "geometry": section("M2", _geometry),
-        "loads": section("M3", _loads),
+        "loads": section("M3", lambda m: _loads(m, study)),
         "structure": section("M4", _structure),
         "rc": section("M5", lambda m: _rc(m, r["M3"]["hoop"]["bands"])),
         "foundation": section("M6", _foundation),
@@ -218,19 +219,33 @@ def _epanet(m: Json) -> Json:
 def _geometry(m: Json) -> Json:
     names = {"name": "name", "type": "group", "dims": "dims", "volume": "volume_m3",
              "z0": "z_bottom_m", "z1": "z_top_m"}  # fmt: skip
+    labels = load_config("ui_fr")["tower_elements"]
     return {
-        "elements": [_pick(e, names) for e in m["elements"]],
+        "elements": [{**_pick(e, names), "label": labels[e["name"]]} for e in m["elements"]],
         "dimensions": _without(m, "elements"),
     }
 
 
-def _loads(m: Json) -> Json:
+def _governing(study: StudyResult) -> list[Json]:
+    """Combination that governs each design check, as named by the engine (M5, M6)."""
+    out = []
+    for step, label in load_config("ui_fr")["governing_steps"].items():
+        if step not in study.trace:
+            continue
+        found = re.search(r"\((\w+) (EMPTY|FULL)\b", study.trace.get(step).title)
+        if found:
+            out.append({"combo": "_".join(found.groups()), "step": step, "label": label})
+    return out
+
+
+def _loads(m: Json, study: StudyResult) -> Json:
+    labels = load_config("ui_fr")["tower_elements"]
     s = m["seismic"]
     housner = {"mi": "mi_t", "mc": "mc_t", "hi": "hi_m", "hc": "hc_m", "Ti": "Ti_s", "Tc": "Tc_s",
                "Vi": "Vi_kn", "Vc": "Vc_kn"}  # fmt: skip
     wind = {"z": "z_m", "q": "q_kpa", "t": "t_kn_m"}
     return {
-        "table": m["takedown"]["rows"],
+        "table": [{**row, "label": labels[row["name"]]} for row in m["takedown"]["rows"]],
         "takedown": _without(m["takedown"], "rows"),
         "hoop": m["hoop"],
         "wind_profile": [_pick(w, wind) for w in m["wind"]["profile"]],
@@ -240,6 +255,7 @@ def _loads(m: Json) -> Json:
         "housner": None if s is None else _pick(s, housner),
         "seismic": s,
         "combinations": [{"combo": _combo(c, "name"), **c} for c in m["combinations"]],
+        "governing": _governing(study),
     }
 
 

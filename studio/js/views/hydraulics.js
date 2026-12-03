@@ -193,7 +193,7 @@ export function mount(main) {
   const ends = [0, ...h.hourly_table.map((r) => r.cumulative_pct)];
   let shown = null;
   const player = mountPlayer(main.querySelector(".player"), {
-    max: DAY, start: DAY, hoursPerSecond: HOURS_PER_SECOND, label: "Heure de la journée", text: (t) => `${t} h`,
+    max: DAY, start: DAY, rate: HOURS_PER_SECOND, label: "Heure de la journée", text: (t) => `${t} h`,
     draw(t, playing) {
       const hour = Math.min(Math.floor(t), DAY - 1);
       const row = h.hourly_table[hour];

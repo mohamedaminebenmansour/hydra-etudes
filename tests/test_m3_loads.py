@@ -120,6 +120,8 @@ def test_seismic(demo):
     assert s.Vc_kn == pytest.approx(33.65, rel=REL)  # 38.03 * 0.8847
     assert s.V_kn == pytest.approx(math.hypot(565.2, 33.65), rel=REL)
     assert s.d_max_m == pytest.approx(0.2273, rel=REL)  # 0.84*3*0.8847/9.81
+    assert s.d_i_m == pytest.approx(0.02177, rel=REL)  # 1.5*2.943*(0.4412/6.2832)^2
+    assert s.d_c_m == pytest.approx(0.1508, rel=REL)  # 1.0*0.8847*(2.594/6.2832)^2
     assert s.M_raft_knm == pytest.approx(s.M_shaft_base_knm + s.V_kn * 0.8, rel=1e-6)
 
 
@@ -186,6 +188,9 @@ def test_wind_moment_hand(demo):
     # analytic: int 2.5(z+18)/(z+60) (z + 1.2) width dz over the 4 width zones = 1678.3 m3
     # M_sb = 0.7 * 0.8028 * 0.6 * 1678.3 = 565.9 kNm (lever from the raft top, z = -1.2)
     assert demo[0].wind.M_shaft_base_knm == pytest.approx(565.9, rel=REL)
+    # int 2.5(z+18)/(z+60) width dz = 69.13 + 4.02 + 30.02 + 3.72 = 106.89 m2
+    # -> resultant at -1.2 + 1678.3 / 106.89 = 14.50 m above ground
+    assert demo[0].wind.z_resultant_m == pytest.approx(14.50, rel=REL)
 
 
 def test_seismic_empty_traced(demo):

@@ -3,6 +3,7 @@
 
 import { html, number, reducedMotion } from "../format.js";
 import { loadThree } from "../libs.js";
+import { radii } from "./section.js";
 
 const FILL_MS = 2500;
 const CUT = Math.PI / 2; // angle of the part cut away
@@ -14,8 +15,12 @@ const LABEL_PX = 100; // width kept for the labels on the right
 
 const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** Draw the tower in `box`; returns the cleanup function. */
-export function mountTower(box, geometry) {
+/**
+ * Draw the tower in `box`, with or without its dimension lines. `onHover(name)` gets the element under
+ * the mouse (null = none).
+ * Returns {highlight(name), stop()}.
+ */
+export function mountTower(box, geometry, { onHover, dimensions = true } = {}) {
   const d = geometry.dimensions;
   box.innerHTML = html`
     <div class="stage" tabindex="0" role="img" aria-label="Château d'eau : hauteur sous cuve ${number(d.tower_height_m, 2)} m,
@@ -30,32 +35,32 @@ export function mountTower(box, geometry) {
       <button type="button" data-tool="home">Vue initiale</button>
       <button type="button" data-tool="fill">Remplir la cuve</button>
     </div>`;
-  let stop = null;
+  let scene = null;
+  let highlighted = null;
   let gone = false;
   loadThree().then((lib) => {
-    if (!gone) stop = build(lib, box, geometry);
+    if (gone) return;
+    scene = build(lib, box, geometry, onHover, dimensions);
+    scene.highlight(highlighted);
   }).catch((error) => { // no network or no WebGL: the numbers stay readable
     console.warn(error);
     const message = box.querySelector(".stage-message");
     if (message) message.textContent = "La vue 3D ne peut pas s'afficher (connexion internet ou carte graphique). Les résultats restent disponibles.";
     box.querySelector(".stage-tools").hidden = true;
   });
-  return () => {
-    gone = true;
-    stop?.();
+  return {
+    highlight(name) {
+      highlighted = name;
+      scene?.highlight(name);
+    },
+    stop() {
+      gone = true;
+      scene?.stop();
+    },
   };
 }
 
-/** [inner radius, outer radius] of an element, from its dimensions (spec_M2). */
-function radii(element, inner) {
-  const { D, D_ext, t, e, b } = element.dims;
-  if (D_ext) return [D_ext / 2 - t, D_ext / 2];
-  if (e) return [inner, inner + e];
-  if (b) return [inner, inner + b];
-  return [0, D / 2];
-}
-
-function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geometry) {
+function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geometry, onHover, dimensions) {
   const stage = box.querySelector(".stage");
   const d = geometry.dimensions;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // throws without WebGL
@@ -95,9 +100,16 @@ function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geomet
   const { DoubleSide } = THREE;
   const concrete = new THREE.MeshLambertMaterial({ color: color("--concrete"), side: DoubleSide });
   const cut = new THREE.MeshLambertMaterial({ color: color("--concrete-cut"), side: DoubleSide });
+  const parts = new Map(); // element name -> {group, materials}
+  const addPart = (name, group, ...materials) => {
+    parts.set(name, { group, materials: materials.map((m) => ({ m, normal: m.color.clone() })) });
+    group.userData.element = name;
+    scene.add(group);
+  };
   for (const element of geometry.elements) {
     const [r0, r1] = radii(element, d.R_int_m);
-    scene.add(sector(r0, r1, element.z0, element.z1, concrete, cut));
+    const own = [concrete.clone(), cut.clone()]; // highlighted one element at a time
+    addPart(element.name, sector(r0, r1, element.z0, element.z1, ...own), ...own);
   }
   const ground = new THREE.MeshLambertMaterial({ color: color("--soil"), side: DoubleSide, transparent: true, opacity: 0.55 });
   const groundRadius = d.raft_d_m * 0.85;
@@ -108,7 +120,7 @@ function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geomet
     depthWrite: false });
   const water = sector(0, d.R_int_m - 0.01, 0, 1, blue);
   water.position.y = d.z_floor_m;
-  scene.add(water);
+  addPart("water", water, blue);
 
   // Dimension lines: they turn with the camera and stay in the plane of the screen
   const dims = new THREE.Group();
@@ -142,11 +154,12 @@ function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geomet
   horizontal(d.z_top_m + 1.1, d.D_m / 2, "Ø int.", d.D_m, "M2.GEO.D");
   horizontal(d.tower_height_m * 0.4, d.shaft_d_ext_m / 2, "Ø fût", d.shaft_d_ext_m, "M2.GEO.shaft_D_ext");
   horizontal(-d.raft_depth_m - 2.4, d.raft_d_m / 2, "Ø radier", d.raft_d_m, "M2.GEO.raft_D");
-  scene.add(dims);
+  if (dimensions) scene.add(dims);
 
   // Camera
-  const yMin = -d.raft_depth_m - 3.2;
-  const yMax = d.z_top_m + 2;
+  const yMin = -d.raft_depth_m - (dimensions ? 3.2 : 1);
+  const yMax = d.z_top_m + (dimensions ? 2 : 1);
+  const labelRoom = dimensions ? LABEL_PX : 0;
   const target = new THREE.Vector3(0, (yMin + yMax) / 2, 0);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableZoom = false; // the wheel scrolls the page
@@ -159,7 +172,7 @@ function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geomet
   const place = () => {
     const tan = Math.tan((FOV * Math.PI) / 360);
     const width = stage.clientWidth;
-    const free = Math.max(1 - LABEL_PX / width, 0.2); // part of the width left to the drawing
+    const free = Math.max(1 - labelRoom / width, 0.2); // part of the width left to the drawing
     const fit = Math.max((yMax - yMin) / 2 / tan, (right + 0.5) / (tan * camera.aspect * free));
     camera.position.setFromSphericalCoords((fit * 1.06) / zoom, polar, azimuth).add(target);
     controls.update();
@@ -192,6 +205,28 @@ function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geomet
     requestDraw();
   });
 
+  const accent = new THREE.Color(color("--accent"));
+  const highlight = (name) => {
+    for (const [key, part] of parts) {
+      for (const { m, normal } of part.materials) m.color.copy(key === name ? accent : normal);
+    }
+    requestDraw();
+  };
+  if (onHover) {
+    const ray = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const groups = [...parts.values()].map((p) => p.group);
+    renderer.domElement.addEventListener("pointermove", (event) => {
+      if (event.buttons) return; // the mouse turns the tower
+      pointer.set((event.offsetX / stage.clientWidth) * 2 - 1, 1 - (event.offsetY / stage.clientHeight) * 2);
+      ray.setFromCamera(pointer, camera);
+      let hit = ray.intersectObjects(groups)[0]?.object ?? null;
+      while (hit && !hit.userData.element) hit = hit.parent;
+      onHover(hit?.userData.element ?? null);
+    });
+    renderer.domElement.addEventListener("pointerleave", () => onHover(null));
+  }
+
   const tools = {
     left: () => { azimuth -= STEP; },
     right: () => { azimuth += STEP; },
@@ -221,13 +256,13 @@ function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geomet
     renderer.setSize(w, h);
     labels.setSize(w, h);
     camera.aspect = w / h;
-    camera.setViewOffset(w, h, LABEL_PX / 2, 0, w, h); // the tower leaves room on its right
+    camera.setViewOffset(w, h, labelRoom / 2, 0, w, h); // the tower leaves room on its right
     place();
   });
   resize.observe(stage);
   fill();
 
-  return () => {
+  return { highlight, stop: () => {
     cancelAnimationFrame(frame);
     frame = -1; // no further draw request
     resize.disconnect();
@@ -238,5 +273,5 @@ function build({ THREE, OrbitControls, CSS2DRenderer, CSS2DObject }, box, geomet
     });
     renderer.dispose();
     renderer.forceContextLoss();
-  };
+  } };
 }

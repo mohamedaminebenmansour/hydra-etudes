@@ -1,28 +1,29 @@
-// Time controls shared by the simulations: play / pause, speed, hour slider.
+// Time controls shared by the simulations: play / pause, speed, time slider.
 
 import { html, number, reducedMotion } from "../format.js";
 
 const MAX_FRAME_S = 0.1; // a hidden tab gives no frames: the simulation must not jump on return
 
 /**
- * Controls in `box` for a simulation of `max` hours. `draw(t, playing)` is called at every frame with
- * the time in hours. With prefers-reduced-motion there is only the slider.
+ * Controls in `box` for a simulation of `max` units of time ("h" or "s"), `rate` units per real second.
+ * `draw(t, playing)` is called at every frame with the time in this unit; `step` = one slider position.
+ * With prefers-reduced-motion there is only the slider.
  * Returns {set(t), stop()}.
  */
-export function mountPlayer(box, { max, start, hoursPerSecond, speeds = [1], label, text, draw }) {
+export function mountPlayer(box, { max, start, rate, unit = "h", step = 1, speeds = [1], label, text, draw }) {
   const still = reducedMotion();
   let t = start;
   let speed = speeds[0];
   let frame = 0;
   let last = 0;
-  const length = (s) => `${number(max / (hoursPerSecond * s))} s`;
+  const length = (s) => `${number(max / (rate * s))} s`;
   box.innerHTML = html`
     ${still ? "" : html`<button type="button" class="primary play"></button>`}
     ${still || speeds.length < 2 ? "" : html`
       <fieldset class="segmented"><legend class="visually-hidden">Vitesse de l'animation</legend>
         ${speeds.map((s) => html`<label><input type="radio" name="speed" value="${s}" ${s === speed ? "checked" : ""}>
-          <span>${s}×</span></label>`)}</fieldset>`}
-    <input type="range" min="0" max="${max}" step="1" aria-label="${label}">
+          <span>${number(s)}×</span></label>`)}</fieldset>`}
+    <input type="range" min="0" max="${max}" step="${step}" aria-label="${label}">
     <output class="mono"></output>
     <p class="hint ratio"></p>`;
   const play = box.querySelector(".play");
@@ -32,16 +33,16 @@ export function mountPlayer(box, { max, start, hoursPerSecond, speeds = [1], lab
 
   const showRatio = () => {
     ratio.textContent = still ? "Animation désactivée par les réglages de votre système."
-      : `${max} h en ${length(speed)}`;
+      : `${max} ${unit} en ${length(speed)}`;
   };
   let shown = null;
   const paint = () => {
-    const hour = Math.floor(t);
-    if (hour !== shown) {
-      shown = hour;
-      slider.value = hour;
-      slider.setAttribute("aria-valuetext", text(hour));
-      output.textContent = text(hour);
+    const at = Math.floor(t / step + 1e-9) * step;
+    if (at !== shown) {
+      shown = at;
+      slider.value = at;
+      slider.setAttribute("aria-valuetext", text(at));
+      output.textContent = text(at);
     }
     draw(t, frame !== 0);
   };
@@ -53,7 +54,7 @@ export function mountPlayer(box, { max, start, hoursPerSecond, speeds = [1], lab
     paint();
   };
   function tick(now) {
-    if (last) t = Math.min(t + Math.min((now - last) / 1e3, MAX_FRAME_S) * hoursPerSecond * speed, max);
+    if (last) t = Math.min(t + Math.min((now - last) / 1e3, MAX_FRAME_S) * rate * speed, max);
     last = now;
     if (t >= max) return setPlaying(false);
     frame = requestAnimationFrame(tick);
@@ -75,8 +76,8 @@ export function mountPlayer(box, { max, start, hoursPerSecond, speeds = [1], lab
   showRatio();
   setPlaying(false);
   return {
-    set(hour) {
-      t = hour;
+    set(time) {
+      t = time;
       setPlaying(false);
     },
     stop: () => cancelAnimationFrame(frame),
