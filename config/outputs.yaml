@@ -101,3 +101,14 @@ drawing:
   title_height_m: 0.6
   dim_offset_m: 1.2
   plan_gap_m: 6.0           # gap between the section and the plan view
+
+preview:                    # previews of the files in the Studio (display only)
+  drawing_mm_per_m: 10      # DXF -> SVG at 1:100
+  layer_colors:             # darker than the DXF colours: readable on white
+    CONCRETE: "#1d242c"
+    REBAR: "#b02318"
+    WATER: "#2c83c6"
+    AXIS: "#1a7245"
+    DIMENSIONS: "#56606b"
+    TEXT: "#1d242c"
+  max_lines: 300            # first lines of a text file

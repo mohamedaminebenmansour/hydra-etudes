@@ -16,7 +16,9 @@ from urllib.parse import quote
 
 from hydra_etudes import __version__
 from hydra_etudes.config import CONFIG_NAMES, demo_values, load_config
+from hydra_etudes.m9_report import check_text, group_steps, step_lines
 from hydra_etudes.models import SoilClass, StudyResult
+from hydra_etudes.previews import PREVIEWS
 from hydra_etudes.trace_links import input_links
 from hydra_etudes.ui_data import translate
 
@@ -70,6 +72,7 @@ def to_contract(study: StudyResult, validation: Mapping[str, Any] | None = None)
         "design_loop": section("LOOP", dict),
         "cost": section("M8", dict),
         "files": _files(study),
+        "note": _note(study),
         "validation": validation_contract(validation),
     }
 
@@ -348,7 +351,47 @@ def _files(study: StudyResult) -> list[Json]:
     out = []
     for kind, (label, mime) in load_config("ui_fr")["downloads"].items():
         if kind in files:
-            name = Path(files[kind]).name
-            url = f"/api/files/{quote(name)}?slug={quote(meta['slug'])}"
-            out.append({"kind": kind, "name": name, "label": label, "mime": mime, "url": url})
+            path = Path(files[kind])
+            url = f"{quote(path.name)}?slug={quote(meta['slug'])}"
+            out.append(
+                {
+                    "kind": kind,
+                    "name": path.name,
+                    "label": label,
+                    "mime": mime,
+                    "url": f"/api/files/{url}",
+                    "preview": f"/api/preview/{url}" if path.suffix in PREVIEWS else None,
+                    "size": path.stat().st_size,
+                }
+            )
     return out
+
+
+def _note(study: StudyResult) -> Json | None:
+    """Chapters of the Word note with their steps, grouped and written by m9_report."""
+    if "note" not in study.results.get("files", {}):
+        return None
+    cfg = load_config("outputs")
+    grouped = group_steps(study.trace.steps)
+    return {
+        **{k: cfg["cover"][k] for k in ("title", "subtitle", "revision")},
+        "disclaimer": cfg["disclaimer"],
+        "chapters": [
+            {
+                "number": number,
+                "title": title,
+                "sections": [
+                    {
+                        "number": section,
+                        "title": cfg["sections"].get(section, ""),
+                        "steps": [
+                            {"id": s.id, "result": step_lines(s)["result"], "check": check_text(s)}
+                            for s in steps
+                        ],
+                    }
+                    for section, steps in grouped.get(number, {}).items()
+                ],
+            }
+            for number, title in cfg["chapters"].items()
+        ],
+    }

@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from hydra_etudes import __version__, validation
@@ -23,6 +23,7 @@ from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
+from hydra_etudes.previews import PREVIEWS
 from hydra_etudes.serialize import form_contract, to_contract, validation_contract
 
 # the Windows registry may say "text/plain", and browsers then refuse ES modules
@@ -132,8 +133,12 @@ def create_app(
         """Validation report; generated on the first call if it does not exist."""
         return JSONResponse(validation_contract(ui.validation_report(out_dir=validation_dir)))
 
-    @app.get("/api/files/{name}")
-    def get_file(name: str, slug: str | None = None) -> FileResponse:
+    @app.get("/api/validation/report")
+    def get_validation_report() -> HTMLResponse:
+        """Full HTML report, the same file as `python -m hydra_etudes validate` writes."""
+        return HTMLResponse(ui.validation_report(out_dir=validation_dir)["html"])
+
+    def find(name: str, slug: str | None) -> Path:
         """File of outputs/<slug>/ (default: the demo study), found by its name only."""
         slug = slug or slugify(demo_project().project_name)
         folder = out_root / slug
@@ -143,7 +148,26 @@ def create_app(
             found = next((f for f in folder.rglob("*") if f.is_file() and f.name == name), None)
         if found is None:
             raise HTTPException(404, ["Fichier introuvable. Lancez d'abord l'étude."])
-        return FileResponse(found, filename=name)
+        return found
+
+    @app.get("/api/files/{name}")
+    def get_file(name: str, slug: str | None = None) -> FileResponse:
+        return FileResponse(find(name, slug), filename=name)
+
+    @app.get("/api/preview/{name}")
+    def get_preview(name: str, slug: str | None = None) -> JSONResponse:
+        """Content of a file to show on screen; the note is shown from the trace instead."""
+        path = find(name, slug)
+        build = PREVIEWS.get(path.suffix)
+        if build is None:
+            raise HTTPException(404, ["Aucun aperçu pour ce type de fichier."])
+        try:
+            return JSONResponse(build(path))
+        except Exception as exc:  # file being rewritten, or changed by hand
+            log.exception("preview failed")
+            raise HTTPException(
+                500, ["L'aperçu n'a pas pu être préparé. Le fichier reste téléchargeable."]
+            ) from exc
 
     app.add_middleware(CloseAfterClient)  # added last = outermost
     app.mount("/", StaticFiles(directory=studio_dir, html=True), name="studio")

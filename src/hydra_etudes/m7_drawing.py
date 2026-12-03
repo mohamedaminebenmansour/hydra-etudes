@@ -98,8 +98,8 @@ def build(results: Mapping[str, Any], cfg: Mapping[str, Any] | None = None) -> D
 
     # ---- water --------------------------------------------------------------
     z_w = z_floor + hw
-    hatch = msp.add_hatch(color=5, dxfattribs={"layer": "WATER"})
-    hatch.set_pattern_fill("ANSI31", scale=0.05)
+    hatch = msp.add_hatch(color=ezdxf.const.BYLAYER, dxfattribs={"layer": "WATER"})
+    hatch.set_pattern_fill("ANSI31", color=ezdxf.const.BYLAYER, scale=0.05)
     hatch.paths.add_polyline_path([(-r_int, z_floor), (r_int, z_floor), (r_int, z_w),
                                    (-r_int, z_w)], is_closed=True)  # fmt: skip
     _line(msp, (-r_int, z_w), (r_int, z_w), "WATER")

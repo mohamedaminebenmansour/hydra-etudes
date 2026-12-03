@@ -25,6 +25,12 @@ async function request(path, options) {
 /** Form: demo values, labels and choices. */
 export const getForm = () => request("/api/form");
 
+/** Content of a file of the study, ready to be shown (`preview` link of the file). */
+export const getPreview = (url) => request(url);
+
+/** Validation summary and items; the first call may run the validator. */
+export const getValidation = () => request("/api/validation");
+
 /** Full study JSON for the given ProjectInput. */
 export const runStudy = (project) => request("/api/study", {
   method: "POST",

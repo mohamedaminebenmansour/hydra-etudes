@@ -277,6 +277,86 @@ def test_files_stay_in_the_study_folder(server, demo, path):
     assert fetch(f"{url}/api/files/{path}")[0] == 404
 
 
+def test_previews(server, demo):
+    """First sheets with computed formulas (same totals as M8 and M1b), drawing as SVG, texts."""
+    d, url = demo[0], server[0]
+    files = {f["kind"]: f for f in d["files"]}
+    assert files["note"]["preview"] is None  # shown from the trace
+    got = {}
+    for kind, f in files.items():
+        if f["preview"]:
+            status, _, data = fetch(url + f["preview"])
+            assert status == 200, kind
+            got[kind] = json.loads(data)
+    assert {k: v["type"] for k, v in got.items()} == {
+        "quantities": "sheet", "epanet": "sheet", "structure": "sheet", "drawing": "drawing",
+        "M1b_inp": "text", "results": "text", "trace": "text",
+    }  # fmt: skip
+    cells = {r[0]["value"]: r[1]["value"] for r in got["quantities"]["rows"]}
+    assert cells["Concrete [m3]"] == pytest.approx(d["cost"]["concrete_m3"])
+    assert cells["Steel [kg]"] == pytest.approx(d["cost"]["steel_kg"])
+    assert cells["Steel [t]"] == pytest.approx(7.684, rel=REL)
+    cells = {r[0]["value"]: r[1]["value"] for r in got["epanet"]["rows"]}
+    assert cells["Nodes below Pmin at peak"] == 0
+    assert cells["Max velocity [m/s]"] == pytest.approx(0.7234, rel=REL)
+    for v in got.values():  # no formula is left without its value
+        for row in v.get("rows", []):
+            assert all(c["formula"] is None or c["value"] != c["formula"] for c in row)
+    assert got["drawing"]["svg"].count("<path") > 50
+    assert "[JUNCTIONS]" in got["M1b_inp"]["text"]
+    for f in d["files"]:
+        assert f["size"] == len(fetch(url + f["url"])[2])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "absent.dxf",
+        "trace.json?slug=other",
+        "secret.inp?slug=..",
+        "secret.inp?slug=.",
+        "..%2Fsecret.inp",
+        "..%5Csecret.inp",
+        "epanet",
+        "note_de_calcul.docx",  # exists, but has no preview
+    ],
+)
+def test_previews_stay_in_the_study_folder(server, demo, path):
+    url, root = server
+    (root / "secret.inp").write_text("x", encoding="utf-8")
+    status, _, data = fetch(f"{url}/api/preview/{path}")
+    assert status == 404 and b'"x"' not in data
+
+
+def test_broken_file_is_explained(server, demo):
+    url, root = server
+    (root / SLUG / "broken.xlsx").write_bytes(b"not a workbook")
+    status, _, data = fetch(f"{url}/api/preview/broken.xlsx")
+    assert status == 500 and "aperçu" in json.loads(data)["detail"][0]
+
+
+def test_note_has_every_step_once(demo):
+    """Same chapters as the Word file, every CalcStep in one of them."""
+    d = demo[0]
+    note, steps = d["note"], {s["id"]: s for s in d["trace"]}
+    assert {c["number"]: c["title"] for c in note["chapters"]} == load_config("outputs")["chapters"]
+    rows = [r for c in note["chapters"] for s in c["sections"] for r in s["steps"]]
+    assert len(rows) == len(steps) and {r["id"] for r in rows} == set(steps)
+    by_id = {r["id"]: r for r in rows}
+    assert by_id["M1.POP.Pn"]["result"].endswith("= 1477 inhab")
+    assert by_id["M1.LEV.check_height"]["check"].startswith("✔ OK")
+
+
+def test_file_content_is_escaped_in_the_pages():
+    """File content, project names and messages are only inserted by html`` (which escapes), as
+    textContent, or as an image: no raw ${...} is given to innerHTML by the three last views."""
+    for name in ("deliverables", "validation", "presentation"):
+        text = (api.STUDIO_DIR / "js" / "views" / f"{name}.js").read_text(encoding="utf-8")
+        for value in re.findall(r"(?:inner|outer)HTML = (.{0,20})", text):
+            assert not (value.startswith("`") and "${" in value), (name, value)
+        assert "insertAdjacentHTML" not in text and "new Html" not in text
+
+
 def test_post_study(server):
     """The posted inputs reach the engine: ag = 0 -> no Housner model, no ACC combination."""
     body = {**DEMO, "project_name": "Sans séisme", "seismic_ag_g": 0.0}
@@ -309,6 +389,9 @@ def test_validation(server, demo):
     v = json.loads(data)
     assert status == 200 and v["ok"] is True
     assert len(v["summary"]) == 4 and v["items"]
+    status, headers, data = fetch(f"{server[0]}/api/validation/report")
+    assert status == 200 and headers["Content-Type"].startswith("text/html")
+    assert "Validation report" in data.decode("utf-8")
 
 
 def test_static_page(server):
@@ -373,7 +456,7 @@ def test_module_without_data_is_not_implemented():
     assert {m["status"] for m in d["modules"]} == {"not_implemented"}
     for key in ("hydraulics", "epanet", "geometry", "loads", "structure", "rc", "foundation"):
         assert d[key] is None
-    assert d["files"] == [] and d["trace"] == []
+    assert d["files"] == [] and d["trace"] == [] and d["note"] is None
 
 
 @pytest.mark.parametrize(

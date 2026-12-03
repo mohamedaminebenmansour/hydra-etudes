@@ -5,6 +5,7 @@ import { STATUS, duration, html, number } from "./format.js";
 import { initInspector } from "./inspector.js";
 import { onStudy, state } from "./state.js";
 import * as checks from "./views/checks.js";
+import * as deliverables from "./views/deliverables.js";
 import * as epanet from "./views/epanet.js";
 import * as foundation from "./views/foundation.js";
 import * as geometry from "./views/geometry.js";
@@ -12,9 +13,11 @@ import * as hydraulics from "./views/hydraulics.js";
 import * as loads from "./views/loads.js";
 import * as moduleView from "./views/module.js";
 import * as overview from "./views/overview.js";
+import { initPresentation, start } from "./views/presentation.js";
 import * as project from "./views/project.js";
 import * as rc from "./views/rc.js";
 import * as structure from "./views/structure.js";
+import * as validation from "./views/validation.js";
 
 // steps of the sidebar; `modules` = engine modules summed up by the status dot
 const ROUTES = [
@@ -28,8 +31,8 @@ const ROUTES = [
   { path: "ferraillage", name: "Ferraillage", view: rc, modules: ["M5"] },
   { path: "fondation", name: "Fondation", view: foundation, modules: ["M6"] },
   { path: "verifications", name: "Vérifications", view: checks, modules: "all" },
-  { path: "livrables", name: "Livrables", view: moduleView, modules: ["M7", "M8", "M9"] },
-  { path: "validation", name: "Validation", view: moduleView, modules: [] },
+  { path: "livrables", name: "Livrables", view: deliverables, modules: ["M7", "M8", "M9"] },
+  { path: "validation", name: "Validation", view: validation, modules: [] },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -43,7 +46,7 @@ function stepStatus(route) {
   if (route.path === "projet") return { status: "ok", label: "Étude calculée", count: "" };
   if (route.path === "validation") {
     const v = study.validation;
-    if (!v) return { status: "not_implemented", count: "" };
+    if (!v) return { status: "pending", label: "Pas encore lancée", count: "" };
     return { status: v.ok ? "ok" : "error", count: "" };
   }
   if (!route.modules) return null;
@@ -93,7 +96,15 @@ function navigate() {
         <p><a class="button primary" href="#/projet">Ouvrir le projet</a></p>
       </div>`;
   } else {
-    leave = route.view.mount(main, route) ?? null;
+    const missing = Array.isArray(route.modules)
+      && state.study?.modules.some((m) => route.modules.includes(m.id) && m.status === "not_implemented");
+    try {
+      leave = (missing ? moduleView : route.view).mount(main, route) ?? null;
+    } catch (error) { // the other views still work
+      console.error(error);
+      main.innerHTML = html`<h1 tabindex="-1">${route.name}</h1><div class="errors" role="alert">
+        <p>Cette vue n'a pas pu s'afficher. Les autres vues restent disponibles.</p><p class="mono">${String(error)}</p></div>`;
+    }
   }
   if (changed) { // keyboard and screen reader users start at the top of the new view
     window.scrollTo(0, 0);
@@ -101,13 +112,19 @@ function navigate() {
   }
 }
 
+/** Draw a view now, without waiting for the hashchange event. */
+function open(path) {
+  if (current.path === path) return;
+  location.hash = `#/${path}`;
+  navigate();
+}
+
 $("run").addEventListener("click", () => {
-  if (current.view !== project) {
-    location.hash = "#/projet";
-    navigate(); // draw now: the form must exist before it is read
-  }
+  open("projet"); // the form must exist before it is read
   project.submit();
 });
+$("present").addEventListener("click", start);
+initPresentation(open);
 
 initInspector();
 onStudy(() => {
@@ -124,6 +141,7 @@ try {
   drawTopBar();
   navigate();
   $("run").disabled = false;
+  $("present").disabled = false;
 } catch (error) {
   main.innerHTML = html`<h1>Hydra Studio</h1><div class="errors" role="alert">
     ${(error.messages ?? [String(error)]).map((m) => html`<p>${m}</p>`)}</div>`;

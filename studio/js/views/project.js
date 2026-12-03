@@ -6,6 +6,7 @@ import { setStudy, state } from "../state.js";
 
 const REPLAY_MS = 2600; // length of the whole replay
 const MIN_STEP_MS = 140; // a module of a few ms must still be seen
+const TYPING_MS = 100; // one letter, in the presentation
 const PAUSE_MS = 500; // before the overview opens
 
 const FIELD_GROUPS = [
@@ -81,8 +82,44 @@ function read(form) {
   return out;
 }
 
-export async function submit() {
-  if (run.phase === "computing" || run.phase === "replay") return;
+let typing = null; // a new animation of the form ends the former one
+let running = null; // a second call waits for the run in progress
+
+/** Run the study with the values of the form; also resolved when it fails (see the messages of the form). */
+export const submit = () => (running ??= compute().finally(() => { running = null; }));
+
+/** Presentation: show the last run again, with its measured times. */
+export const replayStudy = () => (running ??= (async () => {
+  typing = null;
+  Object.assign(run, { phase: "replay", modules: state.study.modules, done: 0, errors: [] });
+  await replay();
+  run.phase = "done";
+  paint();
+})().finally(() => { running = null; }));
+
+/** Presentation: write the values of `project` in the form, letter by letter. The data does not change. */
+export async function typeInputs(project) {
+  const form = root.querySelector("form");
+  const mine = {};
+  typing = mine;
+  const controls = Object.entries(project).map(([name, value]) => [form.elements[name], String(value)]);
+  controls.forEach(([control, text]) => { control.value = text; });
+  if (reducedMotion()) return;
+  const typed = controls.filter(([control]) => control.matches("input"));
+  typed.forEach(([control]) => { control.value = ""; });
+  for (const [control, text] of typed) {
+    control.classList.add("typing");
+    for (let n = 1; n <= text.length && control.isConnected && typing === mine; n += 1) {
+      if (/\d$|^[^\d.-]/.test(text.slice(0, n))) control.value = text.slice(0, n); // "0." is not a number yet
+      await wait(TYPING_MS);
+    }
+    control.value = text;
+    control.classList.remove("typing");
+  }
+}
+
+async function compute() {
+  typing = null;
   const button = document.getElementById("run");
   button.disabled = true;
   Object.assign(run, { phase: "computing", started: performance.now(), modules: null, done: 0, errors: [] });
@@ -98,7 +135,7 @@ export async function submit() {
     paint();
     if (root) {
       if (!reducedMotion()) await wait(PAUSE_MS);
-      if (root) location.hash = "#/ensemble";
+      if (root && !document.body.classList.contains("presenting")) location.hash = "#/ensemble";
     }
   } catch (error) {
     if (!error.messages) throw error;

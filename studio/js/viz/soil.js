@@ -181,7 +181,7 @@ export function mountTilt(box, geometry) {
     <g class="leaning"><g class="case-water">${towerShapes(geometry, scale, ["water"])}</g>${towerShapes(geometry, scale, names)}</g>
     <circle class="pivot" cx="${edge[0]}" cy="${edge[1]}" r="5"/>`, [
     { x: edge[0] + 12, y: edge[1], body: "Bord du radier" },
-  ]);
+  ].filter(() => edge[0] < w - 90)); // the edge of a very large raft is outside the drawing
   const group = box.querySelector(".leaning");
   const motion = transitions(({ angle }) => group.setAttribute("transform", `rotate(${angle} ${edge[0]} ${edge[1]})`));
   return {
@@ -204,21 +204,27 @@ export function iterationsDiagram(passes) {
   const [min, max] = [Math.min(...sizes), Math.max(...sizes)];
   const x = (i) => left + ((i + 0.5) * (right - left)) / tries.length;
   const y = (size) => (max > min ? bottom - ((size - min) * (bottom - top)) / (max - min) : (top + bottom) / 2);
+  const radius = Math.min(10, (0.45 * (right - left)) / tries.length);
+  const dense = radius < 8; // many tries: small dots, the title and the table give the details
   const mark = (t, i) => {
     const [cx, cy] = [x(i), y(t.Dr_m)];
     const ok = !t.failing.length;
     return html`<g class="try ${ok ? "ok" : "error"}"><title>${metres(t.Dr_m)} : ${ok ? "conforme" : t.failing.map(comboName).join(" ; ")}</title>
-      <circle cx="${cx}" cy="${cy}" r="10"/><path d="${ok ? `M${cx - 4} ${cy}l3 4l6 -8` : `M${cx - 4} ${cy - 4}l8 8m0 -8l-8 8`}"/></g>`;
+      <circle cx="${cx}" cy="${cy}" r="${radius}"/>${dense ? ""
+        : html`<path d="${ok ? `M${cx - 4} ${cy}l3 4l6 -8` : `M${cx - 4} ${cy - 4}l8 8m0 -8l-8 8`}"/>`}</g>`;
   };
   const starts = tries.map((t, i) => ({ ...t, i })).filter((t) => t.first);
+  const end = tries.length - 1;
   const named = tries.map((t, i) => ({ ...t, i })).filter((t) => t.first || t.last || tries.length <= 10);
+  /** Labels with at least 60 units between them; the last one is always kept. */
+  const apart = (items) => items.reduceRight((kept, t) => (!kept.length || x(kept[0].i) - x(t.i) >= 60 ? [t, ...kept] : kept), []);
   return figure(w, h, "iterations", `Diamètre du radier à chaque essai, de ${metres(sizes[0])} à ${metres(sizes.at(-1))}`, html`
     <path class="thin" d="M${left} ${bottom + 20}H${right}"/>
-    ${starts.slice(1).map((t) => html`<path class="dashed" d="M${(x(t.i - 1) + x(t.i)) / 2} ${top - 34}V${bottom + 44}"/>`)}
+    ${starts.slice(1).map((t) => html`<path class="dashed" d="M${(x(t.i - 1) + x(t.i)) / 2} ${top - 34}V${bottom + (dense ? 20 : 44)}"/>`)}
     <path class="try-line" d="M${tries.map((t, i) => `${x(i)} ${y(t.Dr_m)}`).join("L")}"/>
     ${tries.map(mark)}`, [
-    ...named.map((t) => ({ x: x(t.i), y: y(t.Dr_m) - 22, side: "middle",
-      body: t.i === tries.length - 1 ? value(metres(t.Dr_m), "M6.ITER.Dr", "Diamètre retenu") : metres(t.Dr_m) })),
-    ...starts.map((t) => ({ x: x(t.i) - 14, y: bottom + 34, body: html`<span class="hint">Passe ${t.pass}</span>` })),
+    ...apart(named).map((t) => ({ x: x(t.i), y: y(t.Dr_m) - 22, side: "middle",
+      body: t.i === end ? value(metres(t.Dr_m), "M6.ITER.Dr", "Diamètre retenu") : metres(t.Dr_m) })),
+    ...apart(starts).map((t) => ({ x: x(t.i) - 14, y: bottom + 34, body: html`<span class="hint">Passe ${t.pass}</span>` })),
   ]);
 }

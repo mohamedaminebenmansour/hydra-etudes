@@ -9,10 +9,14 @@ import { toScale, towerShapes } from "./section.js";
 
 const HEIGHT = 540;
 const CURVE = 6; // points drawn between two sections
+const FOOT = 96; // half width of the drawing at the ground
+const TICK = 26; // smallest distance between two heights
 
 const frame = (d, cx) => {
-  const s = Math.min(440 / (d.z_top_m + d.raft_depth_m), 184 / Math.max(d.raft_d_m, d.D_ext_m));
-  return toScale(s, cx, 24 + d.z_top_m * s);
+  const height = d.z_top_m + d.raft_depth_m;
+  // a raft wider than half the height is cut at the edges: the shaft must stay readable
+  const s = Math.min(440 / height, 400 / (d.z_floor_m + d.raft_depth_m), (2 * FOOT - 8) / Math.max(Math.min(d.raft_d_m, height / 2), d.D_ext_m));
+  return toScale(s, cx, Math.max(24 + d.z_top_m * s, 66 + d.z_floor_m * s)); // room for the titles of N, V, M
 };
 
 const millimetres = (x) => `${number(x * 1e3, 2)} mm`;
@@ -44,9 +48,11 @@ export function mountDeformed(box, geometry, deformed) {
   const z = Object.values(deformed)[0].map((p) => p.z);
   const top = y(z.at(-1));
   box.innerHTML = figure(w, HEIGHT, "deformed", "Déformée du fût sous la combinaison choisie", html`
-    <rect class="soil" x="${x(-d.raft_d_m / 2) - 10}" width="${d.raft_d_m * s + 20}" y="${y(0)}" height="${d.raft_depth_m * s + 6}"/>
+    <clipPath id="foot"><rect x="${cx - FOOT - 6}" width="${2 * FOOT + 12}" height="${HEIGHT}"/></clipPath>
+    <g clip-path="url(#foot)">
+      <rect class="soil" x="${x(-d.raft_d_m / 2) - 10}" width="${d.raft_d_m * s + 20}" y="${y(0)}" height="${d.raft_depth_m * s + 6}"/>
+      ${towerShapes(geometry, scale, ["raft"])}</g>
     <g class="ghost">${towerShapes(geometry, scale, [...container, "shaft"])}</g>
-    ${towerShapes(geometry, scale, ["raft"])}
     <path class="concrete moving-shaft"/>
     <g class="moving-tank"><g class="case-water">${towerShapes(geometry, scale, ["water"])}</g>
       ${towerShapes(geometry, scale, container)}</g>
@@ -111,7 +117,7 @@ const FORCES = [["N", "Effort normal N", "kN"], ["V", "Effort tranchant V", "kN"
 /** N, V, M along the shaft. `onSection(index or null)` follows the mouse. Returns {show(combo), envelope(on), stop()}. */
 export function mountForces(box, geometry, sections, steps, onSection) {
   const [w, left, width, gap] = [660, 52, 176, 24];
-  const { y } = frame(geometry.dimensions, 0);
+  const { s, y } = frame(geometry.dimensions, 0);
   const z = sections.map((p) => p.z);
   const [low, high] = [y(z[0]), y(z.at(-1))];
   const combos = Object.keys(sections[0].N);
@@ -123,8 +129,8 @@ export function mountForces(box, geometry, sections, steps, onSection) {
     return { key, title, unit, max, min, x0, largest, x: (v) => x0 + ((width - 12) * v) / Math.max(...max, 1e-9) };
   });
   const outline = (p, values) => values.map((v, k) => `${p.x(v)} ${y(z[k])}`);
-  const floor = Math.ceil(z.at(-1) / 5) * 5;
-  const levels = Array.from({ length: floor / 5 + 1 }, (_, i) => 5 * i).filter((level) => level <= z.at(-1));
+  const every = [5, 10, 20].find((m) => m * s >= TICK) ?? 50;
+  const levels = Array.from({ length: Math.ceil(z.at(-1) / every) + 1 }, (_, i) => every * i).filter((level) => level <= z.at(-1));
   box.innerHTML = figure(w, HEIGHT, "forces", "Efforts N, V et M le long du fût", html`
     ${levels.map((level) => html`<path class="grid" d="M${left} ${y(level)}H${w - 8}"/>`)}
     ${panels.map((p) => html`

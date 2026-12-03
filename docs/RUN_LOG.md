@@ -77,3 +77,16 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   2. New traced outputs only (deformed shape, M_stab, As_prov, steel ratios = note section 11.7); no existing formula or check changed.
   3. OPEN for engineer: bottom slab 265 kg/m3 of steel (others 42-60); no hoop steel calculated in the wall freeboard;
      shaft M_Rd uses the required steel (69.0 cm2), not the provided one (74.1 cm2), hence the "100 %" shown.
+
+## Studio 6: Livrables + Validation + Présentation (studio v1)
+- Status: GREEN (0 fix attempts; sub-agent interrupted once by PC hibernation 21:54-23:37, then resumed)
+- Tests: 306 passed, test_api.py repeated 6 times clean | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 106 checks, 0 fail, 1134 steps | Raft: 8.45 m | Run time: 6.4 s
+- Files: src/hydra_etudes/previews.py, studio/js/views/{deliverables,validation,presentation}.js, tests/test_previews.py (new),
+  src/hydra_etudes/{api,m7_drawing,serialize}.py, config/outputs.yaml (display), studio/index.html, studio/css/app.css, studio/js/{api,app,state}.js,
+  studio/js/views/{module,overview,parts,project,rc}.js, studio/js/viz/{rebar,shaft,soil}.js, tests/test_api.py, docs/PROGRESS.md
+- Summary:
+  1. Downloads, previews, validation view and 3-minute presentation work in headless Edge; red states checked on two failing projects and display faults fixed.
+  2. Not checked: other browsers, the DXF in a CAD program, the presentation on a failing project. Note, Excel and DXF texts are in English.
+  3. OPEN (engine, unchanged): bars that do not fit mark the element not OK but have no CalcStep, so the checks total misses them;
+     in Word/Excel the OK mark of some raft and slab rows ignores the shared shear check.

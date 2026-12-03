@@ -89,8 +89,9 @@ function shaftCard({ rc, geometry, loads, meta }) {
         <div>
           <h3>Flexion composée : moment et effort normal ensemble</h3>
           <p class="hint">${governing ? html`Cas déterminant ${comboName(governing.combo)}. ` : ""}Moment résistant calculé avec l'effort normal du même cas,
-            ${value(`${number(normal, 0)} kN`, "M5.SHAFT.M_Rd", "Effort normal du cas déterminant", "N_Ed")}, et avec l'acier strictement nécessaire :
-            il est donc proche du moment appliqué. L'acier mis en place donne la réserve.</p>
+            ${value(`${number(normal, 0)} kN`, "M5.SHAFT.M_Rd", "Effort normal du cas déterminant", "N_Ed")}, ${steps.get("M5.SHAFT.check_MRd").check.ok
+              ? "et avec l'acier strictement nécessaire : il est donc proche du moment appliqué. L'acier mis en place donne la réserve."
+              : "et avec l'acier maximal permis : le moment appliqué le dépasse, le fût est trop petit."}</p>
           <ul class="gauges">
             ${checkGauge("Moment", "M5.SHAFT.check_MRd", (x) => `${number(x, 0)} kN·m`)}
             ${checkGauge("Compression du béton (ELS)", "M5.SHAFT.check_sigma_els", mpa)}
@@ -135,11 +136,12 @@ function elementsCard(rc, raft) {
   };
   const row = (e) => {
     const checks = checksOf(e);
-    return html`<tr class="${e.checks ? "" : "failed"}"><th scope="row">${e.name}</th><td>${decimal(e.force.split(", As")[0])}</td>
+    const ok = e.checks && checks.every((s) => s.check.ok); // also the shear of the whole slab or raft
+    return html`<tr class="${ok ? "" : "failed"}"><th scope="row">${e.name}</th><td>${decimal(e.force.split(", As")[0])}</td>
       <td class="num">${area(e, "As_req", "Acier nécessaire")}</td><td class="num">${area(e, "As_min", "Acier minimal")}</td>
-      <td>${e.bars.label}</td><td class="num">${area(e, "As_prov", "Acier mis en place")}</td>
+      <td>${e.bars.label}${e.bars.fits ? "" : html`<br><strong class="mark error">Trop de barres pour la place disponible</strong>`}</td><td class="num">${area(e, "As_prov", "Acier mis en place")}</td>
       ${limitState(e, checks.filter((s) => !SERVICE.test(s.id)))}${limitState(e, checks.filter((s) => SERVICE.test(s.id)))}
-      <td>${badge(e.checks)}</td></tr>`;
+      <td>${badge(ok)}</td></tr>`;
   };
   return html`
     <h2 class="section">Aciers par élément</h2>

@@ -45,6 +45,8 @@ export function mount(main) {
   main.innerHTML = html`
     <h1 tabindex="-1">Vue d'ensemble</h1>
     ${verdict(ok, ko)}
+    ${state.study.design_loop.converged ? "" : html`<p class="verdict warning">Le dimensionnement n'a pas convergé : les dimensions, les
+      quantités et le coût affichés ne sont pas définitifs.</p>`}
     <div class="overview-grid">
       <section class="card tower" aria-label="Château d'eau en 3D"></section>
       <div class="overview-side">

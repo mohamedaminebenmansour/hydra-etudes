@@ -76,12 +76,12 @@ export function annulusDiagram({ dimensions: d }, { bars, step }, cover) {
     drawing: figure(w, h, "annulus", `Section du fût : anneau de ${metres(d.shaft_d_ext_m)} de diamètre, 2 nappes de ${perLayer} barres`, html`
       <path class="ring-concrete" fill-rule="evenodd" d="${circle(outer)}${circle(inner)}"/>
       ${ring(outer - cover)}${ring(inner + cover)}
-      ${across(inner, cy + 62)}`, [
-      { x: cx, y: cy - 34, side: "middle", body: html`<strong>${value(bars.label, `${step}.As_req`, "Aciers verticaux du fût")}</strong><br>
+      ${across(inner, cy + 36)}`, [
+      { x: cx, y: cy - 40, side: "middle", body: html`<strong>${value(bars.label, `${step}.As_req`, "Aciers verticaux du fût")}</strong><br>
         soit environ ${perLayer} barres par nappe` },
-      { x: cx, y: cy + 48, side: "middle", body: html`Ø int. ${metres(d.shaft_d_int_m)}` },
-      { x: cx, y: cy + 86, side: "middle", body: html`Ø ext. ${value(metres(d.shaft_d_ext_m), "M2.GEO.shaft_D_ext", "Diamètre extérieur du fût")}` },
-      { x: cx, y: cy + 108, side: "middle", body: html`Épaisseur ${value(metres(d.shaft_thickness_m), "M2.EL.shaft.A", "Épaisseur du fût", "t")}` },
+      { x: cx, y: cy + 22, side: "middle", body: html`Ø int. ${metres(d.shaft_d_int_m)}` },
+      { x: cx, y: cy + 56, side: "middle", body: html`Ø ext. ${value(metres(d.shaft_d_ext_m), "M2.GEO.shaft_D_ext", "Diamètre extérieur du fût")}` },
+      { x: cx, y: cy + 76, side: "middle", body: html`Épaisseur ${value(metres(d.shaft_thickness_m), "M2.EL.shaft.A", "Épaisseur du fût", "t")}` },
     ]),
   };
 }
