@@ -361,6 +361,118 @@ circle.convective { fill: var(--steel); }
 .combinations .case-name { white-space: nowrap; }
 .reasons .value { margin-right: 10px; font: 12px/20px var(--font); }
 
+/* Structure, Ferraillage, Fondation */
+.combo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-bottom: var(--s2); padding: 10px var(--s2); }
+.combo-bar label { font-weight: 600; }
+.combo-bar select { width: 220px; }
+.check-label { display: flex; align-items: center; gap: var(--s1); margin-left: auto; cursor: pointer; }
+.check-label input, .slider-row input { width: auto; min-height: 0; accent-color: var(--accent); }
+.shaft-grid { display: grid; grid-template-columns: 400fr 660fr; gap: var(--s3); align-items: end; margin: 12px 0; }
+.slider-row { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s1); }
+.slider-row input { flex: 1; min-width: 80px; padding: 0; }
+.slider-row output { width: 48px; font-weight: 600; text-align: right; }
+.load-player { flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0 0 var(--s1); }
+.load-player output { width: 56px; }
+.load-player .ratio { flex-basis: 100%; }
+.deformed svg { overflow: hidden; }
+.ghost { opacity: 0.22; }
+.ghost path { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.ghost .water { display: none; }
+.axis-line { fill: none; stroke: var(--ink); stroke-dasharray: 8 3 2 3; }
+.move { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.forces .grid { stroke: var(--grid); }
+.envelope { fill: var(--off); fill-opacity: 0.2; stroke: var(--off); stroke-dasharray: 4 3; }
+.no-envelope :is(.envelope, .of-envelope) { display: none; }
+.force-area { fill: var(--accent); fill-opacity: 0.16; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.force-lines { stroke: var(--accent); stroke-opacity: 0.5; }
+.force-axis { stroke: var(--ink); stroke-width: 2; }
+.section-cursor { stroke: var(--ink); stroke-dasharray: 2 3; }
+.legend i.of-combo { background: var(--accent); }
+.legend i.of-all { background: var(--off); opacity: 0.5; }
+.shaft-grid .point { min-height: 40px; }
+.two-columns.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.two-columns .hint { margin: var(--s1) 0; }
+.compact th, .compact td { position: static; padding: 6px 8px; }
+.bars { display: grid; gap: var(--s1); margin: var(--s1) 0; }
+.bars li { display: grid; grid-template-columns: 170px minmax(0, 1fr) 64px; gap: 12px; align-items: center; font-size: 13px; }
+.bars.wide li { grid-template-columns: 190px minmax(0, 1fr) 110px; }
+.bars .value { text-align: right; }
+.bars .track { height: 14px; background: var(--bg); }
+.bars .fill { display: block; height: 100%; transition: width 400ms ease-out; }
+.fill.by-hand, .fill.holding { background: var(--accent); }
+.fill.by-fe { background: var(--off); }
+.fill.pushing { background: var(--warning); }
+.gauges { display: grid; gap: var(--s2); margin: var(--s1) 0 var(--s2); }
+.limit-gauge { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.limit-gauge .track { position: relative; grid-column: 1 / -1; height: 10px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.limit-gauge .fill { display: block; height: 100%; background: var(--ok); }
+.limit-gauge.error .fill { background: var(--error); }
+.limit-gauge .track i { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--ink); }
+.limit-gauge .hint { grid-column: 1 / -1; }
+.limit-gauge.error .hint { color: var(--error); }
+
+.wall-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s3); align-items: start; margin-top: 12px; }
+.wall-bands .wall-top { fill: var(--concrete); }
+.bands b { align-self: center; margin-right: var(--s1); }
+.band { cursor: pointer; }
+.band .hit { fill: transparent; }
+.band:hover .hit { fill: var(--bg); }
+.band.current .hit { fill: var(--accent-soft); }
+.wall-bands .tag { pointer-events: none; }
+.wall-bands .tag button { pointer-events: auto; }
+.bar { fill: var(--ink); pointer-events: none; }
+.upright { fill: none; stroke: var(--ink); stroke-opacity: 0.6; pointer-events: none; }
+.tension-scale i { display: inline-block; width: 120px; height: 10px; margin: 0 4px; vertical-align: -1px; }
+.chain { margin-top: var(--s2); counter-reset: chain; }
+.chain li { position: relative; padding: 0 0 var(--s2) 36px; counter-increment: chain; }
+.chain li::before { content: counter(chain); position: absolute; left: 0; width: 24px; font: 600 13px/24px var(--mono); text-align: center; color: var(--accent); background: var(--accent-soft); border-radius: 50%; }
+.chain li:not(:last-child)::after { content: ""; position: absolute; left: 12px; top: 28px; bottom: 4px; width: 1px; background: var(--line); }
+.chain .facts { margin-top: 4px; font-size: 13px; }
+.annulus-grid { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: var(--s4); align-items: center; margin-top: 12px; }
+.ring-concrete, .shaft-ring { fill: var(--concrete); stroke: var(--concrete-cut); }
+.rebar th, .rebar td { padding: 6px 8px; }
+button.mark { min-width: 28px; min-height: 28px; padding: 0; font-weight: 700; }
+.failed { background: var(--error-soft); }
+.stack.after { margin-top: var(--s3); }
+.ratios .bar-cell { width: 40%; }
+.ratios .fill { display: block; height: 12px; background: var(--steel); }
+
+.soil-state { margin-left: auto; }
+.soil-grid, .tilt-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: var(--s3); align-items: start; margin-top: 12px; }
+.tilt-grid { grid-template-columns: 400px minmax(0, 1fr); gap: var(--s4); align-items: center; }
+.pressure .net { stroke: var(--steel); stroke-width: 2; }
+.pressure .bar { fill: var(--steel); }
+.pushed { fill: var(--accent); fill-opacity: 0.16; stroke: var(--accent); stroke-width: 2; }
+.lifted { fill: var(--warning); fill-opacity: 0.2; stroke: var(--warning); stroke-dasharray: 4 3; }
+.pressure .reduced { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.reactions path { fill: none; stroke: var(--accent); stroke-opacity: 0.6; }
+.q-line { stroke: var(--error); stroke-width: 2; }
+.too-high .pushed { fill: var(--error); stroke: var(--error); }
+.load path { fill: none; stroke: var(--ink); stroke-width: 3; }
+.load .head { fill: var(--ink); stroke: none; }
+.pressure .tag.middle { background: var(--surface); }
+.raft-top { fill: var(--bg); stroke: var(--concrete-cut); stroke-width: 2; }
+.useful { fill: var(--accent); fill-opacity: 0.16; stroke: var(--accent); stroke-dasharray: 4 3; }
+.e-limit { fill: none; stroke: var(--error); stroke-width: 2; stroke-dasharray: 6 4; }
+.e-line { stroke: var(--ink); stroke-width: 2; }
+.e-point { fill: var(--ink); }
+.legend i.point { background: var(--ink); border-radius: 50%; }
+.legend i.limit { height: 0; border-top: 2px dashed var(--error); vertical-align: 4px; border-radius: 0; }
+.legend i.reduced { background: var(--accent); opacity: 0.3; }
+.tilt svg { overflow: hidden; }
+.pivot { fill: var(--error); }
+.stability h3 + ul { margin-bottom: var(--s3); }
+th button.link::after { content: none; }
+button.link { min-height: 0; padding: 0; color: var(--accent); background: none; border: 0; text-decoration: underline; font-weight: 600; white-space: nowrap; }
+.cases th, .cases td { padding: 6px 8px; }
+.iterations { max-width: 760px; }
+.deformed, .tilt, .annulus, .raft-plan { max-width: 440px; }
+.try-line { fill: none; stroke: var(--off); stroke-width: 2; }
+.try circle { fill: var(--surface); stroke: currentColor; stroke-width: 2; }
+.try path { fill: none; stroke: currentColor; stroke-width: 2; }
+.try.ok { color: var(--ok); }
+.try.error { color: var(--error); }
+
 /* Inspector */
 #inspector {
   grid-area: drawer; position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto;
@@ -393,7 +505,8 @@ circle.convective { fill: var(--steel); }
   .critical .values, .criterion { display: none; }
   th, td { padding: 8px; }
   .kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .two-columns, .balance-grid, .map-grid, .weights-grid, .wind-grid, .housner-grid { grid-template-columns: minmax(0, 1fr); }
+  .two-columns, .balance-grid, .map-grid, .weights-grid, .wind-grid, .housner-grid, .shaft-grid, .two-columns.even,
+  .wall-grid, .annulus-grid, .soil-grid, .tilt-grid { grid-template-columns: minmax(0, 1fr); }
   .network-map { height: 440px; }
   .map-legend { grid-template-columns: auto auto; }
   .map-legend ul { grid-column: 1 / -1; }

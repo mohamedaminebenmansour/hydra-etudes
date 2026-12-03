@@ -11,7 +11,14 @@ import pytest
 from hydra_etudes import m9_report as m9
 from hydra_etudes.config import load_config
 from hydra_etudes.m7_drawing import LAYERS
-from hydra_etudes.m8_quantities import Quantities, cost, quantities
+from hydra_etudes.m8_quantities import (
+    ConcreteRow,
+    Quantities,
+    SteelRow,
+    cost,
+    quantities,
+    steel_ratios,
+)
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import run_study, slugify
 from hydra_etudes.trace import check, step
@@ -258,3 +265,27 @@ def test_dxf_dimensions_in_metres(study):
     assert dims == pytest.approx([3.55, 6.0, 14.2, 14.2, 20.0, 26.3], rel=REL)
     texts = " ".join(t.dxf.text for t in doc.modelspace().query("TEXT"))
     assert "PROTOTYPE" in texts
+
+
+def test_steel_ratios_hand(study):
+    """Wall: (100 + 50) kg / 3 m3 = 50 kg/m3; tower: 200 kg / 5 m3 = 40 kg/m3."""
+    bars = {"bars": "", "As_prov_cm2": 0.0}
+    q = Quantities(
+        concrete=[
+            ConcreteRow(element="wall", group="container", volume_m3=3.0, unit_weight_kn_m3=25.0),
+            ConcreteRow(element="raft", group="foundation", volume_m3=2.0, unit_weight_kn_m3=25.0),
+        ],
+        steel=[
+            SteelRow(module="M5", element="hoops", steel_kg=100.0, part="wall", **bars),
+            SteelRow(module="M5", element="vertical", steel_kg=50.0, part="wall", **bars),
+            SteelRow(module="M6", element="bottom", steel_kg=50.0, part="raft", **bars),
+        ],
+        concrete_m3=5.0,
+        steel_kg=200.0,
+    )
+    rows, total, steps = steel_ratios(q)
+    assert [r.ratio_kg_m3 for r in rows] == pytest.approx([50.0, 25.0])
+    assert total == pytest.approx(40.0) == steps[-1].value
+    # in the study every bar belongs to one concrete element
+    r8 = study[0].results["M8"]
+    assert sum(r["steel_kg"] for r in r8["steel_ratios"]) == pytest.approx(r8["steel_kg"])

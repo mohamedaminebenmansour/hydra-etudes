@@ -63,3 +63,17 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. Both views work in headless Edge, hover synced between section, list and 3D; the dome roof drawing was never run.
   2. Three new traced M3 steps for the drawings, used by no check: WIND.z_R, SEIS.d_i, SEIS.d_c. They also appear in the calculation note.
   3. OPEN for engineer: confirm the displacement formula d = q*Sd*(T/2pi)^2 (EC8-1 §4.3.4): 14.5 mm and 100.5 mm in the demo.
+
+## Studio 5: Structure + Ferraillage + Fondation
+- Status: GREEN (0 fix attempts)
+- Tests: 280 passed, test_api.py repeated 6 times clean | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 106 checks, 0 fail, 1134 steps | Raft: 8.45 m | Run time: 5.5 s
+- Files: studio/js/views/{structure,rc,foundation}.js, studio/js/viz/{shaft,rebar,soil}.js (new), studio/css/app.css, studio/js/app.js,
+  studio/js/views/{loads,parts}.js, studio/js/viz/player.js,
+  src/hydra_etudes/{design_loop,m4_structure,m5_rc_design,m6_foundation,m8_quantities,m9_report,pipeline,serialize}.py,
+  config/outputs.yaml (title), tests/test_{api,m4_structure,m5_rc_design,m6_foundation,outputs}.py, docs/PROGRESS.md
+- Summary:
+  1. Three views work in headless Edge on three projects; their red (failing check) states were never seen on screen.
+  2. New traced outputs only (deformed shape, M_stab, As_prov, steel ratios = note section 11.7); no existing formula or check changed.
+  3. OPEN for engineer: bottom slab 265 kg/m3 of steel (others 42-60); no hoop steel calculated in the wall freeboard;
+     shaft M_Rd uses the required steel (69.0 cm2), not the provided one (74.1 cm2), hence the "100 %" shown.

@@ -35,6 +35,7 @@ class SteelRow(BaseModel):
     bars: str
     As_prov_cm2: float
     steel_kg: float
+    part: str  # M2 element that holds this steel
 
 
 class Quantities(BaseModel):
@@ -69,6 +70,7 @@ def quantities(results: dict[str, Any]) -> Quantities:
             bars=e["bars"]["label"],
             As_prov_cm2=e["bars"]["As_prov_m2"] * 1e4,
             steel_kg=e["steel_kg"],
+            part=e["part"],
         )
         for m, key in (("M5", "elements"), ("M6", "steel"))
         for e in results[m][key]
@@ -79,6 +81,30 @@ def quantities(results: dict[str, Any]) -> Quantities:
         concrete_m3=sum(r.volume_m3 for r in concrete),
         steel_kg=sum(r.steel_kg for r in steel),
     )
+
+
+class SteelRatio(BaseModel):
+    part: str  # M2 element
+    volume_m3: float
+    steel_kg: float
+    ratio_kg_m3: float
+
+
+def steel_ratios(q: Quantities) -> tuple[list[SteelRatio], float, list[CalcStep]]:
+    """Steel per m3 of concrete: one row per M2 element, and the ratio of the whole tower."""
+    rec = Recorder("M8", default_reference="M2 volumes, M5 and M6 steel weights")
+    rows = []
+    for c in q.concrete:
+        steel = sum(s.steel_kg for s in q.steel if s.part == c.element)
+        ratio = rec(f"RATIO.{c.element}", "11.7", f"Steel ratio, {c.element.replace('_', ' ')}",
+                    "rho = M_s / V_c", {"M_s": steel, "V_c": c.volume_m3},
+                    lambda M_s, V_c: M_s / V_c, "kg/m3")  # fmt: skip
+        rows.append(SteelRatio(part=c.element, volume_m3=c.volume_m3, steel_kg=steel,
+                               ratio_kg_m3=ratio))  # fmt: skip
+    total = rec("RATIO.total", "11.7", "Steel ratio of the whole tower", "rho = M_s / V_c",
+                {"M_s": q.steel_kg, "V_c": q.concrete_m3}, lambda M_s, V_c: M_s / V_c,
+                "kg/m3")  # fmt: skip
+    return rows, total, rec.steps
 
 
 class CostResult(BaseModel):

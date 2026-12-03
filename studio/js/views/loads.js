@@ -4,11 +4,10 @@ import { badge, html, number } from "../format.js";
 import { state } from "../state.js";
 import { mountHousner } from "../viz/housner.js";
 import { mountGravity, mountWind, windSamples } from "../viz/towerloads.js";
-import { checksCard, fillChecks, kpiCard, linkElements, moduleVerdict, value } from "./parts.js";
+import { CASES, checksCard, factorsOf, fillChecks, kpiCard, linkElements, moduleVerdict, value } from "./parts.js";
 
 const BAR_ORDER = ["raft", "shaft", "bottom_slab", "bottom_ring_beam", "wall", "top_ring_beam", "roof", "waterproofing", "water"];
 const NAMED_SHARE = 0.1; // a narrower part of the bar has its name in the table only
-const CASES = { EMPTY: "Cuve vide", FULL: "Cuve pleine" };
 
 const kn = (x, decimals = 1) => `${number(x, decimals)} kN`;
 
@@ -60,13 +59,6 @@ function weightsCard(loads, geometry) {
 }
 
 /* Wind ---------------------------------------------------------------------------------------- */
-
-/** Coefficients of a combination, as used by the engine. */
-function factorsOf(c) {
-  const { gG, gWa, gQ } = state.steps.get(`M3.COMB.${c.name}.${c.case}.N_sb`).inputs;
-  const { gW, gE } = state.steps.get(`M3.COMB.${c.name}.${c.case}.V_sb`).inputs;
-  return { gG, gWa, gQ, gW, gE };
-}
 
 /** Effect of the wind on the soil, tank empty or full: results of M6 for the service combination with wind. */
 function windEffect(which) {

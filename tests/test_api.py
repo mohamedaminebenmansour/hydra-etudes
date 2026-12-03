@@ -222,6 +222,32 @@ def test_foundation(demo):
     assert acc2["e"] == pytest.approx(2.083, rel=REL)  # hand value of test_demo
 
 
+def test_structure_rc_foundation_for_the_studio(demo):
+    """Data of the Structure, Ferraillage and Fondation views: every number opens its step."""
+    d, _ = demo
+    steps = {s["id"]: s for s in d["trace"]}
+    levels = [s["z"] for s in d["structure"]["sections"]]
+    assert set(d["structure"]["deformed"]) == {c["combo"] for c in d["loads"]["combinations"]}
+    for combo, points in d["structure"]["deformed"].items():
+        assert [p["z"] for p in points] == levels
+        assert steps[f"M4.DEF.{combo.replace('_', '.')}"]["value"] == points[-1]["u"]
+        for k in range(len(levels)):
+            assert f"M4.STAT.{combo.replace('_', '.')}.S{k:02d}.M" in steps
+    parts = {e["name"] for e in d["geometry"]["elements"]}
+    for e in d["rc"]["elements"] + d["foundation"]["raft"]["steel"]:
+        assert e["part"] in parts and f"{e['step']}.As_req" in steps
+    assert {r["part"] for r in d["cost"]["steel_ratios"]} == parts
+    # bands from the tank floor to the water level
+    bands = d["rc"]["wall_bands"]
+    assert bands[0]["z0"] == 0 and bands[-1]["z1"] == pytest.approx(3.55)
+    # raft diameters tried: 7.20 -> 8.45 by 0.25 m, then 8.45 confirmed by the second pass
+    tries = [[t["Dr_m"] for t in i["raft"]] for i in d["design_loop"]["iterations"]]
+    assert tries[0] == pytest.approx([7.2, 7.45, 7.7, 7.95, 8.2, 8.45])
+    assert tries[1] == pytest.approx([8.45])
+    acc2 = next(c for c in d["foundation"]["cases"] if c["combo"] == "ACC2_FULL")
+    assert acc2["M_stab"] == pytest.approx(4272.0 * 8.45 / 2, rel=REL)
+
+
 def test_files(server, demo):
     url, root = server
     files = demo[0]["files"]

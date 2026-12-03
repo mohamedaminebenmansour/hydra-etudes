@@ -1,6 +1,6 @@
 // Pieces shared by the views: verdict line, key numbers, clickable values, checks of one module.
 
-import { html } from "../format.js";
+import { html, number } from "../format.js";
 import { state } from "../state.js";
 import { checksTable, orderedRows } from "./checks.js";
 
@@ -63,4 +63,73 @@ export function linkElements(root, onSelect) {
   root.addEventListener("focusin", follow);
   root.addEventListener("pointerleave", () => select(null));
   return select;
+}
+
+/* Load combinations --------------------------------------------------------------------------- */
+
+export const CASES = { EMPTY: "Cuve vide", FULL: "Cuve pleine" };
+const COMBINATION_TYPES = { ELS: "Service (ELS)", ELU: "Ultime (ELU)", ACC: "Séisme (ACC)" };
+
+/** Coefficients of a combination, as used by the engine. */
+export function factorsOf(c) {
+  const { gG, gWa, gQ } = state.steps.get(`M3.COMB.${c.name}.${c.case}.N_sb`).inputs;
+  const { gW, gE } = state.steps.get(`M3.COMB.${c.name}.${c.case}.V_sb`).inputs;
+  return { gG, gWa, gQ, gW, gE };
+}
+
+/** "ACC2_FULL" -> "ACC2, cuve pleine"; also "ACC2 FULL", as the engine writes it in its lists. */
+export function comboName(combo) {
+  const [name, which] = combo.split(/[_ ]/);
+  return `${name}, ${CASES[which].toLowerCase()}`;
+}
+
+/** Start of the step ids of a combination: idOf("ACC2_FULL") = "ACC2.FULL". */
+export const idOf = (combo) => combo.replace("_", ".");
+
+/** Choice of the combination shown by the whole view, with its coefficients. */
+export const comboBar = () => html`
+  <div class="card combo-bar">
+    <label for="combo">Combinaison affichée</label>
+    <select id="combo">${Object.entries(COMBINATION_TYPES).map(([type, label]) => {
+      const rows = state.study.loads.combinations.filter((c) => c.type === type);
+      return rows.length ? html`<optgroup label="${label}">${rows.map((c) => html`
+        <option value="${c.combo}">${comboName(c.combo)}</option>`)}</optgroup>` : "";
+    })}</select>
+    <p class="hint" role="status"></p>
+  </div>`;
+
+/** Wire the bar: `show(combo)` is called now with `first`, then at every choice. Returns select(combo). */
+export function linkComboBar(main, first, show) {
+  const select = main.querySelector("#combo");
+  const pick = (combo) => {
+    select.value = combo;
+    const c = state.study.loads.combinations.find((x) => x.combo === combo);
+    const f = factorsOf(c);
+    const parts = [["Poids", f.gG], ["eau", c.case === "FULL" ? f.gWa : 0], ["exploitation", f.gQ], ["vent", f.gW], ["séisme", f.gE]];
+    main.querySelector(".combo-bar .hint").textContent = parts.filter(([, k]) => k)
+      .map(([name, k]) => `${name} × ${number(k, 2)}`).join(" + ");
+    show(combo);
+  };
+  select.addEventListener("change", () => pick(select.value));
+  pick(first);
+  return pick;
+}
+
+/* Gauges -------------------------------------------------------------------------------------- */
+
+/** Bar from 0 to 1 with a mark at the limit: {label, at, limit, ok, body, detail}. */
+export const gauge = (g) => html`
+  <li class="limit-gauge ${g.ok ? "ok" : "error"}">
+    <span>${g.label}</span><span class="mono">${g.body}</span>
+    <span class="track"><span class="fill" style="width: ${100 * Math.min(g.at, 1)}%"></span><i style="left: ${100 * g.limit}%"></i></span>
+    <span class="hint">${g.ok ? "✔" : "✘"} ${g.detail}</span>
+  </li>`;
+
+const FULL_SCALE = 1.25; // a gauge of the type "value <= limit" ends at 125 % of the limit
+
+/** Gauge of a check "value <= limit", in % of the limit; `format` writes both values. */
+export function checkGauge(label, id, format) {
+  const { lhs, rhs, ok, margin_pct: margin } = state.steps.get(id).check;
+  return gauge({ label, ok, at: lhs / rhs / FULL_SCALE, limit: 1 / FULL_SCALE, body: value(format(lhs), id, label),
+    detail: `${number(100 - margin, 1)} % de la limite, ${format(rhs)}` });
 }

@@ -264,3 +264,15 @@ def test_totals(demo):
     assert len(t.get("M5.STEEL.total").inputs) == len(res.elements)
     assert t.modules() == ["M5"]
     assert all(s.section.startswith(("9.1", "9.2", "9.3", "9.4", "9.5.5")) for s in t.steps)
+
+
+def test_every_element_names_its_steps(demo):
+    """`step` = id prefix in the trace, `part` = M2 element; 7 HA25: 7 pi 2.5^2 / 4 = 34.36 cm2."""
+    res, t = demo[:2]
+    for e in res.elements:
+        assert f"{e.step}.As_req" in t and f"{e.step}.As_min" in t, e.element
+        if e.part != "shaft":  # the shaft step gives the total section, not one metre
+            assert t.get(f"{e.step}.As_prov").value == pytest.approx(e.bars.As_prov_m2), e.element
+    bars = next(e for e in res.elements if e.step == "M5.SLAB.sup").bars
+    hand = bars.count * math.pi * (bars.bar_mm / 1000) ** 2 / 4
+    assert t.get("M5.SLAB.sup.As_prov").value == pytest.approx(hand, rel=REL)

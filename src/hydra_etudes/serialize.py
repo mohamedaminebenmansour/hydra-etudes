@@ -266,8 +266,13 @@ def _structure(m: Json) -> Json:
     for row in m["table"]:
         for key, field in (("N", "N_kn"), ("V", "V_kn"), ("M", "M_knm")):
             sections[row["z_m"]][key][_combo(row)] = row[field]
+    deformed: dict[str, list[Json]] = {}
+    for row in m["deformed"]:
+        point = _pick(row, {"z": "z_m", "u": "u_m", "slope": "slope_rad"})
+        deformed.setdefault(_combo(row), []).append(point)
     return {
         "sections": list(sections.values()),
+        "deformed": deformed,  # PyNite, per combination, from the base to the shaft top
         "top_displacement": m["top_displacement_m"],
         "top_displacement_fe": m["top_displacement_fe_m"],
         "top_displacement_limit": m["displacement_limit_m"],
@@ -297,16 +302,20 @@ def _steel(e: Json) -> Json:
         "As_prov": e["bars"]["As_prov_m2"],
         "checks": e["checks_ok"],
         "steel_kg": e["steel_kg"],
+        "part": e["part"],
+        "step": e["step"],
     }
 
 
 def _rc(m: Json, hoop_bands: list[Json]) -> Json:
-    depth = {b["band"]: b["h_m"] for b in hoop_bands}  # water depth of each band (M3)
+    # water depth and heights above the tank floor of each band (M3)
+    place = {"h": "h_m", "z0": "z_bottom_m", "z1": "z_top_m"}
+    bands = {b["band"]: _pick(b, place) for b in hoop_bands}
     band = {"band": "band", "T": "T_kn_per_m", "As_req": "As_req_m2", "bars": "bars",
             "As_prov": "As_prov_m2", "sigma_b": "sigma_b_kpa", "ok": "ok"}  # fmt: skip
     return {
         "elements": [_steel(e) for e in m["elements"]],
-        "wall_bands": [{**_pick(b, band), "h": depth[b["band"]]} for b in m["wall_bands"]],
+        "wall_bands": [{**_pick(b, band), **bands[b["band"]]} for b in m["wall_bands"]],
         "shaft_As_total": m["shaft_As_total_m2"],
         "steel_total_kg": m["steel_total_kg"],
         "materials": m["materials"],
@@ -317,7 +326,8 @@ def _foundation(m: Json) -> Json:
     case = {"type": "type", "N": "N_kn", "V": "V_kn", "M": "M_knm", "e": "e_m",
             "smax": "sigma_max_kpa", "smin": "sigma_min_kpa", "s34": "sigma_34_kpa",
             "sref": "sigma_ref_kpa", "q_allowed": "q_allowed_kpa",
-            "FS_overturning": "fs_overturning", "FS_sliding": "fs_sliding"}  # fmt: skip
+            "M_stab": "m_stab_knm", "FS_overturning": "fs_overturning",
+            "FS_sliding": "fs_sliding"}  # fmt: skip
     checks = ("ok_pressure", "ok_eccentricity", "ok_overturning", "ok_sliding")
     raft = {"d": "raft_d_m", "thickness": "raft_thickness_m", "W_raft": "W_raft_kn",
             "W_soil": "W_soil_kn", "punching_ok": "punching_ok", "steel_kg": "steel_kg",

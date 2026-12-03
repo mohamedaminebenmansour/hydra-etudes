@@ -46,6 +46,7 @@ class Iteration(BaseModel):
     failing: list[str]
     unmapped: list[str]
     changes: dict[str, float]
+    raft: list[dict[str, Any]] = []  # M6 raft diameters tried: iteration, Dr_m, failing
 
 
 class DesignResult(BaseModel):
@@ -141,7 +142,12 @@ def design_structure(
             changes["raft_d_m"] = fd.raft_d_m
         iterations.append(
             Iteration(
-                iteration=k, dimensions=dims, failing=failing, unmapped=unmapped, changes=changes
+                iteration=k,
+                dimensions=dims,
+                failing=failing,
+                unmapped=unmapped,
+                changes=changes,
+                raft=fd.iterations,
             )
         )
         dims_txt = ", ".join(f"{n} = {v:.2f}" for n, v in dims.items())

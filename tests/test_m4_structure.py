@@ -213,3 +213,33 @@ def test_support_types(geo, loads):
         m4.analyze_support(geo, loads, "columns")
     with pytest.raises(ValueError):
         m4.analyze_support(geo, loads, "tripod")  # type: ignore[arg-type]
+
+
+def test_deformed_shape_hand_calc(demo, loads):
+    """Horizontal force V above the shaft top, moment M at the base: M_top = M - V L,
+    u = V L^3 / 3EI + M_top L^2 / 2EI, slope = V L^2 / 2EI + M_top L / EI; SRSS of the impulsive
+    and convective parts, as for the forces."""
+    res, t = demo
+    s, ei, L, z_b = loads.seismic, loads.periods.E_kpa * loads.periods.I_m4, 20.95, -1.2
+    z_s = loads.takedown.zg_container_m
+    parts = (
+        ((s.mi_t * s.Sd_i_m_s2, 20 + s.hi_m), (s.ms_t * s.Sd_i_m_s2, z_s)),
+        ((s.mc_t * s.Sd_c_m_s2, 20 + s.hc_m),),
+    )
+    u, slope = [], []
+    for loads_ in parts:
+        v = sum(h for h, _ in loads_)
+        m_top = sum(h * (z - z_b) for h, z in loads_) - v * L
+        u.append(v * L**3 / (3 * ei) + m_top * L**2 / (2 * ei))
+        slope.append(v * L**2 / (2 * ei) + m_top * L / ei)
+    rows = [r for r in res.deformed if (r.combination, r.case) == ("ACC1", "FULL")]
+    assert [r.z_m for r in rows] == res.sections_z_m
+    assert (rows[0].u_m, rows[0].slope_rad) == (0.0, 0.0)  # fixed base
+    assert rows[-1].u_m == pytest.approx(math.hypot(*u), rel=REL)
+    assert rows[-1].slope_rad == pytest.approx(math.hypot(*slope), rel=REL)
+    assert t.get("M4.DEF.ACC1.FULL").value == rows[-1].u_m
+    # wind: the same top value as the displacement check (0.630 mm); no horizontal load: straight
+    top = {(r.combination, r.case): r.u_m for r in res.deformed if r.z_m == res.z_top_m}
+    assert top["ELS2", "FULL"] == pytest.approx(0.000630, rel=REL)
+    assert top["ELU2", "FULL"] == pytest.approx(1.5 * 0.000630, rel=REL)
+    assert top["ELU1", "FULL"] == 0.0 and len(top) == 12

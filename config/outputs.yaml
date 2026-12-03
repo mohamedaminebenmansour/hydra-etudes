@@ -87,6 +87,7 @@ sections:                   # sub-headings of the note (CalcStep.section)
   "10.3": "Overturning"
   "10.4": "Sliding"
   "11.6": "Cost estimate (concrete and steel only, DEMO unit prices)"
+  "11.7": "Steel ratios"
 
 drawing:
   layers:                   # exactly 6 layers (spec_outputs §2); ACI colour

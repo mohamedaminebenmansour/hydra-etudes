@@ -57,6 +57,8 @@ class ElementDesign(BaseModel):
     bars: Bars
     checks_ok: bool
     steel_kg: float
+    part: str  # M2 element whose concrete holds this steel
+    step: str  # id prefix of its steps in the trace, e.g. "M5.WALL.B1"
 
 
 class RCResult(BaseModel):
@@ -437,9 +439,20 @@ def _rect_element(
     area_m2: float,
     directions: int,
     force: str,
+    part: str,
 ) -> ElementDesign:
     as_req, as_min, ok = _rect_bending(rec, cx, pid, sec, mu, mser, h, c, sigma_lim)
     bars = choose_bars(as_req, 1, cx.rc)
+    rec(
+        f"{pid}.As_prov",
+        sec,
+        f"Steel area provided ({bars.label})",
+        "As_prov = layers * n * pi * phi^2 / 4",
+        {"layers": bars.layers, "n": int(bars.count), "phi": bars.bar_mm / 1000},
+        lambda layers, n, phi: layers * n * PI * phi**2 / 4,
+        "m2/m",
+        note="per face and per direction" + ("" if bars.fits else " (does not fit)"),
+    )
     ok &= bars.fits
     kg = bars.As_prov_m2 * area_m2 * directions * cx.rho_s
     return ElementDesign(
@@ -450,6 +463,8 @@ def _rect_element(
         bars=bars,
         checks_ok=ok,
         steel_kg=kg,
+        part=part,
+        step=f"{rec.prefix}.{pid}",
     )
 
 
@@ -513,6 +528,7 @@ def _roof(
             PI * a**2,
             2,
             f"Mu = {mu:.1f} kNm/m",
+            "roof",
         )
         v_u = rec(
             "ROOF.V_u",
@@ -601,6 +617,8 @@ def _roof(
         bars=bars,
         checks_ok=ok and bars.fits,
         steel_kg=bars.As_prov_m2 * area * 2 * cx.rho_s,
+        part="roof",
+        step="M5.ROOF",
     )
     t_ser = rec(
         "ROOF.T_ring_ser",
@@ -827,6 +845,8 @@ def _ring(
         bars=bars,
         checks_ok=ok and bars.fits,
         steel_kg=bars.As_prov_m2 * 2 * PI * r_axis * cx.rho_s,
+        part=name.replace(" ", "_"),
+        step=f"M5.{pid}",
     )
 
 
@@ -1147,6 +1167,8 @@ def _wall(
                 bars=bars,
                 checks_ok=ok and bars.fits,
                 steel_kg=kg,
+                part="wall",
+                step=f"M5.{pid}",
             )
         )
     # 9.3.2 vertical bending at the base
@@ -1216,6 +1238,7 @@ def _wall(
         PI * d_mean * geom.Hp_m,
         2,
         f"Mu = {mu:.1f} kNm/m",
+        "wall",
     )
     # base radial shear (fixed base): bottom ring tension and wall shear check
     coef_v = rec(
@@ -1358,6 +1381,7 @@ def _bottom(
             area,
             2,
             f"Mu = {f.M_span_u:.1f} kNm/m",
+            "bottom_slab",
         ),
         _rect_element(
             rec,
@@ -1373,6 +1397,7 @@ def _bottom(
             area,
             2,
             f"Mu = {f.M_sup_u:.1f} kNm/m",
+            "bottom_slab",
         ),
     ]
     ok = _tau(rec, cx, "SLAB", sec, "bottom slab at the shaft", f.V_u, t - c, "slab")
@@ -1618,6 +1643,8 @@ def _shaft(
         bars=bars,
         checks_ok=ok and bars.fits and fits,
         steel_kg=kg,
+        part="shaft",
+        step="M5.SHAFT",
     )
     return d, as_cap
 

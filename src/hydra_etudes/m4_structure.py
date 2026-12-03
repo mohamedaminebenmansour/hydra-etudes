@@ -14,7 +14,8 @@
      checked against Rayleigh (33/140), its difference with M3 reported.
   4. Top displacement under wind (ELS, FULL): analytic cantilever superposition, always
      (also in the design loop, fe=False), delta <= H/500 (H = tower height); PyNite
-     displacement cross-checked against it.
+     displacement cross-checked against it. PyNite deformed shape of every combination
+     (horizontal displacement and rotation per section) for the drawing of the Studio.
   5. Tables + PNG diagrams of N, V, M along the height (whenever out_dir is given).
 Note sections 9.5.1-9.5.4 (support = shaft).
 
@@ -74,6 +75,16 @@ class FECheckRow(BaseModel):
     max_diff_pct: float
 
 
+class DeformedRow(BaseModel):
+    """Elastic deformed shape (PyNite, linear): horizontal displacement and slope du/dz."""
+
+    combination: str
+    case: Case
+    z_m: float
+    u_m: float
+    slope_rad: float
+
+
 class Reaction(BaseModel):
     combination: str
     case: Case
@@ -96,6 +107,7 @@ class StructureResult(BaseModel):
     fe_check: list[FECheckRow] = []
     fe_max_diff_pct: float | None = None
     reactions: list[Reaction] = []
+    deformed: list[DeformedRow] = []
     pdelta_amplification: dict[str, float] = {}  # "ELU2_FULL" -> M_PDelta / M_linear
     T_fe_empty_s: float | None = None  # PyNite, M3 lumped mass (spec model, checked vs M3)
     T_fe_full_s: float | None = None
@@ -490,6 +502,38 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
               "dd <= tol", abs(d_fe - delta_an) / delta_an * 100 if delta_an else 0.0,
               scfg["fe_tolerance_pct"], "%", "dd", "tol")  # fmt: skip
 
+    # deformed shape per combination (read before P-Delta, which replaces the node results)
+    def moved(k: int, combo: str, dof: str) -> float:
+        return float(getattr(fem.nodes[f"N{k}"], dof)[combo])
+
+    deformed: list[DeformedRow] = []
+    for c in combos:
+        for case in CASES:
+            g_e = c["E"] if model.seis else 0.0
+
+            def parts(k: int, dof: str, c: Any = c, case: Case = case, g_e: float = g_e,
+                      ) -> tuple[float, float, float]:  # fmt: skip
+                """Wind (factored), seismic impulsive and convective (unfactored)."""
+                return (moved(k, f"{c['name']}_{case}", dof),
+                        moved(k, f"EI_{case}", dof) if g_e else 0.0,
+                        moved(k, "EC_FULL", dof) if g_e and case == "FULL" else 0.0)  # fmt: skip
+
+            for k, z in enumerate(zs):
+                u, slope = (abs(w) + g_e * math.hypot(i, cv)
+                            for w, i, cv in (parts(k, "DX"), parts(k, "RZ")))  # fmt: skip
+                deformed.append(DeformedRow(combination=c["name"], case=case, z_m=z, u_m=u,
+                                            slope_rad=slope))  # fmt: skip
+            d_w, d_i, d_c = parts(len(xs) - 1, "DX")
+            rec(f"DEF.{c['name']}.{case}", "9.5.4",
+                f"Top displacement by PyNite ({c['name']} {case})",
+                "d = abs(d_W) + gE * sqrt(d_i^2 + d_c^2)",
+                {"d_W": d_w, "gE": g_e, "d_i": d_i, "d_c": d_c},
+                lambda d_W, gE, d_i, d_c: abs(d_W) + gE * math.hypot(d_i, d_c), "m",
+                reference="PyNite linear analysis",
+                note="top of the deformed shape; d_W: factored wind, d_i, d_c: seismic impulsive "
+                "and convective (SRSS, as the forces). Seismic: under the design forces, not "
+                "multiplied by the behaviour factor q")  # fmt: skip
+
     # P-Delta on the FULL wind combinations
     pdelta: dict[str, float] = {}
     if scfg["pdelta"]:
@@ -566,7 +610,8 @@ def _analyze_shaft(geom: Geometry, loads: LoadsResult, *, out_dir: Path | None,
         support_type="shaft", z_base_m=model.z_b, z_top_m=model.z_t, L_m=L,
         A_m2=model.A, I_m4=per.I_m4, sections_z_m=zs, table=table, base=base,
         fe_check=checks, fe_max_diff_pct=worst.max_diff_pct, reactions=reactions,
-        pdelta_amplification=pdelta, T_fe_empty_s=t_lump["EMPTY"], T_fe_full_s=t_lump["FULL"],
+        deformed=deformed, pdelta_amplification=pdelta,
+        T_fe_empty_s=t_lump["EMPTY"], T_fe_full_s=t_lump["FULL"],
         T_fe_dist_empty_s=t_dist["EMPTY"], T_fe_dist_full_s=t_dist["FULL"],
         T_analytic_empty_s=t_an["EMPTY"], T_analytic_full_s=t_an["FULL"],
         period_diff_empty_pct=diffs["EMPTY"], period_diff_full_pct=diffs["FULL"],

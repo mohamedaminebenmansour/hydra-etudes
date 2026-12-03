@@ -158,3 +158,13 @@ def test_not_converged_is_reported(geo_loads):
     res, t = m6.run(g, loads, 200.0, cfgs={"foundation": fc})
     assert not res.converged and not res.all_ok
     assert len(res.iterations) == 3
+
+
+def test_stabilising_moment(demo):
+    """M_stab = N Dr / 2 about the raft edge, only where overturning is checked; FS = M_stab / M."""
+    res, t = demo
+    r = _row(res, "ACC2", "FULL")
+    assert r.m_stab_knm == pytest.approx(r.N_kn * 14.20 / 2, rel=REL)
+    assert r.fs_overturning == pytest.approx(r.m_stab_knm / r.M_knm)
+    assert t.get("M6.STAB.ACC2.FULL.M_stab").value == pytest.approx(r.m_stab_knm)
+    assert _row(res, "ELU2", "FULL").m_stab_knm is None

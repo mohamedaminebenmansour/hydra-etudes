@@ -47,6 +47,7 @@ class SoilRow(BaseModel):
     sigma_34_kpa: float
     sigma_ref_kpa: float  # value compared with q (sigma_34, sigma_max or N / A')
     q_allowed_kpa: float
+    m_stab_knm: float | None  # N Dr / 2 about the raft edge, when overturning is checked
     fs_overturning: float | None
     fs_sliding: float | None
     ok_pressure: bool
@@ -143,6 +144,7 @@ def _evaluate(
                 sigma_34_kpa=s34,
                 sigma_ref_kpa=s_ref,
                 q_allowed_kpa=q,
+                m_stab_knm=n * dr / 2 if fs_o is not None else None,
                 fs_overturning=fs_o,
                 fs_sliding=fs_s,
                 ok_pressure=ok_p,
@@ -272,6 +274,16 @@ def _record_row(
     )
     if r.fs_overturning is not None:
         sid = f"STAB.{c.name}.{c.case}"
+        rec(
+            f"{sid}.M_stab",
+            "10.3",
+            f"Stabilising moment about the raft edge ({tag})",
+            "M_stab = N * Dr / 2",
+            {"N": n, "Dr": dr},
+            lambda N, Dr: N * Dr / 2,
+            "kNm",
+            note="numerator of FS, to be compared with M",
+        )
         fs_o = rec(
             f"{sid}.FS_o",
             "10.3",
@@ -536,6 +548,7 @@ def run(
             area,
             2,
             f"Mu = {f.M_sup_u:.1f} kNm/m",
+            "raft",
         ),
         _rect_element(
             rec,
@@ -551,6 +564,7 @@ def run(
             area,
             2,
             f"Mu = {f.M_span_u:.1f} kNm/m",
+            "raft",
         ),
     ]
     tau_ok = _tau(rec, cx, "RAFT", sec, "raft at the shaft", f.V_u, t_r - c_f, "slab")

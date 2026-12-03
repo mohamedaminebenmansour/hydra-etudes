@@ -83,3 +83,30 @@ export function mountPlayer(box, { max, start, rate, unit = "h", step = 1, speed
     stop: () => cancelAnimationFrame(frame),
   };
 }
+
+/** Transition between two states: draw(k) with k from 0 to 1 (ease-out), or only draw(1) without motion.
+ *  Returns a function that stops it. */
+export function tween(draw, ms = 400) {
+  if (reducedMotion()) {
+    draw(1);
+    return () => {};
+  }
+  let frame = 0;
+  let start = null;
+  const tick = (now) => {
+    start ??= now;
+    const u = Math.min((now - start) / ms, 1);
+    draw(1 - (1 - u) ** 3);
+    if (u < 1) frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(frame);
+}
+
+/** Function mix(k): every number of `from` moves to the one of `to` (same keys, arrays allowed). */
+export const between = (from, to) => (k) =>
+  Object.fromEntries(Object.entries(to).map(([key, end]) => {
+    const start = from[key];
+    const at = (a, b) => a + (b - a) * k;
+    return [key, Array.isArray(end) ? end.map((b, i) => at(start[i], b)) : at(start, end)];
+  }));

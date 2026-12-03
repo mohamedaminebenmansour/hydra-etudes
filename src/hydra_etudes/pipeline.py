@@ -104,10 +104,16 @@ def run_study(
         "files": {},
     }
     t0 = time.perf_counter()
-    r8, s8 = m8.cost(m8.quantities(results), load_config("costs"))
-    results["M8"] = dump(r8)
+    q = m8.quantities(results)
+    r8, s8 = m8.cost(q, load_config("costs"))
+    ratios, ratio_total, s_ratio = m8.steel_ratios(q)
+    results["M8"] = {
+        **dump(r8),
+        "steel_ratios": [dump(r) for r in ratios],
+        "ratio_kg_m3": ratio_total,
+    }
     results["meta"]["module_runtime_s"]["M8"] = time.perf_counter() - t0
-    trace.add(*s8)
+    trace.add(*s8, *s_ratio)
     study = StudyResult(inputs=p, trace=trace, results=results)
     if out is not None:
         write_outputs(study, out)

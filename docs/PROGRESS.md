@@ -1,14 +1,14 @@
 # PROGRESS
-## Status (2026-12-03): modules 1-9 + pipeline + Streamlit app + Studio (4 of 6), pytest 275 passed
+## Status (2026-12-03): modules 1-9 + pipeline + Streamlit app + Studio (5 of 6), pytest 280 passed
 ## Done (validator PASS ref_01-04, AUDIT.md: no H/M open)
 - T0-T10: M1-M9, M1b, design_loop, pipeline, `validate`, `streamlit run src/hydra_etudes/app.py`, ui_data.py.
-- T11 realistic demo (docs/DEMO_DECISIONS.md) + `python -m hydra_etudes demo`: 1102 steps,
+- T11 realistic demo (docs/DEMO_DECISIONS.md) + `python -m hydra_etudes demo`: 1134 steps,
   106 checks, 0 fail, 4.4 s, raft 8.45 m (was 14.20), needed volume 92.2 m3.
-- Studio 1-2: `python -m hydra_etudes studio` (api.py, serialize.py = JSON contract); studio/ shell, inspector,
-  Projet, Vue d'ensemble, Vérifications; other steps = views/module.js (grey state + checks).
-- Studio 3: views Hydraulique (24 h balance + tank, levels, pipes) and EPANET (animated map, gauge, curves,
-  hourly table, .inp). Shared: views/parts.js, viz/player.js, charts.js (Plotly), diagrams.js (SVG + buttons).
-- Studio 4: Géométrie (section.js + 3D, hover via data-element), Charges (weights, wind, housner.js, combinations).
+- Studio 1-2: `python -m hydra_etudes studio` (api.py, serialize.py = JSON contract); shell, inspector, checks, module.js.
+- Studio 3-4: Hydraulique, EPANET, Géométrie, Charges. Shared: parts.js, player.js, charts.js (Plotly), diagrams.js (SVG).
+- Studio 5: Structure (shaft.js), Ferraillage (rebar.js), Fondation (soil.js). Shared: comboBar, gauges (parts.js),
+  tween (player.js). Added for the drawings, used by no check: M4.DEF (PyNite shape, before P-Delta), M6 M_stab,
+  As_prov of slabs/raft, M8.RATIO (note 11.7), LOOP `raft` (diameters tried). Steel rows have `part` and `step`.
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
 - substituted: floats 3 s.f. half-up, ints as-is, `×`, `≤`, `≥`; cm² display 2 dec.
@@ -18,8 +18,7 @@
 - M6: ELS/ELU sigma 3/4 <= q_adm, e <= Dr/8, s_min >= 0; ACC partial uplift, N/A' (EC7), e <= Dr/4.
 - Demo: P0 900, fire 30 m3, ag 0.10 g. Former values pinned for old tests in tests/conftest.py.
 - Loop: failing check prefix -> dimension (+step); raft fed back to M2; final run full PyNite. Server: api.CloseAfterClient (WinError 10054).
-- Outputs: writers read only StudyResult + config/outputs.yaml; note chapter = first number of section.
-- Excel: values + formulas. DXF: units m, schematic rebar. App: texts in config/ui_fr.yaml. Cost = DEMO prices (costs.yaml, TND), M8.COST.*.
+- Outputs: writers read only StudyResult + config/outputs.yaml. Excel: values + formulas. DXF: units m, schematic rebar. App: texts in config/ui_fr.yaml. Cost = DEMO prices (costs.yaml, TND), M8.COST.*.
 - Studio JSON: engine units (meta.units), EPANET flow L/s, 24 values (t = 24 h dropped), keys
   `ELU2_FULL`; extra keys: design_loop, cost, files (urls with ?slug=), watermark.
   Errors: {detail: [French]} 422 / 501 (columns) / 500. demo_assumptions = YAML comments "DEMO".
@@ -35,5 +34,6 @@
 - Raft steel uses ELU/ELS only: add ACC design (seismic needs 14-23 cm2/m, 15.4 provided).
 - Demo network: 25 of 26 pipes < 0.5 m/s at peak (DN 90 minimum): shown « lente », no check.
   M1b puts the tank at Cr, not at the given tower height: a tower too low still passes EPANET (only M1 fails).
-- Studio 5 (NEXT_STEPS.md); French titles for non-check steps; traced steps for total steel/concrete.
+- Studio 6 (NEXT_STEPS.md); French titles for non-check steps; traced steps for total steel/concrete.
+- To review: bottom slab 265 kg/m3 (7 HA25/ml, 0.25 m thick); no hoop steel in the freeboard.
 - ai_layer (text -> ProjectInput); cover fields (owner, location) in ProjectInput?
