@@ -560,6 +560,8 @@ def build(study: StudyResult, cfg: Mapping[str, Any] | None = None) -> DocxDocum
         doc.add_heading(f"{ch} {names[ch]}", level=1)
         if ch in CHAPTER_TABLES and ch in (2, 4):  # descriptive data before the steps
             CHAPTER_TABLES[ch](doc, study)
+        if ch == SUMMARY_CHAPTER:  # 11.1-11.5, then the traced steps (11.6 cost)
+            _summary(doc, study, cfg)
         for section, steps in grouped.get(ch, {}).items():
             if ch != SUMMARY_CHAPTER or section:
                 doc.add_heading(f"{section} {secs.get(section, '')}".strip(), level=2)
@@ -567,8 +569,6 @@ def build(study: StudyResult, cfg: Mapping[str, Any] | None = None) -> DocxDocum
                 _write_step(doc, s)
         if ch in CHAPTER_TABLES and ch not in (2, 4):  # result tables after the steps
             CHAPTER_TABLES[ch](doc, study)
-        if ch == SUMMARY_CHAPTER:
-            _summary(doc, study, cfg)
     return doc
 
 

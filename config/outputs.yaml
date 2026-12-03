@@ -86,6 +86,7 @@ sections:                   # sub-headings of the note (CalcStep.section)
   "10.2": "Soil pressure and eccentricity"
   "10.3": "Overturning"
   "10.4": "Sliding"
+  "11.6": "Cost estimate (concrete and steel only, DEMO unit prices)"
 
 drawing:
   layers:                   # exactly 6 layers (spec_outputs §2); ACI colour

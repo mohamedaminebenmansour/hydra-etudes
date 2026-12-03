@@ -29,6 +29,8 @@ CONFIG_NAMES = (
     "rc_design",
     "foundation",
     "outputs",
+    "costs",
+    "ui_fr",
 )
 
 

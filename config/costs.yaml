@@ -1,0 +1,13 @@
+# =====================================================================
+# costs.yaml — DEMO VALUES. Prototype only, NOT a quotation.
+# Unit prices of the structural works (supply + placing). TO CONFIRM with
+# the contractor. Excluded: formwork, earthworks, waterproofing, pipes,
+# equipment, site installation, taxes.
+# =====================================================================
+meta:
+  status: DEMO
+
+currency: TND
+unit_prices:
+  concrete_per_m3: 350.0       # DEMO: reinforced concrete C25/30, supplied and placed
+  steel_per_kg: 4.5            # DEMO: HA bars, supplied, cut, bent and placed

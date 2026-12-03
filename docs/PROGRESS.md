@@ -1,6 +1,6 @@
 # PROGRESS
 
-## Status (2026-11-30): modules 1-9 + pipeline done, pytest 223 passed
+## Status (2026-12-03): modules 1-9 + pipeline + Streamlit app done, pytest 235 passed
 - Validator PASS (ref_01-04), AUDIT.md: no H/M open.
 
 ## Done
@@ -12,6 +12,7 @@
   quantities.xlsx, rapport_epanet.xlsx, structure_results.xlsx, note_de_calcul.docx,
   epanet/, figures/). m7_drawing (ezdxf, 6 layers), m8_quantities, report_xlsx, m9_report.
   Demo full study 5.6 s, 1101 steps, 110 checks (2 fail: M1 volume 100 < 293 m3, fire level).
+- T10 app: `streamlit run src/hydra_etudes/app.py` (French), ui_data.py (view models), cost M8.
 
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
@@ -29,9 +30,10 @@
   Watermark = VML in header; TOC field (updated by Word on opening).
 - Excel: data as values, derived columns/totals/status as formulas (fullCalcOnLoad).
 - DXF: units m, dimlfac = 1; rebar schematic at config covers; section + raft plan.
-- ezdxf/openpyxl/python-docx installed in .venv (were in pyproject, missing in venv).
+- App: app.py renders only; labels, demo inputs, translations in config/ui_fr.yaml.
+- Cost = concrete + steel x DEMO prices (costs.yaml, TND), traced M8.COST.*, note 11.6.
 
 ## Next
-- Engineer to confirm: wall base tables, watertightness 1.1 ft28, raft 14.2 m.
-- Cover fields (owner, location, checker) in outputs.yaml: add to ProjectInput?
-- Streamlit UI + ai_layer (text -> ProjectInput).
+- To confirm: prices in costs.yaml (350 TND/m3, 4.5 TND/kg are placeholders),
+  wall base tables, watertightness 1.1 ft28, raft 14.2 m.
+- ai_layer (text -> ProjectInput); cover fields (owner, location) in ProjectInput?

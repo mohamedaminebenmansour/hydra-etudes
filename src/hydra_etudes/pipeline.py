@@ -16,6 +16,7 @@ from typing import Any
 from hydra_etudes import design_loop as dl
 from hydra_etudes import m1_hydraulics as m1
 from hydra_etudes import m1b_epanet as m1b
+from hydra_etudes import m8_quantities as m8
 from hydra_etudes.codes import bael91
 from hydra_etudes.config import load_config
 from hydra_etudes.models import ProjectInput, StudyResult
@@ -94,6 +95,9 @@ def run_study(
         "meta": {"date": date or _dt.date.today().isoformat(), "slug": slugify(p.project_name)},
         "files": {},
     }
+    r8, s8 = m8.cost(m8.quantities(results), load_config("costs"))
+    results["M8"] = dump(r8)
+    trace.add(*s8)
     study = StudyResult(inputs=p, trace=trace, results=results)
     if out is not None:
         write_outputs(study, out)

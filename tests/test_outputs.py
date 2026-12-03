@@ -11,7 +11,7 @@ import pytest
 from hydra_etudes import m9_report as m9
 from hydra_etudes.config import load_config
 from hydra_etudes.m7_drawing import LAYERS
-from hydra_etudes.m8_quantities import quantities
+from hydra_etudes.m8_quantities import Quantities, cost, quantities
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import run_study, slugify
 from hydra_etudes.trace import check, step
@@ -71,7 +71,7 @@ def test_pipeline_writes_all_files(study):
 
 def test_trace_has_every_module_and_materials(study):
     st, _ = study
-    assert set(st.trace.modules()) == {"M1", "M1b", "M2", "M3", "M4", "M5", "M6", "LOOP"}
+    assert set(st.trace.modules()) == {"M1", "M1b", "M2", "M3", "M4", "M5", "M6", "LOOP", "M8"}
     assert st.trace.get("M5.MAT.fbu").section == "4"
     # hand: fbu = 0.85 * 25 / (1.0 * 1.5) = 14.17 MPa
     assert st.trace.get("M5.MAT.fbu").value == pytest.approx(14.17, rel=REL)
@@ -168,6 +168,18 @@ def test_quantities_hand(study):
         st.results["M5"]["steel_total_kg"] + st.results["M6"]["steel_kg"], rel=1e-9
     )
     assert q.ratio_kg_m3 == pytest.approx(q.steel_kg / hand, rel=REL)
+
+
+def test_cost_hand(study):
+    """10 m3 * 350 + 1000 kg * 4.5 = 3500 + 4500 = 8000."""
+    q = Quantities(concrete=[], steel=[], concrete_m3=10.0, steel_kg=1000.0)
+    prices = {"concrete_per_m3": 350.0, "steel_per_kg": 4.5}
+    r, steps = cost(q, {"currency": "TND", "unit_prices": prices})
+    assert (r.cost_concrete, r.cost_steel) == pytest.approx((3500.0, 4500.0))
+    assert r.cost_total == pytest.approx(8000.0)
+    assert [s.id for s in steps] == ["M8.COST.concrete", "M8.COST.steel", "M8.COST.total"]
+    st, _ = study
+    assert st.results["M8"]["cost_total"] == st.trace.get("M8.COST.total").value
 
 
 def test_quantities_xlsx_formulas(study):

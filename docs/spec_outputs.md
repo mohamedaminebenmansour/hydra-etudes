@@ -50,6 +50,9 @@ used by the note). Workbook `quantities.xlsx`:
   [kg/m3] `=steel/concrete`, per group `=SUMIF(...)`: all formulas pointing to
   the two sheets.
 
+- `cost(quantities, costs.yaml) -> (CostResult, steps)`: concrete + steel only, DEMO unit
+  prices; ids `M8.COST.*`, section 11.6, `results["M8"]`.
+
 ## 4. report_xlsx
 - `rapport_epanet.xlsx`: `Summary` (inputs + `=MIN/MAX/COUNTIF` over the node
   sheets with Pmin/Pmax), `Nodes_peak`, `Nodes_min` (status column

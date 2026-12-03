@@ -7,6 +7,7 @@ steel weights). The workbook keeps the data as values and every derived figure
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 
 from hydra_etudes.models import StudyResult
 from hydra_etudes.report_xlsx import new_workbook, write_table
+from hydra_etudes.trace import CalcStep, Recorder
 
 
 class ConcreteRow(BaseModel):
@@ -77,6 +79,33 @@ def quantities(results: dict[str, Any]) -> Quantities:
         concrete_m3=sum(r.volume_m3 for r in concrete),
         steel_kg=sum(r.steel_kg for r in steel),
     )
+
+
+class CostResult(BaseModel):
+    currency: str
+    concrete_m3: float
+    steel_kg: float
+    cost_concrete: float
+    cost_steel: float
+    cost_total: float
+
+
+def cost(q: Quantities, cfg: Mapping[str, Any]) -> tuple[CostResult, list[CalcStep]]:
+    """Cost of concrete + steel with the unit prices of costs.yaml (spec_outputs §3)."""
+    cur, prices = cfg["currency"], cfg["unit_prices"]
+    rec = Recorder("M8", default_reference="costs.yaml unit_prices (DEMO)")
+    c_c = rec("COST.concrete", "11.6", "Cost of concrete", "C_c = V_c * p_c",
+              {"V_c": q.concrete_m3, "p_c": prices["concrete_per_m3"]},
+              lambda V_c, p_c: V_c * p_c, cur)  # fmt: skip
+    c_s = rec("COST.steel", "11.6", "Cost of steel", "C_s = M_s * p_s",
+              {"M_s": q.steel_kg, "p_s": prices["steel_per_kg"]},
+              lambda M_s, p_s: M_s * p_s, cur)  # fmt: skip
+    total = rec("COST.total", "11.6", "Cost of concrete and steel", "C = C_c + C_s",
+                {"C_c": c_c, "C_s": c_s}, lambda C_c, C_s: C_c + C_s, cur,
+                note="Excluded: formwork, earthworks, waterproofing, pipes, equipment, "
+                     "site installation, taxes.")  # fmt: skip
+    return CostResult(currency=cur, concrete_m3=q.concrete_m3, steel_kg=q.steel_kg,
+                      cost_concrete=c_c, cost_steel=c_s, cost_total=total), rec.steps  # fmt: skip
 
 
 def write_xlsx(study: StudyResult, path: Path) -> Path:

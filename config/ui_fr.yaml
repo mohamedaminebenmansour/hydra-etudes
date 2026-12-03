@@ -1,0 +1,133 @@
+# =====================================================================
+# ui_fr.yaml — French display texts and demo inputs of the Streamlit app.
+# No engineering coefficient here.
+# =====================================================================
+meta:
+  status: DEMO
+
+demo_project:                  # default values of the form
+  project_name: "Démo Château 100 m3"
+  population: 2500
+  dotation_l_per_day: 120.0
+  tank_volume_m3: 100.0
+  tower_height_m: 20.0
+  ground_level_m: 100.0
+  critical_user_level_m: 105.0
+  support_type: shaft
+  soil_q_adm_kpa: 200.0
+  wind_q_kpa: 0.7
+  seismic_ag_g: 0.15
+  soil_class: B
+
+fields:                        # ProjectInput field -> form label
+  project_name: "Nom du projet"
+  population: "Population (habitants)"
+  dotation_l_per_day: "Dotation (L/hab/jour)"
+  tank_volume_m3: "Volume utile de la cuve (m³)"
+  tower_height_m: "Hauteur sol – fond de cuve (m)"
+  ground_level_m: "Cote du terrain (m)"
+  critical_user_level_m: "Cote de l'usager critique (m)"
+  support_type: "Type de support"
+  soil_q_adm_kpa: "Contrainte admissible du sol (kPa)"
+  wind_q_kpa: "Pression de vent (kPa)"
+  seismic_ag_g: "Accélération sismique (fraction de g)"
+  soil_class: "Classe de sol (EN 1998-1)"
+
+support_types:
+  shaft: "Fût en béton armé"
+  columns: "Poteaux (prévu en v2)"
+
+errors:                        # pydantic error type -> message
+  greater_than: "doit être supérieur à {gt}"
+  greater_than_equal: "doit être supérieur ou égal à {ge}"
+  string_too_short: "est obligatoire"
+  value_error: "La cote de l'usager critique doit être inférieure à la cote du fond de cuve."
+  default: "valeur non valide"
+
+modules:
+  M1: "Hydraulique"
+  M1b: "EPANET"
+  M2: "Géométrie"
+  M3: "Charges et séisme"
+  M4: "Structure du fût"
+  M5: "Ferraillage"
+  M6: "Fondation"
+
+cases: {FULL: "cuve pleine", EMPTY: "cuve vide"}
+
+pipe_roles:
+  inlet: "Adduction"
+  outlet: "Distribution"
+  overflow: "Trop-plein"
+  drain: "Vidange"
+
+# [regex on the full engine text, French replacement]; first match wins
+elements:
+  - ['roof slab', 'Dalle de couverture']
+  - ['dome.*|roof.*', 'Couverture']
+  - ['top ring beam', 'Ceinture supérieure']
+  - ['bottom ring beam', 'Ceinture inférieure']
+  - ['wall hoop band (\d+)', 'Voile, cerces, bande \1']
+  - ['wall vertical \(base\)', 'Voile, aciers verticaux (pied)']
+  - ['bottom slab \(bottom face\)', 'Dalle de fond (nappe inférieure)']
+  - ['bottom slab \(top face\)', 'Dalle de fond (nappe supérieure)']
+  - ['shaft \(vertical, per m of circumference\)', 'Fût, aciers verticaux']
+  - ['raft \(bottom face\)', 'Radier (nappe inférieure)']
+  - ['raft \(top face\)', 'Radier (nappe supérieure)']
+
+check_titles:
+  - ['Given tank volume covers the need', 'Le volume donné couvre le besoin']
+  - ['Given tower height gives the minimum pressure', 'La hauteur donnée assure la pression minimale']
+  - ['Fire reserve fits in the tank', "La réserve incendie tient dans la cuve"]
+  - ['Minimum velocity — inlet pipe', "Vitesse minimale, conduite d'adduction"]
+  - ['Maximum velocity — inlet pipe', "Vitesse maximale, conduite d'adduction"]
+  - ['Minimum velocity — outlet pipe', 'Vitesse minimale, conduite de distribution']
+  - ['Maximum velocity — outlet pipe', 'Vitesse maximale, conduite de distribution']
+  - ['Lowest pressure in the network', 'Pression la plus faible du réseau']
+  - ['Highest pressure in the network', 'Pression la plus forte du réseau']
+  - ['Highest velocity in the network', 'Vitesse la plus forte du réseau']
+  - ['Tank never empty', 'La cuve ne se vide jamais']
+  - ['Tank never overflows', 'La cuve ne déborde jamais']
+  - ['Useful volume covers the required volume', 'Le volume utile couvre le volume demandé']
+  - ['Sloshing wave within the freeboard', 'La vague de ballottement reste dans la revanche']
+  - ['Top displacement under wind \((.*)\)', 'Déplacement en tête sous vent (\1)']
+  - ['PyNite base forces equal the statics', 'Efforts en pied : PyNite égal à la statique']
+  - ['PyNite top displacement equals the analytic value', 'Déplacement en tête : PyNite égal au calcul analytique']
+  - ['PyNite period vs M3 .* \((.*)\)', 'Période PyNite comparée à T = 2π√(m/K) (\1)']
+  - ['PyNite distributed-mass period vs Rayleigh \((.*)\)', 'Période PyNite (masse répartie) comparée à Rayleigh (\1)']
+  - ['No compression steel needed', 'Aciers comprimés non nécessaires']
+  - ['Concrete compression, ELS', 'Compression du béton, ELS']
+  - ['Hoop steel provided band (\d+)', 'Cerces mises en place, bande \1']
+  - ['Hoop steel stress band (\d+), ELS \((.*)\)', 'Contrainte des cerces, bande \1, ELS (\2)']
+  - ['Watertightness band (\d+)', 'Étanchéité, bande \1']
+  - ['wall base: shear stress', 'Pied du voile : contrainte de cisaillement']
+  - ['bottom slab at the shaft: shear stress', 'Dalle de fond au droit du fût : contrainte de cisaillement']
+  - ['top ring beam: steel provided', 'Ceinture supérieure : aciers mis en place']
+  - ['top ring beam: steel stress, ELS \((.*)\)', 'Ceinture supérieure : contrainte des aciers, ELS (\1)']
+  - ['top ring beam: shear stress', 'Ceinture supérieure : contrainte de cisaillement']
+  - ['bottom ring beam: steel provided', 'Ceinture inférieure : aciers mis en place']
+  - ['bottom ring beam: steel stress, ELS \((.*)\)', 'Ceinture inférieure : contrainte des aciers, ELS (\1)']
+  - ['bottom ring beam: shear stress', 'Ceinture inférieure : contrainte de cisaillement']
+  - ['Shaft bending capacity', 'Résistance du fût en flexion composée']
+  - ['Shear stress limit', 'Contrainte de cisaillement du fût']
+  - ['Soil pressure, governing \((.*)\)', 'Contrainte du sol, cas déterminant (\1)']
+  - ['Eccentricity, governing \((.*)\)', 'Excentricité, cas déterminant (\1)']
+  - ['Overturning, governing \((.*)\)', 'Renversement, cas déterminant (\1)']
+  - ['Sliding, governing \((.*)\)', 'Glissement, cas déterminant (\1)']
+  - ['Soil pressure \((.*)\)', 'Contrainte du sol (\1)']
+  - ['No uplift \((.*)\)', 'Pas de soulèvement (\1)']
+  - ['Eccentricity \((.*)\)', 'Excentricité (\1)']
+  - ['Overturning \((.*)\)', 'Renversement (\1)']
+  - ['Sliding \((.*)\)', 'Glissement (\1)']
+  - ['raft at the shaft: shear stress', 'Radier au droit du fût : contrainte de cisaillement']
+  - ['Punching under the shaft', 'Poinçonnement sous le fût']
+
+downloads:                     # StudyResult file kind -> label, MIME type
+  note: ["Note de calcul (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+  quantities: ["Métré (.xlsx)", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]
+  epanet: ["Rapport EPANET (.xlsx)", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]
+  structure: ["Résultats de structure (.xlsx)", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]
+  drawing: ["Plan du château (.dxf)", "image/vnd.dxf"]
+  M1b_inp: ["Modèle EPANET (.inp)", "text/plain"]
+  results: ["Résultats (.json)", "application/json"]
+  trace: ["Trace de calcul (.json)", "application/json"]
