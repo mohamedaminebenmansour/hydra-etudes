@@ -27,3 +27,14 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   2. Fixed M5 wall band `ok`, stored as text "True"/"False" (a failing band would have displayed as passing).
   3. OPEN: M1 levels always use the config water depth 3.55 m, M2/EPANET the real geometry: levels are inconsistent for
      volumes other than the 100 m3 demo (500 m3: overflow 123.55 m in M1 vs 126.15 m). fastapi/uvicorn are not in CLAUDE.md's library list.
+
+## Studio 2: shell, pipeline animation, 3D tower, checks, inspector
+- Status: GREEN (0 fix attempts)
+- Tests: 270 passed | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 106 checks, 0 fail, 1099 steps | Raft: 8.45 m | Run time: 4.6 s
+- Files: studio/index.html, studio/css/*, studio/js/** (new), src/hydra_etudes/trace_links.py (new), tests/test_trace_links.py (new),
+  src/hydra_etudes/{api,serialize}.py, config/ui_fr.yaml, tests/test_api.py, docs/PROGRESS.md
+- Summary:
+  1. Shell, Projet, Vue d'ensemble, Vérifications and inspector; sub-agent checked them in headless Edge at 1440x900 (no real GPU, 60 fps not measured).
+  2. Inspector input links are matched by value (about 1690 of 4848 inputs linked), since the engine stores no source ids: a wrong link is possible.
+  3. OPEN for engineer: two demo margins are almost zero: tower height 0.0 % (20 m for 20 m), shaft bending 0.009 % (8596 / 8597 kNm).

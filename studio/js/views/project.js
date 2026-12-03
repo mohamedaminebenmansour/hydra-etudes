@@ -1,0 +1,164 @@
+// Projet: ProjectInput form, run, and replay of the pipeline with the measured times.
+
+import { runStudy } from "../api.js";
+import { STATUS, duration, html, number, reducedMotion } from "../format.js";
+import { setStudy, state } from "../state.js";
+
+const REPLAY_MS = 2600; // length of the whole replay
+const MIN_STEP_MS = 140; // a module of a few ms must still be seen
+const PAUSE_MS = 500; // before the overview opens
+
+const FIELD_GROUPS = [
+  ["Projet", ["project_name", "support_type"]],
+  ["Besoins en eau", ["population", "dotation_l_per_day", "tank_volume_m3"]],
+  ["Implantation", ["tower_height_m", "ground_level_m", "critical_user_level_m"]],
+  ["Sol, vent et séisme", ["soil_q_adm_kpa", "soil_class", "wind_q_kpa", "seismic_ag_g"]],
+];
+
+let root = null; // element of the mounted view, null elsewhere
+// phase: idle | computing | replay | done | error
+const run = { phase: "idle", started: 0, modules: null, done: 0, errors: [] };
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function mount(main) {
+  root = main;
+  main.innerHTML = html`
+    <h1 tabindex="-1">Projet</h1>
+    <p class="lead">Saisissez les données du château d'eau, puis lancez l'étude. Les valeurs proposées sont celles
+      de la démonstration.</p>
+    <div class="project-grid">
+      <form id="project-form" class="card" novalidate>
+        <div id="form-errors" class="errors" role="alert" hidden></div>
+        ${FIELD_GROUPS.map(([legend, fields]) => html`
+          <fieldset><legend>${legend}</legend><div class="fields">${fields.map(field)}</div></fieldset>`)}
+        <div class="field description">
+          <label for="description">Décrivez votre projet</label>
+          <textarea id="description" rows="2" disabled aria-describedby="description-hint"></textarea>
+          <p id="description-hint" class="hint">Bientôt : le formulaire sera rempli à partir d'un texte. Pour le moment,
+            utilisez les champs ci-dessus.</p>
+        </div>
+        <button type="submit" hidden></button><!-- lets the Enter key run the study -->
+      </form>
+      <section class="card" aria-labelledby="pipeline-title">
+        <h2 id="pipeline-title">Déroulement du calcul</h2>
+        <p id="run-state" role="status"></p>
+        <div id="run-bar" class="run-bar" hidden></div>
+        <ol id="pipeline" class="pipeline"></ol>
+      </section>
+    </div>`;
+  const form = main.querySelector("form");
+  form.addEventListener("input", () => { state.draft = read(form); });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submit();
+  });
+  paint();
+  return () => { root = null; };
+}
+
+function field(name) {
+  const { fields, support_types: supports, soil_classes: soils } = state.form;
+  const value = state.draft[name];
+  const id = `f-${name}`;
+  const options = { support_type: Object.entries(supports), soil_class: soils.map((c) => [c, c]) }[name];
+  const control = options
+    ? html`<select id="${id}" name="${name}">${options.map(([v, label]) => html`
+        <option value="${v}" ${v === value ? "selected" : ""} ${v === "columns" ? "disabled" : ""}>${label}</option>`)}</select>`
+    : name === "project_name"
+      ? html`<input id="${id}" name="${name}" value="${value}" autocomplete="off">`
+      : html`<input id="${id}" name="${name}" value="${value}" type="number" step="any" class="mono">`;
+  return html`<div class="field ${name}"><label for="${id}">${fields[name]}</label>${control}</div>`;
+}
+
+/** Form -> ProjectInput. An empty number is sent as null: the engine explains what is wrong. */
+function read(form) {
+  const out = {};
+  for (const [name, value] of new FormData(form)) {
+    const isNumber = typeof state.form.project[name] === "number";
+    out[name] = !isNumber ? value.trim() : value === "" ? null : Number(value);
+  }
+  return out;
+}
+
+export async function submit() {
+  if (run.phase === "computing" || run.phase === "replay") return;
+  const button = document.getElementById("run");
+  button.disabled = true;
+  Object.assign(run, { phase: "computing", started: performance.now(), modules: null, done: 0, errors: [] });
+  paint();
+  const clock = setInterval(paintState, 100);
+  try {
+    const study = await runStudy(state.draft);
+    clearInterval(clock);
+    Object.assign(run, { phase: "replay", modules: study.modules });
+    await replay();
+    run.phase = "done";
+    setStudy(study);
+    paint();
+    if (root) {
+      if (!reducedMotion()) await wait(PAUSE_MS);
+      if (root) location.hash = "#/ensemble";
+    }
+  } catch (error) {
+    if (!error.messages) throw error;
+    Object.assign(run, { phase: "error", errors: error.messages });
+    paint();
+  } finally {
+    clearInterval(clock);
+    button.disabled = false;
+  }
+}
+
+/** The answer comes in one piece: the modules are shown again one after the other. */
+async function replay() {
+  const total = run.modules.reduce((t, m) => t + (m.run_time_ms ?? 0), 0);
+  for (const m of run.modules) {
+    if (!root || reducedMotion()) break; // another view is open, or no motion wanted: final state
+    paint();
+    await wait(Math.max(MIN_STEP_MS, ((m.run_time_ms ?? 0) / total) * REPLAY_MS));
+    run.done += 1;
+  }
+  run.done = run.modules.length;
+}
+
+function paintState() {
+  const text = root?.querySelector("#run-state");
+  if (!text) return;
+  text.textContent = {
+    idle: "Le calcul n'est pas lancé.",
+    computing: "Le moteur calcule l'étude.",
+    replay: "Calcul terminé. Rejeu des modules ; les durées affichées sont mesurées par le moteur.",
+    done: "Étude terminée. Les durées affichées sont mesurées par le moteur.",
+    error: "L'étude n'a pas été calculée.",
+  }[run.phase];
+  if (run.phase === "computing") {
+    // hidden from screen readers: it would be read out ten times per second
+    text.insertAdjacentHTML("beforeend", String(html`
+      <span class="mono" aria-hidden="true">${number((performance.now() - run.started) / 1000, 1)} s</span>`));
+  }
+}
+
+function paint() {
+  if (!root) return;
+  paintState();
+  root.querySelector("#run-bar").hidden = run.phase !== "computing";
+  const errors = root.querySelector("#form-errors");
+  errors.hidden = !run.errors.length;
+  errors.innerHTML = html`${run.errors.map((m) => html`<p>${m}</p>`)}`;
+  if (run.errors.length) errors.scrollIntoView({ block: "nearest" });
+  const modules = run.modules ?? Object.entries(state.form.modules).map(([id, name]) => ({ id, name }));
+  root.querySelector("#pipeline").innerHTML = html`${modules.map((m, i) => {
+    const status = i < run.done ? m.status : run.phase === "replay" && i === run.done ? "running" : "pending";
+    const finished = i < run.done;
+    const checks = finished && m.checks_ok + m.checks_ko;
+    return html`
+      <li class="${status}">
+        <span class="dot ${status}"></span>
+        <span class="name">${m.name}</span>
+        <span class="checks">${checks ? `${m.checks_ok}/${checks} vérif.` : ""}</span>
+        <span class="status">${finished && status === "ok" ? "Terminé" : STATUS[status]}</span>
+        <span class="time mono">${finished ? duration(m.run_time_ms) : ""}</span>
+      </li>`;
+  })}`;
+}

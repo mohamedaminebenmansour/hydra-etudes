@@ -1,0 +1,34 @@
+/* Design tokens of Hydra Studio (spec_studio §3): light theme, one accent, 8 px grid. */
+:root {
+  --font: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --bg: #f4f5f6;
+  --surface: #ffffff;
+  --line: #d5d9de;
+  --ink: #1d242c;
+  --muted: #56606b;
+  --accent: #1c4f7c;
+  --accent-soft: #e7eef5;
+
+  /* colour language: the same meaning in every view */
+  --ok: #1a7245;
+  --ok-soft: #e6f3eb;
+  --error: #b02318;
+  --error-soft: #fbeae8;
+  --warning: #9a5300;
+  --warning-soft: #fbf0e0;
+  --off: #8b949e;
+  --water: #2c83c6;
+  --concrete: #c3c6c8;
+  --concrete-cut: #8f969c;
+  --steel: #96452f;
+  --soil: #b9aa8c;
+
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --radius: 6px;
+  --transition: 240ms ease-out;
+}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import mimetypes
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,10 @@ from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
-from hydra_etudes.serialize import to_contract, validation_contract
+from hydra_etudes.serialize import form_contract, to_contract, validation_contract
+
+# the Windows registry may say "text/plain", and browsers then refuse ES modules
+mimetypes.add_type("text/javascript", ".js")
 
 STUDIO_DIR = Path(__file__).resolve().parents[2] / "studio"
 log = logging.getLogger(__name__)
@@ -67,6 +71,10 @@ def create_app(
         path = validation_dir / "validation.json"  # shown if present, never generated here
         report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
         return JSONResponse(to_contract(study, report))
+
+    @app.get("/api/form")
+    def get_form() -> JSONResponse:
+        return JSONResponse(form_contract())
 
     @app.post("/api/study")
     def post_study(project: ProjectInput) -> JSONResponse:

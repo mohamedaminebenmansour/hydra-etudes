@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import threading
 import time
 from urllib.error import HTTPError
@@ -247,6 +248,56 @@ def test_static_page(server):
     status, headers, data = fetch(server[0] + "/")
     assert status == 200 and headers["Cache-Control"] == "no-cache"
     assert "PROTOTYPE – NE PAS UTILISER POUR EXÉCUTION" in data.decode("utf-8")
+
+
+def test_studio_files(server, demo):
+    """Every module is served as JavaScript, imports existing files, pins its CDN versions, and
+    names steps that the demo study really has."""
+    steps = {s["id"] for s in demo[0]["trace"]}
+    files = [p for p in api.STUDIO_DIR.rglob("*") if p.suffix in (".html", ".js", ".css")]
+    assert len(files) > 10
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for url in re.findall(r"https?://[^\s\"'`]+", text):
+            assert url.startswith("https://cdn.jsdelivr.net/npm"), (path.name, url)
+        for lib in re.findall(r"(?:npm|CDN\})/([^/\s]+)/", text):
+            assert re.fullmatch(r"[\w.-]+@\d+\.\d+\.\d+", lib), (path.name, lib)
+        if path.suffix == ".js":
+            status, headers, _ = fetch(f"{server[0]}/{path.relative_to(api.STUDIO_DIR).as_posix()}")
+            assert status == 200 and "javascript" in headers["Content-Type"]
+            for ref in re.findall(r'from "(\.[^"]+)"', text):
+                assert (path.parent / ref).is_file(), (path.name, ref)
+            named = set(re.findall(r'"(M\d+b?\.[A-Z]+\.\w+)"', text))
+            assert named <= steps, path.name
+
+
+def test_form(server):
+    status, _, data = fetch(f"{server[0]}/api/form")
+    form = json.loads(data)
+    assert status == 200 and form["project"] == DEMO
+    assert set(form["fields"]) == set(DEMO) == set(ProjectInput.model_fields)
+    assert form["soil_classes"] == list("ABCDE") and "shaft" in form["support_types"]
+
+
+def test_trace_titles_and_links(demo):
+    steps = {s["id"]: s for s in demo[0]["trace"]}
+    assert all(s["title_fr"] for s in steps.values() if s["check"])  # checks are all in French
+    assert steps["M5.SHAFT.check_MRd"]["title_fr"] == "Résistance du fût en flexion composée"
+    for s in steps.values():
+        for symbol, target in s["links"].items():
+            assert symbol in s["inputs"] and target != s["id"]
+            assert target in steps or target.removeprefix("project:") in DEMO
+    expected = {
+        ("M1.POP.Pn", "P0"): "project:population",
+        ("M1.NEED.Qdom", "Pn"): "M1.POP.Pn",
+        ("M2.GEO.V", "Hw"): "M2.GEO.Hw",
+        ("M5.WALL.B1.As_ser", "T"): "M3.HOOP.B1",
+        ("M5.WALL.B1.As_u", "fsu"): "M5.MAT.fsu",  # kPa here, MPa in the materials
+        ("M6.SOIL.ACC2.FULL.M", "M_sb"): "M3.COMB.ACC2.FULL.M_sb",  # ACC1 has the same value
+        ("M4.STAT.N_max", "N_ELS1_FULL"): "M4.STAT.ELS1.FULL.S00.N",
+        ("M6.STAB.overturning", "FS"): "M6.STAB.ACC2.FULL.FS_o",
+    }
+    assert {k: steps[k[0]]["links"].get(k[1]) for k in expected} == expected
 
 
 def test_module_without_data_is_not_implemented():

@@ -33,6 +33,23 @@ fields:                        # ProjectInput field -> form label
   seismic_ag_g: "Accélération sismique (fraction de g)"
   soil_class: "Classe de sol (EN 1998-1)"
 
+# Studio inspector: inputs of the calculation steps typed by the user
+# [regex on the step id, symbol in the formula, ProjectInput field]
+project_symbols:
+  - ['M1\.POP\.Pn', P0, population]
+  - ['M1\.NEED\.Qdom', d, dotation_l_per_day]
+  - ['M1\.CAP\..*', V_given, tank_volume_m3]
+  - ['M1\.LEV\.S', V_tank, tank_volume_m3]
+  - ['M1\.PIPE\.drain\.Q', V, tank_volume_m3]
+  - ['M2\.GEO\.(D_ratio|D_fonlladosa|Hw_exact)', V, tank_volume_m3]
+  - ['M2\.GEO\.check_V', V_req, tank_volume_m3]
+  - ['M1\.LEV\.Cr', CTN_crit, critical_user_level_m]
+  - ['M1\.LEV\.Hs', CTN_tank, ground_level_m]
+  - ['M1\.LEV\.check_height|M2\.GEO\.H', H_given, tower_height_m]
+  - ['M3\.WIND\.q10', q10_site, wind_q_kpa]
+  - ['M3\.SEIS\.ag', ag_g, seismic_ag_g]
+  - ['M6\.SOIL\..*check_pressure', q, soil_q_adm_kpa]
+
 support_types:
   shaft: "Fût en béton armé"
   columns: "Poteaux (prévu en v2)"

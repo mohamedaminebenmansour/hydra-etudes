@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 from urllib.parse import quote
 
 from hydra_etudes import __version__
 from hydra_etudes.config import CONFIG_NAMES, demo_values, load_config
-from hydra_etudes.models import StudyResult
+from hydra_etudes.models import SoilClass, StudyResult
+from hydra_etudes.trace_links import input_links
 from hydra_etudes.ui_data import translate
 
 Json = dict[str, Any]
@@ -57,7 +58,7 @@ def to_contract(study: StudyResult, validation: Mapping[str, Any] | None = None)
     return {
         "meta": _meta(study),
         "modules": _modules(study),
-        "trace": study.trace.model_dump(mode="json")["steps"],
+        "trace": _trace(study),
         "hydraulics": section("M1", dict),
         "epanet": section("M1b", _epanet),
         "geometry": section("M2", _geometry),
@@ -77,6 +78,38 @@ def validation_contract(report: Mapping[str, Any] | None) -> Json | None:
     if report is None:
         return None
     return {"ok": report["ok"], "summary": report["summaries"], "items": report["items"]}
+
+
+def form_contract() -> Json:
+    """Labels, choices and demo values of the input form (config/ui_fr.yaml)."""
+    ui = load_config("ui_fr")
+    return {
+        "project": ui["demo_project"],
+        "fields": ui["fields"],
+        "support_types": ui["support_types"],
+        "soil_classes": list(get_args(SoilClass)),
+        "modules": ui["modules"],
+    }
+
+
+def _trace(study: StudyResult) -> list[Json]:
+    """CalcSteps + `links` (origin of each input) + `title_fr` (checks only, else None)."""
+    links = input_links(
+        study.trace.steps,
+        study.inputs.model_dump(),
+        load_config("ui_fr")["project_symbols"],
+    )
+    out = []
+    for s in study.trace.steps:
+        title = translate(s.title, "check_titles") if s.check else s.title
+        out.append(
+            {
+                **s.model_dump(mode="json"),
+                "title_fr": title if title != s.title else None,
+                "links": links[s.id],
+            }
+        )
+    return out
 
 
 def _meta(study: StudyResult) -> Json:
