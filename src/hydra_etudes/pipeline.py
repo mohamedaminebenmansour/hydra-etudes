@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import re
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,7 @@ def run_study(
     date: str | None = None,
 ) -> StudyResult:
     """Run every module and, when out_root is given, write outputs/<slug>/."""
+    t_start = time.perf_counter()
     out = Path(out_root) / slugify(p.project_name) if out_root is not None else None
     ocfg = load_config("outputs")
     fnames = ocfg["files"]
@@ -66,7 +68,9 @@ def run_study(
 
     mat_res, s_mat = bael91.materials(mat=mat)
     hi = m1.HydraulicsInput.from_project(p)
+    t0 = time.perf_counter()
     r1, s1 = m1.run(hi)
+    t_m1 = time.perf_counter() - t0
     fig_dir = out / fnames["figures_dir"] if out else None
     design = dl.design_for_project(p, out_dir=fig_dir)
     epa_dir = out / fnames["epanet_dir"] if out else None
@@ -92,15 +96,22 @@ def run_study(
             "runtime_s": design.runtime_s,
         },
         "hypotheses": _hypotheses(p, mat, load_config("rc_design")),
-        "meta": {"date": date or _dt.date.today().isoformat(), "slug": slugify(p.project_name)},
+        "meta": {
+            "date": date or _dt.date.today().isoformat(),
+            "slug": slugify(p.project_name),
+            "module_runtime_s": {"M1": t_m1, "M1b": r1b.runtime_s, **design.module_runtime_s},
+        },
         "files": {},
     }
+    t0 = time.perf_counter()
     r8, s8 = m8.cost(m8.quantities(results), load_config("costs"))
     results["M8"] = dump(r8)
+    results["meta"]["module_runtime_s"]["M8"] = time.perf_counter() - t0
     trace.add(*s8)
     study = StudyResult(inputs=p, trace=trace, results=results)
     if out is not None:
         write_outputs(study, out)
+    study.results["meta"]["runtime_s"] = time.perf_counter() - t_start
     return study
 
 
@@ -114,6 +125,13 @@ def write_outputs(study: StudyResult, out: Path) -> dict[str, str]:
     for kind in ("M1b", "M4"):
         files.update({f"{kind}_{k}": v for k, v in study.results[kind].get("files", {}).items()})
 
+    times = study.results.setdefault("meta", {}).setdefault("module_runtime_s", {})
+
+    def timed(module: str, writer: Any, target: Path) -> None:
+        t0 = time.perf_counter()
+        writer(study, target)
+        times[module] = times.get(module, 0.0) + time.perf_counter() - t0
+
     def path(kind: str) -> Path:
         files[kind] = str(out / fnames[kind])
         return out / fnames[kind]
@@ -121,13 +139,13 @@ def write_outputs(study: StudyResult, out: Path) -> dict[str, str]:
     path("trace").write_text(
         json.dumps(study.trace.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8"
     )
-    m7_drawing.write_dxf(study, path("drawing"))
-    m8_quantities.write_xlsx(study, path("quantities"))
+    timed("M7", m7_drawing.write_dxf, path("drawing"))
+    timed("M8", m8_quantities.write_xlsx, path("quantities"))
     report_xlsx.write_epanet(study, path("epanet"))
     report_xlsx.write_structure(study, path("structure"))
     path("results")
     path("note")
-    m9_report.write_docx(study, out / fnames["note"])
+    timed("M9", m9_report.write_docx, out / fnames["note"])
     (out / fnames["results"]).write_text(
         json.dumps(study.model_dump(mode="json", exclude={"trace"}), ensure_ascii=False, indent=1),
         encoding="utf-8",

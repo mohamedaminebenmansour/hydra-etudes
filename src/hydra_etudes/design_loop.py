@@ -60,6 +60,7 @@ class DesignResult(BaseModel):
     converged: bool
     steps: list[CalcStep]
     runtime_s: float
+    module_runtime_s: dict[str, float] = {}  # M2..M6, all iterations included
 
 
 def _dimensions(g: m2.Geometry) -> dict[str, float]:
@@ -82,12 +83,21 @@ def _run_once(
     cfgs: Mapping[str, Any],
     fe: bool,
     out_dir: Path | None,
+    times: dict[str, float],
 ) -> tuple[Any, ...]:
-    geom, s2 = m2.run(geo_in, cfg=cfgs.get("geometry"))
-    loads, s3 = m3.run(geom, ag_g=ag_g, soil_class=soil_class, q10_kpa=q10_kpa, cfgs=cfgs)
-    st, s4 = m4.analyze_support(geom, loads, out_dir=out_dir, cfgs=cfgs, fe=fe)
-    rc, s5 = m5.run(geom, loads, st, cfgs=cfgs)
-    fd, s6 = m6.run(geom, loads, q_adm_kpa, cfgs=cfgs)
+    def timed(module: str, func: Any, *args: Any, **kw: Any) -> Any:
+        t0 = time.perf_counter()
+        out = func(*args, **kw)
+        times[module] = times.get(module, 0.0) + time.perf_counter() - t0
+        return out
+
+    geom, s2 = timed("M2", m2.run, geo_in, cfg=cfgs.get("geometry"))
+    loads, s3 = timed(
+        "M3", m3.run, geom, ag_g=ag_g, soil_class=soil_class, q10_kpa=q10_kpa, cfgs=cfgs
+    )
+    st, s4 = timed("M4", m4.analyze_support, geom, loads, out_dir=out_dir, cfgs=cfgs, fe=fe)
+    rc, s5 = timed("M5", m5.run, geom, loads, st, cfgs=cfgs)
+    fd, s6 = timed("M6", m6.run, geom, loads, q_adm_kpa, cfgs=cfgs)
     return geom, loads, st, rc, fd, [*s2, *s3, *s4, *s5, *s6]
 
 
@@ -110,10 +120,11 @@ def design_structure(
     overrides: dict[str, float] = {}
     iterations: list[Iteration] = []
     converged = False
+    times: dict[str, float] = {}
     for k in range(1, dl["max_iterations"] + 1):
         current = geo_in.model_copy(update=overrides)
         geom, loads, st, rc, fd, steps = _run_once(
-            current, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, False, None
+            current, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, False, None, times
         )
         dims = _dimensions(geom)
         failing = [s.id for s in steps if s.check is not None and not s.ok]
@@ -150,7 +161,7 @@ def design_structure(
     # final run with the full M4 (PyNite) on the last dimensions
     final_in = geo_in.model_copy(update=overrides) if not converged else current
     geom, loads, st, rc, fd, steps = _run_once(
-        final_in, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, True, out_dir
+        final_in, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, True, out_dir, times
     )
     rec.info(
         "result",
@@ -169,6 +180,7 @@ def design_structure(
         converged=converged,
         steps=[*steps, *rec.steps],
         runtime_s=time.perf_counter() - t0,
+        module_runtime_s=times,
     )
 
 

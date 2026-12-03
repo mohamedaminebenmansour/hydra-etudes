@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,44 @@ def get(name: str, key: str) -> Any:
             raise KeyError(f"Missing config key {key!r} in {name}.yaml")
         node = node[part]
     return node
+
+
+def demo_values(name: str) -> list[dict[str, Any]]:
+    """Values of config/<name>.yaml whose comment (same line, or just above) says DEMO.
+
+    Returns [{key, value, note}]; value is None for a table or a list.
+    """
+    text = (config_dir() / f"{name}.yaml").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    out: list[dict[str, Any]] = []
+
+    def note_of(line: int) -> str:
+        same = re.search(r"\s#\s*(.*)$", lines[line])
+        if same:
+            return same[1]
+        above: list[str] = []
+        while line > 0 and lines[line - 1].lstrip().startswith("#"):
+            line -= 1
+            above.insert(0, lines[line].strip("# "))
+        return " ".join(above)
+
+    def walk(node: yaml.Node, path: str) -> None:
+        if not isinstance(node, yaml.MappingNode):
+            return
+        for k, v in node.value:
+            key = f"{path}{k.value}"
+            if key == "meta":
+                continue
+            note = note_of(k.start_mark.line)
+            if "DEMO" in note:
+                value = get(name, key) if isinstance(v, yaml.ScalarNode) else None
+                out.append({"key": f"{name}.{key}", "value": value, "note": note})
+            walk(v, f"{key}.")
+
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    if root is not None:
+        walk(root, "")
+    return out
 
 
 def clear_cache() -> None:

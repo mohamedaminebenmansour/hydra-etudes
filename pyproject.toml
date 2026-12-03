@@ -20,6 +20,8 @@ dependencies = [
     "python-docx",
     "matplotlib",
     "streamlit",
+    "fastapi",
+    "uvicorn",
     "anthropic",
 ]
 

@@ -134,6 +134,36 @@ class LinkRow(BaseModel):
     velocity_ok: bool | None  # None = idle link (no flow)
 
 
+class NetworkNode(BaseModel):
+    id: str
+    type: Literal["junction", "tank", "reservoir"]
+    village: bool  # grid junction with demand, the pressure limits apply
+    x_m: float  # schematic plot coordinates
+    y_m: float
+    elevation_m: float  # reservoir: water level
+
+
+class NetworkLink(BaseModel):
+    id: str
+    type: Literal["pipe", "pump"]
+    from_node: str
+    to_node: str
+    DN_mm: int | None  # None = pump
+    length_m: float | None
+
+
+class NetworkSeries(BaseModel):
+    """Plot topology and EPANET results of every node and link at each report time."""
+
+    nodes: list[NetworkNode]
+    links: list[NetworkLink]
+    times_h: list[float]  # 0 ... duration, both ends included
+    pressure_m: dict[str, list[float]]
+    velocity_m_s: dict[str, list[float]]
+    flow_l_s: dict[str, list[float]]  # > 0 from from_node to to_node
+    tank_level_m: list[float]
+
+
 class EpanetResult(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -161,6 +191,7 @@ class EpanetResult(BaseModel):
     worst_velocity_m_s: float
     p_min_m: float
     p_max_m: float
+    network: NetworkSeries
     files: dict[str, str]
     runtime_s: float
 
@@ -495,12 +526,46 @@ def run_demo(
         tank_level_max_m=l_max, worst_pressure_node=worst_node,
         worst_pressure_m=p_worst, max_pressure_node=max_node, max_pressure_m=p_high,
         worst_velocity_link=worst_link, worst_velocity_m_s=v_worst, p_min_m=p_min,
-        p_max_m=p_max, files={}, runtime_s=0.0,
+        p_max_m=p_max, network=_network_series(wn, r, pipes, village, series),
+        files={}, runtime_s=0.0,
     )  # fmt: skip
     if out_dir is not None:
         result.files = _write_outputs(wn, r, result, village, ecfg, Path(out_dir))
     result.runtime_s = time.perf_counter() - t0
     return result, steps
+
+
+def _network_series(
+    wn: Any, r: Any, pipes: Mapping[str, tuple[str, float, int]], village: list[str],
+    tank_level: list[tuple[float, float]],
+) -> NetworkSeries:  # fmt: skip
+    """Export of the simulation for the animated network map (no calculation)."""
+    nodes = []
+    for name, n in wn.nodes():
+        kind = n.node_type.lower()
+        nodes.append(NetworkNode(
+            id=name, type=kind, village=name in village,
+            x_m=n.coordinates[0], y_m=n.coordinates[1],
+            elevation_m=n.base_head if kind == "reservoir" else n.elevation,
+        ))  # fmt: skip
+    links = []
+    for name, lk in wn.links():
+        _, length, dn = pipes.get(name, (None, None, None))
+        links.append(NetworkLink(id=name, type=lk.link_type.lower(), from_node=lk.start_node_name,
+                                 to_node=lk.end_node_name, DN_mm=dn, length_m=length))  # fmt: skip
+
+    def columns(frame: Any, names: list[str], k: float = 1.0) -> dict[str, list[float]]:
+        return {n: [float(v) * k for v in frame[n]] for n in names}
+
+    return NetworkSeries(
+        nodes=nodes,
+        links=links,
+        times_h=[h for h, _ in tank_level],
+        pressure_m=columns(r.node["pressure"], wn.node_name_list),
+        velocity_m_s=columns(r.link["velocity"], wn.link_name_list),
+        flow_l_s=columns(r.link["flowrate"], wn.link_name_list, 1000.0),
+        tank_level_m=[v for _, v in tank_level],
+    )
 
 
 def _hour(t: Any) -> float:

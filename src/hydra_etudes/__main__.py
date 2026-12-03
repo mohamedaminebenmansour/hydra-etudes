@@ -31,6 +31,35 @@ def _demo(out_root: Path | None) -> int:
     return 0
 
 
+def _studio(port: int, browser: bool) -> int:
+    """Serve the Studio on this computer only; open the browser once the server answers."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from hydra_etudes.api import create_app
+
+    url = f"http://127.0.0.1:{port}"
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="warning")
+    )
+
+    def announce() -> None:
+        while not server.started:
+            time.sleep(0.1)
+        print(f"PROTOTYPE - NOT FOR CONSTRUCTION\nHydra Studio: {url} (Ctrl+C to stop)", flush=True)
+        if browser:
+            webbrowser.open(url)
+
+    threading.Thread(target=announce, daemon=True).start()
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -39,6 +68,9 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--out", type=Path, default=None, help="output folder")
     d = sub.add_parser("demo", help="run the default demo study (config/ui_fr.yaml)")
     d.add_argument("--out", type=Path, default=None, help="output root folder")
+    s = sub.add_parser("studio", help="start Hydra Studio (API + web pages) and open the browser")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--no-browser", action="store_true", help="do not open the browser")
     args = parser.parse_args(argv)
 
     if args.command == "validate":
@@ -49,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.command == "demo":
         return _demo(args.out)
+    if args.command == "studio":
+        return _studio(args.port, not args.no_browser)
     return 2  # pragma: no cover
 
 

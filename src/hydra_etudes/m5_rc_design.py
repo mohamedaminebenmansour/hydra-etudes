@@ -1135,7 +1135,7 @@ def _wall(
                 "bars": bars.label,
                 "As_prov_m2": bars.As_prov_m2,
                 "sigma_b_kpa": sb,
-                "ok": str(ok),
+                "ok": bool(ok),
             }
         )
         designs.append(

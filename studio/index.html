@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hydra Studio</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2328; background: #f6f7f9; }
+    header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #d0d7de; }
+    h1 { margin: 0; font-size: 20px; }
+    header p { margin: 0; color: #a40e26; font-weight: 600; }
+    main { padding: 24px; }
+    pre { padding: 16px; overflow: auto; max-height: 70vh; background: #fff;
+          border: 1px solid #d0d7de; font: 13px/1.5 ui-monospace, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <!-- Temporary page (Studio 1): raw JSON of the demo study. Replaced by the shell in Studio 2. -->
+  <header>
+    <h1>Hydra Studio</h1>
+    <p>PROTOTYPE – NE PAS UTILISER POUR EXÉCUTION</p>
+  </header>
+  <main>
+    <p id="status" role="status">Calcul de l'étude de démonstration en cours…</p>
+    <pre id="json" tabindex="0" aria-label="Données brutes de l'étude" hidden></pre>
+  </main>
+  <script type="module">
+    const status = document.getElementById("status");
+    const pre = document.getElementById("json");
+    try {
+      const response = await fetch("/api/study/demo");
+      const study = await response.json();
+      if (!response.ok) throw new Error([study.detail].flat().join(" "));
+      const { meta } = study;
+      const seconds = meta.run_time_s.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+      status.textContent = `${meta.project.project_name} : ${study.trace.length} étapes de calcul, ` +
+        `${meta.checks_ok} vérifications conformes, ${meta.checks_ko} non conformes, ${seconds} s.`;
+      pre.textContent = JSON.stringify(study, null, 2);
+      pre.hidden = false;
+    } catch (error) {
+      status.textContent = `L'étude n'a pas pu être chargée. ${error.message}`;
+    }
+  </script>
+</body>
+</html>

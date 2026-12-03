@@ -74,6 +74,14 @@ class HoopResult(BaseModel):
     T_max_kn_per_m: float
 
 
+class WindSlice(BaseModel):
+    """Normal wind on one slice of the height (mid-height z)."""
+
+    z_m: float
+    q_kpa: float  # qH(z)
+    t_kn_m: float  # force per metre of height
+
+
 class WindResult(BaseModel):
     q10_kpa: float
     q10_extreme_kpa: float
@@ -86,6 +94,7 @@ class WindResult(BaseModel):
     V_extreme_kn: float
     M_shaft_base_extreme_knm: float
     M_raft_extreme_knm: float
+    profile: list[WindSlice] = []
 
 
 class Periods(BaseModel):
@@ -663,6 +672,10 @@ def _wind(
         V_extreme_kn=out["_extreme"][0],
         M_shaft_base_extreme_knm=out["_extreme"][1],
         M_raft_extreme_knm=out["_extreme"][2],
+        profile=[
+            WindSlice(z_m=z, q_kpa=wind_height_factor(z, wcfg) * q10, t_kn_m=f * q10 * n / h_top)
+            for z, f in zip(map(float, zs), map(float, t), strict=True)
+        ],
     )
 
 

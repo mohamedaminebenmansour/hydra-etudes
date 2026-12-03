@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -72,11 +73,16 @@ def translate(text: str, group: str) -> str:
 
 def input_errors(exc: ValidationError) -> list[str]:
     """French messages of an invalid ProjectInput."""
+    return error_messages((e["loc"], e) for e in exc.errors())
+
+
+def error_messages(errors: Iterable[tuple[Sequence[Any], Mapping[str, Any]]]) -> list[str]:
+    """French messages of pydantic errors, given as (location in ProjectInput, error)."""
     ui = load_config("ui_fr")
     out = []
-    for e in exc.errors():
+    for loc, e in errors:
         msg = ui["errors"].get(e["type"], ui["errors"]["default"]).format(**e.get("ctx", {}))
-        out.append(f"{ui['fields'][e['loc'][0]]} : {msg}" if e["loc"] else msg)
+        out.append(f"{ui['fields'].get(loc[0], loc[0])} : {msg}" if loc else msg)
     return out
 
 

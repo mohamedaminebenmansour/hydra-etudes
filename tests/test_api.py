@@ -1,0 +1,266 @@
+"""Studio API: a real server on a free port, queried over HTTP (contract of spec_studio §2)."""
+
+import json
+import math
+import threading
+import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import pytest
+import uvicorn
+
+from hydra_etudes import api
+from hydra_etudes import ui_data as ui
+from hydra_etudes.config import load_config
+from hydra_etudes.models import ProjectInput, StudyResult
+from hydra_etudes.serialize import to_contract
+
+REL = 0.01
+DEMO = load_config("ui_fr")["demo_project"]
+SLUG = "demo-chateau-100-m3"
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    """(base url, output root) of a running Studio server."""
+    root = tmp_path_factory.mktemp("outputs")
+    app = api.create_app(root, root / "validation")
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error"))
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    t0 = time.perf_counter()
+    while not srv.started:
+        assert thread.is_alive() and time.perf_counter() - t0 < 20
+        time.sleep(0.02)
+    port = srv.servers[0].sockets[0].getsockname()[1]
+    yield f"http://127.0.0.1:{port}", root
+    srv.should_exit = True
+    thread.join(10)
+
+
+def fetch(url, body=None):
+    """(status, headers, bytes); `body` -> POST JSON."""
+    data = None if body is None else json.dumps(body).encode()
+    try:
+        with urlopen(Request(url, data, {"Content-Type": "application/json"}), timeout=60) as r:
+            return r.status, r.headers, r.read()
+    except HTTPError as e:
+        return e.code, e.headers, e.read()
+
+
+@pytest.fixture(scope="module")
+def demo(server):
+    """(demo JSON, seconds seen by the client)."""
+    t0 = time.perf_counter()
+    status, _, data = fetch(f"{server[0]}/api/study/demo")
+    assert status == 200
+    return json.loads(data), time.perf_counter() - t0
+
+
+def test_demo_under_10_s(demo):
+    d, seconds = demo
+    assert seconds < 10
+    assert 0 < d["meta"]["run_time_s"] <= seconds
+
+
+def test_contract_keys(demo):
+    d, _ = demo
+    expected = {
+        "meta": "project run_time_s engine_version code_system demo_assumptions",
+        "hydraulics": "hourly_table levels pipes",
+        "epanet": "nodes links times pressure velocity flow tank_level",
+        "geometry": "elements",
+        "loads": "table wind_profile housner combinations",
+        "structure": "sections top_displacement periods",
+        "rc": "elements wall_bands",
+        "foundation": "cases raft iterations",
+    }
+    for key, names in expected.items():
+        assert set(names.split()) <= set(d[key]), key
+    assert {"modules", "trace", "validation"} <= set(d)
+    rows = (
+        (d["modules"], "id name status run_time_ms checks_ok checks_ko"),
+        (d["epanet"]["nodes"], "id x y elev"),
+        (d["epanet"]["links"], "id from to dn length"),
+        (d["geometry"]["elements"], "name type dims volume z0 z1"),
+        (d["loads"]["wind_profile"], "z q t"),
+        (d["structure"]["sections"], "z N V M"),
+        (d["rc"]["elements"], "name As_req As_min bars As_prov checks"),
+        (d["rc"]["wall_bands"], "band h T As_req bars"),
+        (d["foundation"]["cases"], "combo N M e smax smin s34 FS_overturning FS_sliding ok"),
+    )
+    for items, names in rows:
+        assert items and all(set(names.split()) <= set(x) for x in items), names
+    assert set(d["loads"]["housner"]) == {"mi", "mc", "hi", "hc", "Ti", "Tc", "Vi", "Vc"}
+
+
+def test_modules_and_meta(demo):
+    d, _ = demo
+    ids = ["M1", "M1b", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9"]
+    assert [m["id"] for m in d["modules"]] == ids
+    assert all(m["status"] == "ok" and m["run_time_ms"] > 0 for m in d["modules"])
+    assert sum(m["run_time_ms"] for m in d["modules"]) <= d["meta"]["run_time_s"] * 1e3
+    checks = [s for s in d["trace"] if s["check"]]
+    assert sum(m["checks_ok"] for m in d["modules"]) == len(checks) == d["meta"]["checks_ok"]
+    assert d["meta"]["watermark"].startswith("PROTOTYPE")
+    assumptions = {a["key"]: a for a in d["meta"]["demo_assumptions"]}
+    assert assumptions["hydraulics.fire_reserve_m3"]["value"] == 30
+    assert assumptions["project.seismic_ag_g"]["value"] == 0.10
+    assert "to confirm by engineer" in assumptions["foundation.core_ratio.ACC"]["note"]
+    assert assumptions["foundation.uplift_allowed.ACC"]["value"] is True
+    assert "wind.q10_normal_kpa" not in assumptions  # given by the project
+
+
+def test_epanet_series(demo):
+    e = demo[0]["epanet"]
+    assert e["times"] == list(range(24))
+    nodes = {n["id"]: n for n in e["nodes"]}
+    links = {x["id"]: x for x in e["links"]}
+    assert len(nodes) == 16 + 3 and len(links) == 24 + 3  # SRC, PS, TANK; PUMP, INLET, MAIN
+    assert set(e["pressure"]) == set(nodes) and set(e["velocity"]) == set(e["flow"]) == set(links)
+    for group in (e["pressure"], e["velocity"], e["flow"], {"tank": e["tank_level"]}):
+        assert all(len(v) == 24 and all(map(math.isfinite, v)) for v in group.values())
+    # grid spacing 150 m: N44 (row 4, column 4) at (450, 450); critical user level 105 m
+    assert [nodes["N44"][k] for k in ("x", "y", "elev")] == pytest.approx([450, 450, 105])
+    assert (links["H11"]["from"], links["H11"]["to"], links["H11"]["length"]) == ("N11", "N12", 150)
+    assert links["PUMP"]["dn"] is None and links["PUMP"]["type"] == "pump"
+    # tank starts half full: 0.5 x 3.55 = 1.775 m
+    assert e["tank_level"][0] == pytest.approx(1.775, rel=REL)
+    # at 12 h: Qmoy 177.24 m3/day = 2.0514 L/s x 7.0 x 24 / 100 = 3.446 L/s leaves the tank
+    assert e["flow"]["MAIN"][12] == pytest.approx(3.446, rel=REL)
+    # V = Q / A in the main, at every hour
+    d_int = next(p["D_int_m"] for p in demo[0]["hydraulics"]["pipes"] if p["role"] == "outlet")
+    for q, v in zip(e["flow"]["MAIN"], e["velocity"]["MAIN"], strict=True):
+        assert v == pytest.approx(abs(q) / 1000 / (math.pi * d_int**2 / 4), rel=REL)
+    # same values as the peak-hour table
+    for row in e["summary"]["nodes_peak"]:
+        assert e["pressure"][row["id"]][12] == pytest.approx(row["pressure_m"])
+
+
+def test_wind_profile(demo):
+    """Top: q = 0.7 x 2.5 x (24.3 + 18) / (24.3 + 60) = 0.878 kPa. The profile integrates to
+    the traced base shear and shaft base moment (shaft base at -1.20 m)."""
+    ld = demo[0]["loads"]
+    w = ld["wind_profile"]
+    dz = 24.3 / len(w)
+    assert w[-1]["q"] == pytest.approx(0.878, rel=REL)
+    assert sum(x["t"] for x in w) * dz == pytest.approx(ld["wind"]["V_kn"])
+    m = sum(x["t"] * (x["z"] + 1.2) for x in w) * dz
+    assert m == pytest.approx(ld["wind"]["M_shaft_base_knm"])
+
+
+def test_structure_sections(demo):
+    d, _ = demo
+    sections = d["structure"]["sections"]
+    rows = {c["combo"]: c for c in d["loads"]["combinations"]}
+    assert len(rows) == 12 and len(sections) == 12  # 6 combinations x 2 cases; every 2 m + top
+    for s in sections:
+        assert set(s["N"]) == set(s["V"]) == set(s["M"]) == set(rows)
+    base = sections[0]
+    assert base["z"] == pytest.approx(-1.2)
+    for k, c in rows.items():  # M4 base = M3 combinations
+        assert base["N"][k] == pytest.approx(c["N_shaft_base_kn"], rel=REL)
+        assert base["V"][k] == pytest.approx(c["V_shaft_base_kn"], rel=REL, abs=1e-6)
+        assert base["M"][k] == pytest.approx(c["M_shaft_base_knm"], rel=REL, abs=1e-6)
+
+
+def test_wall_bands(demo):
+    """Band 1 (bottom): T = 10 x 3.55 x 3.00 = 106.5 kN/m; `ok` is a real boolean."""
+    band = demo[0]["rc"]["wall_bands"][0]
+    assert (band["h"], band["T"]) == (pytest.approx(3.55), pytest.approx(106.5, rel=REL))
+    assert band["ok"] is True and band["As_prov"] >= band["As_req"]
+
+
+def test_foundation(demo):
+    f = demo[0]["foundation"]
+    assert f["raft"]["d"] == pytest.approx(8.45)
+    assert len(f["cases"]) == 12 and all(c["ok"] for c in f["cases"])
+    acc2 = next(c for c in f["cases"] if c["combo"] == "ACC2_FULL")
+    assert acc2["e"] == pytest.approx(2.083, rel=REL)  # hand value of test_demo
+
+
+def test_files(server, demo):
+    url, root = server
+    files = demo[0]["files"]
+    assert {f["kind"] for f in files} == set(load_config("ui_fr")["downloads"])
+    for f in files:
+        status, headers, data = fetch(url + f["url"])
+        assert status == 200 and f["name"] in headers["Content-Disposition"]
+        assert data == next((root / SLUG).rglob(f["name"])).read_bytes()
+    assert fetch(f"{url}/api/files/plan_chateau.dxf")[0] == 200  # no slug: the demo study
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "absent.docx",
+        "trace.json?slug=other",
+        "secret.txt?slug=..",
+        "secret.txt?slug=.",
+        "..%2Fsecret.txt",
+        "..%5Csecret.txt",
+        "epanet",
+    ],
+)
+def test_files_stay_in_the_study_folder(server, demo, path):
+    url, root = server
+    (root / "secret.txt").write_text("x", encoding="utf-8")
+    assert fetch(f"{url}/api/files/{path}")[0] == 404
+
+
+def test_post_study(server):
+    """The posted inputs reach the engine: ag = 0 -> no Housner model, no ACC combination."""
+    body = {**DEMO, "project_name": "Sans séisme", "seismic_ag_g": 0.0}
+    status, _, data = fetch(f"{server[0]}/api/study", body)
+    d = json.loads(data)
+    assert status == 200
+    assert d["meta"]["project"] == body and d["meta"]["slug"] == "sans-seisme"
+    assert d["loads"]["housner"] is None
+    assert not any(k.startswith("ACC") for k in d["structure"]["sections"][0]["N"])
+    keys = {a["key"] for a in d["meta"]["demo_assumptions"]}
+    assert "project.population" in keys and "project.seismic_ag_g" not in keys
+
+
+def test_post_errors_in_french(server):
+    url = f"{server[0]}/api/study"
+    status, _, data = fetch(url, {**DEMO, "population": 0})
+    assert status == 422
+    assert json.loads(data)["detail"] == ["Population (habitants) : doit être supérieur à 0"]
+    status, _, data = fetch(url, {**DEMO, "critical_user_level_m": 500})
+    assert status == 422 and "cote de l'usager critique" in json.loads(data)["detail"][0]
+    status, _, data = fetch(url, {"foo": 1})
+    assert status == 422 and "foo : champ inconnu" in json.loads(data)["detail"]
+    status, _, data = fetch(url, {**DEMO, "support_type": "columns"})
+    assert status == 501 and "poteaux" in json.loads(data)["detail"][0]
+
+
+def test_validation(server, demo):
+    assert demo[0]["validation"] is None  # validation.json did not exist yet
+    status, _, data = fetch(f"{server[0]}/api/validation")
+    v = json.loads(data)
+    assert status == 200 and v["ok"] is True
+    assert len(v["summary"]) == 4 and v["items"]
+
+
+def test_static_page(server):
+    status, headers, data = fetch(server[0] + "/")
+    assert status == 200 and headers["Cache-Control"] == "no-cache"
+    assert "PROTOTYPE – NE PAS UTILISER POUR EXÉCUTION" in data.decode("utf-8")
+
+
+def test_module_without_data_is_not_implemented():
+    d = to_contract(StudyResult(inputs=ProjectInput(**DEMO)))
+    assert {m["status"] for m in d["modules"]} == {"not_implemented"}
+    for key in ("hydraulics", "epanet", "geometry", "loads", "structure", "rc", "foundation"):
+        assert d[key] is None
+    assert d["files"] == [] and d["trace"] == []
+
+
+def test_failed_study_is_explained(server, monkeypatch):
+    def boom(*_):
+        raise ValueError("no DN large enough")
+
+    monkeypatch.setattr(ui, "launch", boom)
+    status, _, data = fetch(f"{server[0]}/api/study", DEMO)
+    assert status == 500 and "no DN large enough" in json.loads(data)["detail"][1]

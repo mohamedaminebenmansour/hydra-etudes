@@ -42,7 +42,11 @@ errors:                        # pydantic error type -> message
   greater_than_equal: "doit être supérieur ou égal à {ge}"
   string_too_short: "est obligatoire"
   value_error: "La cote de l'usager critique doit être inférieure à la cote du fond de cuve."
+  missing: "est obligatoire"
+  extra_forbidden: "champ inconnu"
   default: "valeur non valide"
+
+watermark: "PROTOTYPE – NE PAS UTILISER POUR EXÉCUTION"
 
 modules:
   M1: "Hydraulique"
@@ -52,6 +56,9 @@ modules:
   M4: "Structure du fût"
   M5: "Ferraillage"
   M6: "Fondation"
+  M7: "Plan"
+  M8: "Métré et coût"
+  M9: "Note de calcul"
 
 cases: {FULL: "cuve pleine", EMPTY: "cuve vide"}
 

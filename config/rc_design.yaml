@@ -36,8 +36,6 @@ bending:                       # BAEL 91 A.4.3 rectangular section, parabola-rec
 wall_base_moment:
   method: table                # table (cylindrical shell coefficients) | simplified
   simplified_k: 0.1            # M = k * gamma_w * Hw^3 / 6
-  # DEMO: base moment coefficient M = coef * gamma_w * Hw^3, fixed base / free top,
-  # triangular load, versus Hw^2 / (D e) (PCA circular tanks type table). TO CONFIRM.
   # DEMO: base radial shear V0 = coef * gamma_w * Hw^2 (same table type, fixed base). TO CONFIRM.
   shear_table:
     - {h2_de: 0.4,  coef: 0.436}
@@ -54,6 +52,8 @@ wall_base_moment:
     - {h2_de: 12.0, coef: 0.145}
     - {h2_de: 14.0, coef: 0.135}
     - {h2_de: 16.0, coef: 0.127}
+  # DEMO: base moment coefficient M = coef * gamma_w * Hw^3, fixed base / free top,
+  # triangular load, versus Hw^2 / (D e) (PCA circular tanks type table). TO CONFIRM.
   table:
     - {h2_de: 0.4,  coef: 0.0205}
     - {h2_de: 0.8,  coef: 0.0187}
