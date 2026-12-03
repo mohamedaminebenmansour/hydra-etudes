@@ -45,6 +45,10 @@ def test_needs(demo):
     r, _ = demo
     # Pn = 2500 * 1.02^25 = 4101.5 -> 4102
     assert r.Pn == 4102
+    # year by year, for the chart: 2500 * 1.02^10 = 3047.5 (1.02^10 = 1.21899)
+    assert len(r.population_by_year) == 26
+    assert r.population_by_year[0] == 2500 and r.population_by_year[-1] == r.Pn
+    assert r.population_by_year[10] == pytest.approx(3047.5, rel=REL)
     assert r.Qdom_m3_day == pytest.approx(492.24, rel=REL)  # 4102 * 120 / 1000
     assert r.extra_m3_day == 0.0
     assert r.Qmoy_j == pytest.approx(492.24, rel=REL)

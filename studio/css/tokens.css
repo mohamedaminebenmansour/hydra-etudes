@@ -19,11 +19,20 @@
   --warning: #9a5300;
   --warning-soft: #fbf0e0;
   --off: #8b949e;
+  --grid: #e9ecef;
   --water: #2c83c6;
   --concrete: #c3c6c8;
   --concrete-cut: #8f969c;
   --steel: #96452f;
   --soil: #b9aa8c;
+
+  /* charts: supply / consumption, and the light -> dark scales of the network map */
+  --supply: #2c83c6;
+  --consumption: #8a4a86;
+  --pressure-low: #a9cdeb;
+  --pressure-high: #0e3a66;
+  --velocity-low: #c698c3;
+  --velocity-high: #5c1f58;
 
   --s1: 8px;
   --s2: 16px;

@@ -89,6 +89,7 @@ def form_contract() -> Json:
         "support_types": ui["support_types"],
         "soil_classes": list(get_args(SoilClass)),
         "modules": ui["modules"],
+        "pipe_roles": ui["pipe_roles"],
     }
 
 

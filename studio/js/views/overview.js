@@ -4,10 +4,10 @@ import { html, number, numberIn } from "../format.js";
 import { state } from "../state.js";
 import { mountTower } from "../viz/tower3d.js";
 import { critical, marginText } from "./checks.js";
+import { kpiCard, verdict } from "./parts.js";
 
 const CRITICAL_COUNT = 5;
 
-/** Key numbers. `step` opens the calculation, `input` = the symbol shown when it is not its result. */
 function kpis() {
   const { study, steps } = state;
   const { cost, geometry, hydraulics, epanet } = study;
@@ -31,14 +31,6 @@ function kpis() {
   ];
 }
 
-const card = (k) => html`
-  <li class="card kpi ${k.ok === false ? "error" : ""}">
-    <p class="label">${k.label}</p>
-    <button type="button" class="value" data-step-id="${k.step}" ${k.input ? html`data-input="${k.input}"` : ""}
-      aria-label="${k.label} : ${k.value} ${k.unit}, voir le calcul">${k.value}<small> ${k.unit}</small></button>
-    <p class="detail">${k.ok === false ? html`<strong>✘ Non conforme.</strong> ` : ""}${k.detail}</p>
-  </li>`;
-
 const criticalRow = (r) => html`
   <li><button type="button" data-step-id="${r.id}">
     <span class="mark ${r.ok ? "ok" : "error"}">${r.ok ? "✔" : "✘"}<span class="visually-hidden">
@@ -52,14 +44,11 @@ export function mount(main) {
   const { checks_ok: ok, checks_ko: ko } = state.study.meta;
   main.innerHTML = html`
     <h1 tabindex="-1">Vue d'ensemble</h1>
-    <p class="verdict ${ko ? "error" : "ok"}">
-      <strong>${ko ? `✘ ${ko} vérifications non conformes sur ${ok + ko}` : `✔ ${ok} vérifications conformes sur ${ok}`}</strong>
-      <a href="#/verifications">Voir toutes les vérifications</a>
-    </p>
+    ${verdict(ok, ko)}
     <div class="overview-grid">
       <section class="card tower" aria-label="Château d'eau en 3D"></section>
       <div class="overview-side">
-        <ul class="kpis">${kpis().map(card)}</ul>
+        <ul class="kpis">${kpis().map(kpiCard)}</ul>
         <section class="card" aria-labelledby="critical-title">
           <h2 id="critical-title">Vérifications les plus critiques</h2>
           <p class="hint">Valeur / limite, puis marge. La marge la plus faible est en premier.</p>

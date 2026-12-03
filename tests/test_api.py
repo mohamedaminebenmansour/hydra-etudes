@@ -1,5 +1,6 @@
 """Studio API: a real server on a free port, queried over HTTP (contract of spec_studio §2)."""
 
+import asyncio
 import json
 import math
 import re
@@ -94,6 +95,19 @@ def test_contract_keys(demo):
     for items, names in rows:
         assert items and all(set(names.split()) <= set(x) for x in items), names
     assert set(d["loads"]["housner"]) == {"mi", "mc", "hi", "hc", "Ti", "Tc", "Vi", "Vc"}
+
+
+def test_hydraulics_for_the_studio(demo):
+    """Data of the Hydraulique and EPANET views: 900 * 1.02^10 = 1097.1 inhabitants at year 10."""
+    h = demo[0]["hydraulics"]
+    years = h["population_by_year"]
+    assert len(years) == 26 and years[0] == 900 and years[-1] == h["Pn"] == 1477
+    assert years[10] == pytest.approx(1097.1, rel=REL)
+    assert {p["role"] for p in h["pipes"]} == set(load_config("ui_fr")["pipe_roles"])
+    e = demo[0]["epanet"]
+    ids = {n["id"] for n in e["nodes"]}
+    assert all({x["from"], x["to"]} <= ids for x in e["links"])
+    assert all(len(v) == 24 for k in ("pressure", "velocity", "flow") for v in e[k].values())
 
 
 def test_modules_and_meta(demo):
@@ -276,6 +290,7 @@ def test_form(server):
     form = json.loads(data)
     assert status == 200 and form["project"] == DEMO
     assert set(form["fields"]) == set(DEMO) == set(ProjectInput.model_fields)
+    assert form["pipe_roles"]["inlet"] == "Adduction"
     assert form["soil_classes"] == list("ABCDE") and "shaft" in form["support_types"]
 
 
@@ -306,6 +321,38 @@ def test_module_without_data_is_not_implemented():
     for key in ("hydraulics", "epanet", "geometry", "loads", "structure", "rc", "foundation"):
         assert d[key] is None
     assert d["files"] == [] and d["trace"] == []
+
+
+@pytest.mark.parametrize(
+    "connection, client_leaves, expected",
+    [
+        (b"close", True, ["body+", "left", "end"]),  # the server closes after the client
+        (b"close", False, ["body+", "end"]),  # a client that never leaves: bounded wait
+        (b"keep-alive", True, ["body"]),  # browsers: nothing changes
+    ],
+)
+def test_server_closes_after_the_client(connection, client_leaves, expected):
+    """Closing behind unsent data loses the end of the response on Windows (WinError 10054)."""
+    events = []
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "headers": [(b"content-length", b"3")]})
+        await send({"type": "http.response.body", "body": b"abc"})
+
+    async def receive():
+        if not client_leaves:
+            await asyncio.sleep(60)
+        events.append("left")
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            more = "+" if message.get("more_body") else ""
+            events.append(("body" if message["body"] else "end") + more)
+
+    scope = {"type": "http", "headers": [(b"connection", connection)]}
+    asyncio.run(api.CloseAfterClient(app, wait_s=0.05)(scope, receive, send))
+    assert events == expected
 
 
 def test_failed_study_is_explained(server, monkeypatch):

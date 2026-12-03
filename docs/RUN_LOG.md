@@ -38,3 +38,16 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. Shell, Projet, Vue d'ensemble, Vérifications and inspector; sub-agent checked them in headless Edge at 1440x900 (no real GPU, 60 fps not measured).
   2. Inspector input links are matched by value (about 1690 of 4848 inputs linked), since the engine stores no source ids: a wrong link is possible.
   3. OPEN for engineer: two demo margins are almost zero: tower height 0.0 % (20 m for 20 m), shaft bending 0.009 % (8596 / 8597 kNm).
+
+## Studio 3: Hydraulique + EPANET animations
+- Status: GREEN after 1 fix attempt (first gate RED: 270 passed, 1 failed; plus 2 of 6 repeats of test_api.py with connection resets)
+- Tests: 274 passed, test_api.py repeated 6 times clean | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 106 checks, 0 fail, 1099 steps | Raft: 8.45 m | Run time: 4.2 s
+- Files: studio/js/views/{hydraulics,epanet,parts}.js, studio/js/viz/{charts,diagrams,network,player}.js (new), studio/js/{app,views/overview}.js,
+  studio/css/{app,tokens}.css, src/hydra_etudes/{api,m1_hydraulics,serialize}.py, tests/test_{api,m1_hydraulics}.py, docs/PROGRESS.md
+- Summary:
+  1. Both animated views work in headless Edge; hourly EPANET values have no CalcStep, so only the day's extremes open the inspector.
+  2. Fix: with `Connection: close` the server now lets the client hang up first (large responses were cut on Windows loopback since Studio 1).
+     The 230 s demo test was the PC sleeping (17:07:09-17:10:55 in the Windows event log): keep the PC awake during test runs.
+  3. OPEN for engineer: EPANET places the tank at the minimum computed floor level, not at the tower height entered;
+     25 of 26 demo pipes are below 0.5 m/s at peak hour and the engine has no check for it.

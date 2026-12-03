@@ -6,6 +6,7 @@ serialize.py builds the JSON. No engineering here. PROTOTYPE, not for constructi
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import mimetypes
@@ -29,6 +30,48 @@ mimetypes.add_type("text/javascript", ".js")
 
 STUDIO_DIR = Path(__file__).resolve().parents[2] / "studio"
 log = logging.getLogger(__name__)
+CLOSE_WAIT_S = 5.0  # longest wait for a client that reads until the server closes
+
+
+class CloseAfterClient:
+    """With `Connection: close`, let the client hang up first.
+
+    uvicorn closes the socket right after the last write. On Windows loopback, a close queued
+    behind unsent data can lose the end of a large response: the client waits about 20 s, then
+    gets WinError 10054. So all the bytes are sent, but the response is only ended (and the socket
+    closed) once the client, which knows Content-Length, has read them and left.
+    """
+
+    def __init__(self, app: Any, wait_s: float = CLOSE_WAIT_S) -> None:
+        self.app, self.wait_s = app, wait_s
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        closing = scope["type"] == "http" and any(
+            k == b"connection" and v.lower() == b"close" for k, v in scope["headers"]
+        )
+        if not closing:
+            await self.app(scope, receive, send)
+            return
+        sized = False
+
+        async def client_left() -> None:
+            while (await receive())["type"] != "http.disconnect":
+                pass
+
+        async def send_then_wait(message: Any) -> None:
+            nonlocal sized
+            if message["type"] == "http.response.start":
+                sized = any(k.lower() == b"content-length" for k, _ in message["headers"])
+            elif sized and not message.get("more_body", False):
+                await send({**message, "more_body": True})
+                try:
+                    await asyncio.wait_for(client_left(), self.wait_s)
+                except TimeoutError:
+                    pass
+                message = {"type": "http.response.body", "body": b""}
+            await send(message)
+
+        await self.app(scope, receive, send_then_wait)
 
 
 def demo_project() -> ProjectInput:
@@ -102,5 +145,6 @@ def create_app(
             raise HTTPException(404, ["Fichier introuvable. Lancez d'abord l'étude."])
         return FileResponse(found, filename=name)
 
+    app.add_middleware(CloseAfterClient)  # added last = outermost
     app.mount("/", StaticFiles(directory=studio_dir, html=True), name="studio")
     return app

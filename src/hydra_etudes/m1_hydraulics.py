@@ -103,6 +103,7 @@ class PipeRow(BaseModel):
 
 class HydraulicsResult(BaseModel):
     Pn: float
+    population_by_year: list[float]  # years 0..n; first = P0, last = Pn (chart only)
     Qdom_m3_day: float
     extra_m3_day: float
     Qmoy_j: float  # m3/day
@@ -276,11 +277,14 @@ def run(
     tau = _pick(inp.growth_rate, c, "growth_rate")
     n = _pick(inp.horizon_years, c, "horizon_years")
     rnd = bool(c["round_population"])
+
+    def population(P0: float, tau: float, n: int) -> float:
+        return round(P0 * (1 + tau) ** n) if rnd else P0 * (1 + tau) ** n
+
     pn = r(
         "POP.Pn", "3.1", "Population at horizon", "Pn = P0 * (1 + tau)^n",
         {"P0": inp.P0, "tau": tau, "n": n},
-        lambda P0, tau, n: round(P0 * (1 + tau) ** n) if rnd else P0 * (1 + tau) ** n,
-        "inhab", note="rounded to whole inhabitants" if rnd else "",
+        population, "inhab", note="rounded to whole inhabitants" if rnd else "",
     )  # fmt: skip
 
     # 3.2 Needs ------------------------------------------------------------------
@@ -462,7 +466,8 @@ def run(
     pipes = [_pipe(r, role, i + 1, *flows[role], c) for i, role in enumerate(PIPE_ROLES)]
 
     result = HydraulicsResult(
-        Pn=pn, Qdom_m3_day=qdom, extra_m3_day=extra, Qmoy_j=qmoy, Qmax_j=qmax, Qmin_j=qmin,
+        Pn=pn, population_by_year=[population(inp.P0, tau, y) for y in range(n + 1)],
+        Qdom_m3_day=qdom, extra_m3_day=extra, Qmoy_j=qmoy, Qmax_j=qmax, Qmin_j=qmin,
         beta=beta, Kmax_h_alpha_beta=k_ab, Cp=cp, peak_method=method, Kmax_h=kmax_h,
         Qp_m3_h=qp, Qp_l_s=qp_ls, losses=losses, Qmax_j_total=qmax_t, Qp_total_m3_h=qp_t,
         distribution_class=cls, pumping_hours=n_pump, hourly_table=table_rows,
