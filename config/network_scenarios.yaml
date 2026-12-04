@@ -37,6 +37,8 @@ open_structures: [BC, RSE]         # bassin de coupure (brise-charge), réservoi
 
 # Per-profile values. Keys: DE_mm, PN_bar, H0_m_ngt, Hs_m_ngt (static level, default H0), Q_l_s,
 # each {value, origin}; delivery_points: [point numbers] (default: last point).
+# T_ferm_s (closure time of the valve, default: network_criteria water_hammer), same form;
+# rock_pk_m: [[PK start, PK end], ...] rocky stretches. Not given = unknown, no sand bed counted.
 profiles:
   PL-07_11-08-2025_1:
     H0_m_ngt: {value: 452.0, origin: demo}   # DEMO: à confirmer avec le maître d'ouvrage

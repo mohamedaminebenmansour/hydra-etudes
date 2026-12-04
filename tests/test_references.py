@@ -1,14 +1,11 @@
 """Runs the validator on tests/reference: fails if any `exact` item is RED.
 
-Grey (NOT IMPLEMENTED) items are allowed. Implemented references must stay green.
+No grey (NOT IMPLEMENTED) item is allowed: every `exact` or `approx` item must be green.
 """
 
 import pytest
 
 from hydra_etudes import validation
-
-# M10 references not implemented yet: grey allowed here only. STEP R4 MUST EMPTY THIS SET.
-PENDING_REFS = {"ref_05_zaghdoud_pl07"}
 
 
 @pytest.fixture(scope="module")
@@ -46,12 +43,7 @@ def test_ref_03_implemented_items_all_green(report):
 
 
 def test_all_implemented_exact_and_approx_items_green(report):
-    tested = [
-        i
-        for i in report.items
-        if i.status in ("exact", "approx")
-        and not (i.ref_id in PENDING_REFS and i.result == validation.GREY)
-    ]
+    tested = [i for i in report.items if i.status in ("exact", "approx")]
     assert all(i.result == validation.GREEN for i in tested), validation.summary_text(report)
     for ref in ("ref_01_bael_materials", "ref_02_sidi_khouiled_1000m3", "ref_03_demo_100m3_hand",
                 "ref_04_epanet_net1"):  # fmt: skip
@@ -128,3 +120,16 @@ def test_ref_05_slope_blocks_and_equipment_green(report):
     assert equip["recall"].min == 0.8
     assert all(i.result == validation.GREEN for i in [*blocks, equip["recall"]])
     assert equip["precision"].computed >= 0.5  # not one proposal everywhere
+
+
+def test_ref_05_fully_green(report):
+    s = _private(report, "ref_05_zaghdoud_pl07")
+    items = [i for i in report.items if i.module == "m10_reseau.water_hammer"]
+    assert len(items) == 2 and all(i.result == validation.GREEN for i in items)
+    assert s.pct_green == pytest.approx(100.0), validation.summary_text(report)
+
+
+@pytest.mark.parametrize("ref_id", ["ref_05_zaghdoud_pl07", "ref_06_pehd_pv"])
+def test_private_references_have_no_grey_item(report, ref_id):
+    _private(report, ref_id)
+    assert not [i for i in report.items if i.ref_id == ref_id and i.result == validation.GREY]

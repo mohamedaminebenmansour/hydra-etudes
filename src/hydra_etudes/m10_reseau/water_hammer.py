@@ -1,0 +1,439 @@
+"""Water hammer of one pipe, analytical (spec_M10 §6): celerity, Joukowsky, Michaud, verdict per PN.
+
+The surge dH is applied to the whole pipe (safe side): highest pressure P_stat + dH, lowest
+pressure P_dyn - dH. Every class (PN) of the catalogue with the same DE is computed with its own
+wall, velocity and celerity; only the class of the pipe carries the checks, the others are
+compared. Criteria: config/network_criteria.yaml water_hammer. No transient simulation.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from pydantic import BaseModel
+
+from hydra_etudes.config import load_config
+from hydra_etudes.m10_reseau import hydraulics, pipes
+from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, to_bar
+from hydra_etudes.m10_reseau.pipes import Pipe
+from hydra_etudes.m10_reseau.profile import Profile
+from hydra_etudes.trace import CalcStep, Recorder
+
+SECTION = "M10 §6"
+REF = "spec_M10 §6 ; config/network_criteria.yaml water_hammer"
+
+
+class ClassVerdict(BaseModel):
+    """One class of the catalogue against the static pressure and the water hammer."""
+
+    PN_bar: float
+    series: str
+    adopted: bool  # class of the pipe under study
+    Di_mm: float
+    V_m_s: float
+    celerity_m_s: float
+    dH_joukowsky_m: float
+    T_critical_s: float  # 2 L / a: below, the closure is rapid
+    dH_m: float  # retained surge, for the closure time T
+    P_stat_max_bar: float
+    P_max_bar: float
+    limit_bar: float  # k_surge PN
+    ratio_PN: float  # P_max / PN
+    P_dyn_min_m: float
+    P_min_m: float
+    static_ok: bool  # P_stat <= PN
+    surge_ok: bool  # P_stat + dH <= k_surge PN
+    cavitation_ok: bool
+    ok: bool
+    ok_reference: bool  # same verdict with the celerity often used in Tunisian studies
+    text: str
+
+
+class SurgeRow(BaseModel):
+    """Envelope at one surveyed point (pipe under study)."""
+
+    point: int
+    pk_m: float
+    P_max_m: float
+    P_min_m: float
+
+
+class WaterHammerResult(BaseModel):
+    scenario_id: str
+    L_m: float
+    closure_time_s: float
+    rapid: bool  # T <= 2 L / a
+    celerity_m_s: float
+    celerity_reference_m_s: float
+    dH_joukowsky_m: float
+    dH_reference_m: float  # Joukowsky with the reference celerity
+    T_critical_s: float
+    dH_m: float  # retained
+    P_max_m: float
+    P_max_bar: float
+    P_max_point: int
+    P_min_m: float
+    P_min_point: int
+    cavitation_limit_m: float
+    dH_allowed_m: float  # largest surge that respects both limits (<= 0: none)
+    # Shortest closure that respects both limits; 0 = even an instantaneous closure does;
+    # None = no closure time is enough (the pressures fail without any surge)
+    T_min_s: float | None
+    classes: list[ClassVerdict]  # by increasing PN
+    PN_required_bar: float | None  # smallest class with P_stat and P_stat + dH accepted
+    ok: bool
+    failed: list[str]
+    points: list[SurgeRow]
+    text: str
+    remarks: list[str]
+
+
+# --------------------------------------------------------------------------- #
+# Formulas
+# --------------------------------------------------------------------------- #
+
+
+def celerity(K: float, rho: float, E: float, Di: float, e: float) -> float:
+    """a = sqrt((K / rho) / (1 + K / E * Di / e)) [m/s]; K, E in Pa, Di and e in the same unit."""
+    return math.sqrt((K / rho) / (1.0 + K / E * Di / e))
+
+
+def joukowsky(a: float, dV: float, g: float) -> float:
+    """Rapid closure: dH = a dV / g [m]."""
+    return a * dV / g
+
+
+def critical_time(L: float, a: float) -> float:
+    """Return time of the wave 2 L / a [s]."""
+    return 2.0 * L / a
+
+
+def michaud(L: float, V: float, g: float, T: float) -> float:
+    """Slow linear closure (T > 2 L / a): dH = 2 L V / (g T) [m]."""
+    return 2.0 * L * V / (g * T)
+
+
+def surge(L: float, V: float, a: float, g: float, T: float) -> float:
+    """Joukowsky up to the critical time, Michaud beyond (equal at T = 2 L / a)."""
+    return joukowsky(a, V, g) if T <= critical_time(L, a) else michaud(L, V, g, T)
+
+
+def atmospheric_pressure(z: float, p0: float, c: float, n: float) -> float:
+    """Standard atmosphere [kPa] at the level z [m]."""
+    return p0 * (1.0 - c * z) ** n
+
+
+# --------------------------------------------------------------------------- #
+# Run
+# --------------------------------------------------------------------------- #
+
+
+def run(
+    profile: Profile,
+    pipe: Pipe,
+    hyd: HydraulicsResult,
+    *,
+    closure_time_s: float | None = None,
+    closure_note: str = "",
+    upstream_open: bool | None = None,
+    cfg: Mapping[str, Any] | None = None,
+    hyd_cfg: Mapping[str, Any] | None = None,
+    hcfg: Mapping[str, Any] | None = None,
+    gamma_w: float | None = None,
+    elastic_modulus_mpa: float | None = None,
+) -> tuple[WaterHammerResult, list[CalcStep]]:
+    """Water hammer of one scenario, after `hydraulics.run` on the same profile and pipe.
+
+    upstream_open: the pipe starts at an open water surface, where the wave is reflected
+    (None = not known). hyd_cfg, hcfg: same configs as `hydraulics.run`.
+    """
+    cfg = cfg or load_config("network_criteria")["water_hammer"]
+    hyd_cfg = hyd_cfg or load_config("network_criteria")["hydraulics"]
+    hcfg = hcfg or load_config("hydraulics")
+    if gamma_w is None:
+        gamma_w = load_config("materials")["water"]["unit_weight_kn_m3"]
+    if elastic_modulus_mpa is None:
+        elastic_modulus_mpa = load_config("pipes")["materials"][pipe.material][
+            "elastic_modulus_mpa"
+        ]
+    if closure_time_s is None:
+        closure_time_s = cfg["closure_time_s"]
+        closure_note = "Valeur DEMO – à confirmer"
+    if closure_time_s < 0:
+        raise ValueError(f"Temps de fermeture négatif : {closure_time_s:g} s")
+    scn, g, K, rho = hyd.scenario, hcfg["g_m_s2"], cfg["water_bulk_modulus_pa"], \
+        cfg["water_density_kg_m3"]  # fmt: skip
+    a_ref, k, T = cfg["celerity_reference_m_s"], cfg["k_surge"], closure_time_s
+    E = elastic_modulus_mpa * 1e6
+    rec = Recorder(f"M10.WH.{scn.id}", REF)
+    basis = f". {scn.note}" if scn.note else ""
+    pk = [p.pk_m for p in profile.points]
+
+    L = rec(
+        "L", SECTION, "Longueur de la conduite", "L = PK_fin - PK_debut",
+        {"PK_fin": pk[-1], "PK_debut": pk[0]}, lambda PK_fin, PK_debut: PK_fin - PK_debut, "m",
+    )  # fmt: skip
+    rec(
+        "T", SECTION, "Temps de fermeture", "T = valeur retenue", {}, lambda: T, "s",
+        note=". ".join(t for t in (closure_note, "Fermeture instantanée (cas le plus défavorable)"
+                                   if T == 0 else "") if t),
+    )  # fmt: skip
+    atm = cfg["atmosphere"]
+    z_top = max(hydraulics.axis_levels(profile, pipe))
+    p_atm = rec(
+        "p_atm", SECTION, "Pression atmosphérique au point le plus haut",
+        "p_atm = p0 * (1 - c * z)^n",
+        {"p0": atm["p0_kpa"], "c": atm["c_per_m"], "z": z_top, "n": atm["n"]},
+        lambda p0, c, z, n: atmospheric_pressure(z, p0, c, n), "kPa",
+        reference="ISO 2533 (atmosphère type)",
+    )  # fmt: skip
+    P_lim = rec(
+        "P_cav", SECTION, "Pression minimale admissible (cavitation, rupture de veine)",
+        "P_cav = (p_v - p_atm) / gamma_w + m_cav",
+        {"p_v": cfg["vapour_pressure_kpa"], "p_atm": p_atm, "gamma_w": gamma_w,
+         "m_cav": cfg["cavitation_margin_m"]},
+        lambda p_v, p_atm, gamma_w, m_cav: (p_v - p_atm) / gamma_w + m_cav, "m",
+        note="Pression relative. Marge DEMO – à confirmer",
+    )  # fmt: skip
+
+    def one_class(p: Pipe, adopted: bool) -> ClassVerdict:
+        """Own velocity, head loss, celerity and surge of one class (same flow)."""
+        pre, name = f"PN{p.PN_bar:g}", f"PN {p.PN_bar:g}"
+        V = rec(
+            f"{pre}.V", SECTION, f"Vitesse arrêtée, {name}", "V = 4 * Q / (pi * Di^2)",
+            {"Q": scn.Q_m3_s, "Di": p.Di_m}, hydraulics.velocity, "m/s", note=p.designation,
+        )  # fmt: skip
+        a = rec(
+            f"{pre}.a", SECTION, f"Célérité de l'onde, {name}",
+            "a = sqrt((K / rho) / (1 + K / E * Di / e))",
+            {"K": K, "rho": rho, "E": E, "Di": p.Di_mm, "e": p.e_mm}, celerity, "m/s",
+            note=f"E = {elastic_modulus_mpa:g} MPa, module à court terme DEMO – à confirmer",
+        )  # fmt: skip
+        dh_j = rec(
+            f"{pre}.dH_J", SECTION, f"Surpression de fermeture rapide (Joukowsky), {name}",
+            "dH_J = a * V / g", {"a": a, "V": V, "g": g}, lambda a, V, g: joukowsky(a, V, g), "m",
+            reference="Joukowsky",
+        )  # fmt: skip
+        rec(
+            f"{pre}.dH_ref", SECTION, f"Même calcul avec la célérité usuelle, {name}",
+            "dH_ref = a_ref * V / g", {"a_ref": a_ref, "V": V, "g": g},
+            lambda a_ref, V, g: joukowsky(a_ref, V, g), "m",
+            note="Célérité souvent prise en Tunisie (TUNISIE_CONTEXTE §3) : pour comparaison",
+        )  # fmt: skip
+        Tc = rec(
+            f"{pre}.T_c", SECTION, f"Temps critique (aller-retour de l'onde), {name}",
+            "T_c = 2 * L / a", {"L": L, "a": a}, critical_time, "s",
+        )  # fmt: skip
+        if Tc >= T:
+            dh = rec(
+                f"{pre}.dH", SECTION, f"Surpression retenue, {name}", "dH = dH_J", {"dH_J": dh_j},
+                lambda dH_J: dH_J, "m", note="Fermeture rapide : T <= T_c",
+            )  # fmt: skip
+        else:
+            dh = rec(
+                f"{pre}.dH", SECTION, f"Surpression retenue, {name}", "dH = 2 * L * V / (g * T)",
+                {"L": L, "V": V, "g": g, "T": T}, michaud, "m", reference="Michaud",
+                note="Fermeture lente et linéaire : T > T_c",
+            )  # fmt: skip
+        z = hydraulics.axis_levels(profile, p)
+        Hs = max(scn.H0_m, scn.H0_m if scn.Hs_m is None else scn.Hs_m)
+        ps = rec(
+            f"{pre}.P_stat", SECTION, f"Pression statique maximale, {name}",
+            "P_stat = gamma_w * (Hs - z_min) / 100",
+            {"gamma_w": gamma_w, "Hs": Hs, "z_min": min(z)},
+            lambda gamma_w, Hs, z_min: to_bar(Hs - z_min, gamma_w), "bar",
+        )  # fmt: skip
+        pmax = rec(
+            f"{pre}.P_max", SECTION, f"Pression maximale avec coup de bélier, {name}",
+            "P_max = P_stat + gamma_w * dH / 100",
+            {"P_stat": ps, "gamma_w": gamma_w, "dH": dh},
+            lambda P_stat, gamma_w, dH: P_stat + to_bar(dH, gamma_w), "bar",
+        )  # fmt: skip
+        limit = rec(
+            f"{pre}.P_adm", SECTION, f"Pression admissible en régime transitoire, {name}",
+            "P_adm = k * PN", {"k": k, "PN": p.PN_bar}, lambda k, PN: k * PN, "bar",
+            note="k DEMO – à confirmer par l'ingénieur",
+        )  # fmt: skip
+        Jt = rec(
+            f"{pre}.J_t", SECTION, f"Perte de charge unitaire totale, {name}",
+            "J_t = J(Q, Di) * (1 + s)",
+            {"Q": scn.Q_m3_s, "Di": p.Di_m, "s": hyd.singular_ratio},
+            lambda Q, Di, s: hydraulics.gradient(Q, p, hyd_cfg, hcfg) * (1.0 + s), "m/m",
+        )  # fmt: skip
+        i = min(range(len(z)), key=lambda n: scn.H0_m - Jt * (pk[n] - pk[0]) - z[n])
+        pd = rec(
+            f"{pre}.P_dyn", SECTION, f"Pression dynamique minimale, {name}",
+            "P_dyn = H0 - J_t * (PK - PK_0) - z",
+            {"H0": scn.H0_m, "J_t": Jt, "PK": pk[i], "PK_0": pk[0], "z": z[i]},
+            lambda H0, J_t, PK, PK_0, z: H0 - J_t * (PK - PK_0) - z, "m",
+            note=f"Point déterminant : {profile.points[i].point}",
+        )  # fmt: skip
+        pmin = rec(
+            f"{pre}.P_min", SECTION, f"Pression minimale avec coup de bélier, {name}",
+            "P_min = P_dyn - dH", {"P_dyn": pd, "dH": dh}, lambda P_dyn, dH: P_dyn - dH, "m",
+        )  # fmt: skip
+        static_ok = ps <= p.PN_bar * (1.0 - hyd_cfg["static_margin_pct"] / 100.0)
+        surge_ok, cav_ok = pmax <= limit, pmin >= P_lim
+        ok = static_ok and surge_ok and cav_ok
+        dh_r = surge(L, V, a_ref, g, T)
+        ok_ref = static_ok and ps + to_bar(dh_r, gamma_w) <= limit and pd - dh_r >= P_lim
+        faults = [
+            t for good, t in (
+                (static_ok, f"pression statique {ps:.2f} bar > PN"),
+                (surge_ok, f"surpression : {pmax:.2f} bar > {limit:.2f} bar"),
+                (cav_ok, f"cavitation possible : {pmin:.2f} m < {P_lim:.2f} m"),
+            ) if not good
+        ]  # fmt: skip
+        numbers = (f"P_stat + dH = {pmax:.2f} bar ({100.0 * pmax / p.PN_bar:.0f} % du PN, limite "
+                   f"{limit:.2f} bar), P_dyn - dH = {pmin:.2f} m")  # fmt: skip
+        text = f"{name} : " + (
+            f"VÉRIFIÉ, {numbers}" if ok else f"NON VÉRIFIÉ ({' ; '.join(faults)}), {numbers}"
+        )
+        rec(
+            f"{pre}.verdict", SECTION, f"Verdict coup de bélier, {name}",
+            "P_stat <= PN ; P_max <= P_adm ; P_min >= P_cav",
+            {"P_stat": ps, "PN": p.PN_bar, "P_max": pmax, "P_adm": limit, "P_min": pmin,
+             "P_cav": P_lim},
+            lambda **_: "VÉRIFIÉ" if ok else "NON VÉRIFIÉ", "-",
+            note=("Classe de la conduite. " if adopted else "Autre classe, pour comparaison. ")
+            + text,
+        )  # fmt: skip
+        return ClassVerdict(
+            PN_bar=p.PN_bar, series=p.series, adopted=adopted, Di_mm=p.Di_mm, V_m_s=V,
+            celerity_m_s=a, dH_joukowsky_m=dh_j, T_critical_s=Tc, dH_m=dh, P_stat_max_bar=ps,
+            P_max_bar=pmax, limit_bar=limit, ratio_PN=pmax / p.PN_bar, P_dyn_min_m=pd, P_min_m=pmin,
+            static_ok=static_ok, surge_ok=surge_ok, cavitation_ok=cav_ok, ok=ok,
+            ok_reference=ok_ref, text=text,
+        )  # fmt: skip
+
+    others = [
+        p for p in pipes.catalogue()
+        if p.DE_mm == pipe.DE_mm and p.material == pipe.material and p.PN_bar != pipe.PN_bar
+    ]  # fmt: skip
+    classes = [
+        one_class(p, p is pipe) for p in sorted([*others, pipe], key=lambda p: p.PN_bar)
+    ]  # fmt: skip
+    own = next(c for c in classes if c.adopted)
+    dH = own.dH_m
+
+    # Envelope and checks of the pipe under study --------------------------------
+    rows = []
+    for r in hyd.points:
+        where = f"Point {r.point} (PK {r.pk_m:.2f} m)"
+        up = rec(
+            f"P_max.P{r.point}", SECTION, f"Pression maximale transitoire, point {r.point}",
+            "P_max = P_stat + dH", {"P_stat": r.P_stat_m, "dH": dH},
+            lambda P_stat, dH: P_stat + dH, "m", note=where,
+        )  # fmt: skip
+        down = rec(
+            f"P_min.P{r.point}", SECTION, f"Pression minimale transitoire, point {r.point}",
+            "P_min = P_dyn - dH", {"P_dyn": r.P_dyn_m, "dH": dH}, lambda P_dyn, dH: P_dyn - dH, "m",
+            note=where,
+        )  # fmt: skip
+        rows.append(SurgeRow(point=r.point, pk_m=r.pk_m, P_max_m=up, P_min_m=down))
+    top, low = max(rows, key=lambda r: r.P_max_m), min(rows, key=lambda r: r.P_min_m)
+    rec.check(
+        "check_surge", SECTION, "Surpression du coup de bélier et classe du tube",
+        "P_max <= P_adm", own.P_max_bar, own.limit_bar, "bar", "P_max", "P_adm",
+        note=f"Point déterminant : {top.point} (PK {top.pk_m:.2f} m)" + basis,
+    )  # fmt: skip
+    rec.check(
+        "check_cavitation", SECTION, "Dépression du coup de bélier (cavitation)",
+        "P_min >= P_cav", own.P_min_m, P_lim, "m", "P_min", "P_cav", sense=">=",
+        note=f"Point déterminant : {low.point} (PK {low.pk_m:.2f} m)" + basis,
+    )  # fmt: skip
+
+    # Closure time -----------------------------------------------------------------
+    dh_adm = rec(
+        "dH_adm", SECTION, "Variation de charge admissible",
+        "dH_adm = min(100 * (P_adm - P_stat) / gamma_w, P_dyn - P_cav)",
+        {"P_adm": own.limit_bar, "P_stat": own.P_stat_max_bar, "gamma_w": gamma_w,
+         "P_dyn": own.P_dyn_min_m, "P_cav": P_lim},
+        lambda P_adm, P_stat, gamma_w, P_dyn, P_cav: min(
+            100.0 * (P_adm - P_stat) / gamma_w, P_dyn - P_cav
+        ), "m",
+    )  # fmt: skip
+    T_min: float | None
+    if dh_adm >= own.dH_joukowsky_m:
+        T_min, closure = 0.0, "Aucun temps de fermeture minimal : la fermeture rapide est admise"
+        rec.info("T_min", SECTION, "Temps de fermeture minimal", closure)
+    elif dh_adm <= 0:
+        T_min, closure = None, ("Aucun temps de fermeture ne suffit : les limites sont déjà "
+                                "dépassées sans coup de bélier")  # fmt: skip
+        rec.info("T_min", SECTION, "Temps de fermeture minimal", closure)
+    else:
+        T_min = rec(
+            "T_min", SECTION, "Temps de fermeture minimal", "T_min = 2 * L * V / (g * dH_adm)",
+            {"L": L, "V": own.V_m_s, "g": g, "dH_adm": dh_adm},
+            lambda L, V, g, dH_adm: 2.0 * L * V / (g * dH_adm), "s", reference="Michaud",
+            note="Fermeture linéaire du débit ; une vanne réelle agit surtout en fin de course",
+        )  # fmt: skip
+        closure = f"Temps de fermeture d'au moins {T_min:.0f} s (Michaud, fermeture linéaire)"
+
+    # Conclusion -------------------------------------------------------------------
+    pn_req = next((c.PN_bar for c in classes if c.static_ok and c.surge_ok), None)
+    rec(
+        "PN_requis", SECTION, "Classe de pression minimale, coup de bélier compris",
+        "PN_requis = plus petit PN avec P_stat <= PN et P_max <= k * PN", {"k": k},
+        lambda k: f"> PN {classes[-1].PN_bar:g}" if pn_req is None else pn_req, "bar",
+        note="La cavitation ne se règle pas par le PN : temps de fermeture ou protection",
+    )  # fmt: skip
+    remarks = _remarks(classes, rows, own, P_lim, a_ref, k, T, T_min, upstream_open)
+    if own.P_dyn_min_m < hyd_cfg["pressure_min_air_m"]:
+        remarks.insert(0, (
+            f"Pression dynamique déjà insuffisante en régime permanent ({own.P_dyn_min_m:.2f} m) : "
+            "à corriger d'abord, un temps de fermeture ne suffit pas"
+        ))  # fmt: skip
+    text = " | ".join(c.text for c in classes) + f". {closure}" + basis
+    rec.info("CONCL", SECTION, "Conclusion du coup de bélier", text)
+    for n, t in enumerate(remarks, 1):
+        rec.info(f"REM.{n}", SECTION, "Remarque", t)
+    failed = [s.id for s in rec.steps if s.check is not None and not s.check.ok]
+    return WaterHammerResult(
+        scenario_id=scn.id, L_m=L, closure_time_s=T, rapid=T <= own.T_critical_s,
+        celerity_m_s=own.celerity_m_s, celerity_reference_m_s=a_ref,
+        dH_joukowsky_m=own.dH_joukowsky_m, dH_reference_m=joukowsky(a_ref, own.V_m_s, g),
+        T_critical_s=own.T_critical_s, dH_m=dH, P_max_m=top.P_max_m, P_max_bar=own.P_max_bar,
+        P_max_point=top.point, P_min_m=own.P_min_m, P_min_point=low.point,
+        cavitation_limit_m=P_lim, dH_allowed_m=dh_adm, T_min_s=T_min, classes=classes,
+        PN_required_bar=pn_req, ok=not failed, failed=failed, points=rows, text=text,
+        remarks=remarks,
+    ), rec.steps  # fmt: skip
+
+
+def _remarks(
+    classes: Sequence[ClassVerdict], rows: Sequence[SurgeRow], own: ClassVerdict, P_lim: float,
+    a_ref: float, k: float, T: float, T_min: float | None, upstream_open: bool | None,
+) -> list[str]:  # fmt: skip
+    out = []
+    below = [r for r in rows if r.P_min_m < 0]
+    if below:
+        out.append(
+            f"Dépression possible (P < 0) sur {len(below)} points, entre les PK "
+            f"{below[0].pk_m:.0f} et {below[-1].pk_m:.0f} m : ventouses et joints à vérifier"
+        )
+    if not own.cavitation_ok:
+        out.append(
+            f"Sous {P_lim:.2f} m la veine liquide peut se rompre : la surpression au retour peut "
+            "dépasser Joukowsky, la pression maximale calculée n'est alors plus un majorant "
+            "(protection ou étude transitoire à prévoir)"
+        )
+    for c in classes:
+        if c.static_ok and c.surge_ok and c.ratio_PN > 1:
+            out.append(
+                f"PN {c.PN_bar:g} : P_stat + dH dépasse le PN ({100.0 * c.ratio_PN:.0f} %), "
+                f"admis seulement par le coefficient k = {k:g} (DEMO, à confirmer par l'ingénieur)"
+            )
+        if c.ok != c.ok_reference:
+            out.append(
+                f"PN {c.PN_bar:g} : le verdict change avec une célérité de {a_ref:g} m/s "
+                f"({'VÉRIFIÉ' if c.ok_reference else 'NON VÉRIFIÉ'}) : module du PE à confirmer"
+            )
+    if upstream_open is not True and (T > 0 or T_min):
+        out.append(
+            "La conduite ne part pas d'un plan d'eau libre connu : l'onde est réfléchie plus en "
+            "amont, la longueur L et les temps de fermeture calculés sont des minimums"
+        )
+    return out

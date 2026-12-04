@@ -15,6 +15,7 @@ materials:
     design_coefficient: 1.25     # C for water (EN 12201-1 minimum)
     roughness_m: 1.0e-5          # DEMO: Colebrook, eps = 0.01 mm
     hazen_williams_c: 150        # DEMO
+    elastic_modulus_mpa: 1100.0  # DEMO: short-term modulus for the wave celerity (1.1 GPa, spec_M10 §6). Engineer to confirm: a higher dynamic modulus gives a higher surge
     test_stress_mpa: 12.0        # hydrostatic test at 20 °C, ISO 1167 (EN 12201-2). Test duration: engineer to confirm
 
 # Nominal wall thickness e = minimum wall [mm] per DE [mm], EN 12201-2 table 2.

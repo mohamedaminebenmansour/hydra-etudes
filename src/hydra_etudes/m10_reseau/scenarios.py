@@ -17,18 +17,30 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from hydra_etudes.config import load_config
-from hydra_etudes.m10_reseau import equipment, hydraulics, pipes, slope_blocks
+from hydra_etudes.m10_reseau import (
+    equipment,
+    hydraulics,
+    pipes,
+    quantities,
+    slope_blocks,
+    water_hammer,
+)
 from hydra_etudes.m10_reseau.equipment import EquipmentResult
 from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, Scenario
 from hydra_etudes.m10_reseau.pipes import Pipe
 from hydra_etudes.m10_reseau.profile import Profile, load_profile
+from hydra_etudes.m10_reseau.quantities import NetworkQuantities
 from hydra_etudes.m10_reseau.slope_blocks import SlopeResult
+from hydra_etudes.m10_reseau.water_hammer import WaterHammerResult
 from hydra_etudes.trace import CalcStep, Recorder
 
 SECTION = "M10 §1"
 REF = "config/network_scenarios.yaml"
 Origin = Literal["user", "owner", "plan", "demo"]
-UNITS = {"DE_mm": "mm", "PN_bar": "bar", "Q_l_s": "L/s", "H0_m_ngt": "m", "Hs_m_ngt": "m"}
+UNITS = {
+    "DE_mm": "mm", "PN_bar": "bar", "Q_l_s": "L/s", "H0_m_ngt": "m", "Hs_m_ngt": "m",
+    "T_ferm_s": "s",
+}  # fmt: skip
 
 
 class Sourced(BaseModel):
@@ -51,20 +63,24 @@ class Sourced(BaseModel):
 class ResolvedPipe(BaseModel):
     name: str
     pipe: Pipe
-    values: dict[str, Sourced]  # keys of UNITS (Hs_m_ngt only if given)
+    values: dict[str, Sourced]  # keys of UNITS (Hs_m_ngt, T_ferm_s only if given)
     scenarios: list[Scenario]
     incomplete: bool  # the drawing was not read to its end
+    rock_pk_m: list[tuple[float, float]] | None = None  # rocky stretches; None = not known
     warnings: list[str]
 
 
 class ProfileStudy(BaseModel):
-    """One profile file: hydraulics (one result per scenario), slopes, cover, equipment."""
+    """One profile file: hydraulics and water hammer (one result per scenario), slopes, cover,
+    equipment, quantities with DEMO prices."""
 
     resolved: ResolvedPipe
     results: list[HydraulicsResult]
     epanet: dict[str, Any]  # scenario id -> epanet.CrossCheck; empty if not asked
     slopes: SlopeResult
     equipment: EquipmentResult  # compared with the equipment read on the drawing, if any
+    water_hammer: list[WaterHammerResult]  # same order as results
+    quantities: NetworkQuantities
 
 
 def is_open_structure(name: str, cfg: Mapping[str, Any]) -> bool:
@@ -89,6 +105,7 @@ def resolve(
     meta, defaults = meta or {}, cfg["defaults"]
     given = {**(cfg["profiles"].get(name) or {}), **(override or {})}
     points = given.pop("delivery_points", ())
+    rock = given.pop("rock_pk_m", None)
     unknown = set(given) - set(UNITS)
     if unknown:
         raise ValueError(f"{name} : clés inconnues {sorted(unknown)}")
@@ -161,6 +178,8 @@ def resolve(
         )  # fmt: skip
     if "Hs_m_ngt" in values:
         record("Hs_m_ngt", "Cote statique amont maximale")
+    if "T_ferm_s" in values:
+        record("T_ferm_s", "Temps de fermeture de la vanne")
 
     # Warnings and scenarios ---------------------------------------------------------
     incomplete = meta.get("status") == "incomplet" or "incomplet" in profile.points[-1].note
@@ -197,7 +216,7 @@ def resolve(
         ))  # fmt: skip
     resolved = ResolvedPipe(
         name=name, pipe=pipe, values=values, scenarios=scenarios, incomplete=incomplete,
-        warnings=warnings,
+        rock_pk_m=rock, warnings=warnings,
     )  # fmt: skip
     return resolved, rec.steps + pipe_steps
 
@@ -215,11 +234,22 @@ def run_profile(
     meta_path = path.with_name(f"{path.stem}.meta.json")
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else None
     resolved, steps = resolve(path.stem, profile, meta, override)
+    start = str((meta or {}).get("from") or "")
+    upstream_open = is_open_structure(start, load_config("network_scenarios")) if start else None
+    closure = resolved.values.get("T_ferm_s")
     results: list[HydraulicsResult] = []
+    surges: list[WaterHammerResult] = []
     checks: dict[str, Any] = {}
     for scenario in resolved.scenarios:
         res, s = hydraulics.run(profile, resolved.pipe, scenario)
         results.append(res)
+        steps += s
+        wh, s = water_hammer.run(
+            profile, resolved.pipe, res,
+            closure_time_s=closure.value if closure else None,
+            closure_note=closure.text if closure else "", upstream_open=upstream_open,
+        )  # fmt: skip
+        surges.append(wh)
         steps += s
         if epanet or inp_dir is not None:
             from hydra_etudes.m10_reseau import epanet as epa  # wntr is slow to import
@@ -234,7 +264,21 @@ def run_profile(
     steps += s
     equip, s = equipment.run(profile, equipment.real_from_meta(meta))
     steps += s
-    study = ProfileStudy(
-        resolved=resolved, results=results, epanet=checks, slopes=slopes, equipment=equip
+    warnings = []
+    if resolved.incomplete:
+        warnings.append("Profil INCOMPLET : quantités de la longueur lue seulement")
+    failed = [i for r in (*results, *surges) for i in r.failed]
+    if failed:
+        warnings.append(
+            f"{resolved.pipe.designation} : vérifications non satisfaites ({', '.join(failed)}), "
+            "quantités à reprendre si le tube ou le tracé change"
+        )
+    qty, s = quantities.run(
+        profile, resolved.pipe, equip, rock_pk_m=resolved.rock_pk_m, warnings=warnings
     )
+    steps += s
+    study = ProfileStudy(
+        resolved=resolved, results=results, epanet=checks, slopes=slopes, equipment=equip,
+        water_hammer=surges, quantities=qty,
+    )  # fmt: skip
     return study, steps

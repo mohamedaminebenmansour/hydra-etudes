@@ -396,6 +396,18 @@ def m10_equipment_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def m10_water_hammer_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Celerity and rapid closure from the raw values of the reference; g of hydraulics.yaml."""
+    known = {"data_file", "K_pa", "E_pa", "rho", "Di_mm", "e_mm", "V_m_s"}
+    _reject_unknown(inputs, known, "m10_reseau.water_hammer")
+    from hydra_etudes.m10_reseau import water_hammer as wh
+
+    v = {k: float(inputs[k]) for k in known - {"data_file"}}  # 2.2e9 is a text for PyYAML
+    a = wh.celerity(v["K_pa"], v["rho"], v["E_pa"], v["Di_mm"], v["e_mm"])
+    dh = wh.joukowsky(a, v["V_m_s"], load_config("hydraulics")["g_m_s2"])
+    return {"celerity_m_s": a, "joukowsky_dH_m": dh}
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -417,7 +429,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m10_reseau.hydraulics": m10_hydraulics_adapter,
     "m10_reseau.slope_blocks": m10_slope_adapter,
     "m10_reseau.equipment": m10_equipment_adapter,
-    "m10_reseau.water_hammer": None,
+    "m10_reseau.water_hammer": m10_water_hammer_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

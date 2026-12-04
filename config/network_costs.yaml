@@ -1,0 +1,33 @@
+# =====================================================================
+# network_costs.yaml — DEMO VALUES. Prototype only, NOT a quotation.
+# Used by m10_reseau/quantities.py (spec_M10 §7).
+# The prices are invented orders of magnitude, NOT taken from a contract, a supplier or a BPU:
+# à confirmer avec l'entreprise / le bordereau des prix du marché.
+# =====================================================================
+meta:
+  status: DEMO
+
+quantities:
+  length_extra_pct: 5.0            # DEMO – à confirmer: pipe length, falls and waste (TUNISIE_CONTEXTE §3)
+  trench_width_m: 0.60             # DEMO – à confirmer: one pipe, vertical sides (TUNISIE_CONTEXTE §3)
+  sand_bed_m: 0.10                 # DEMO – à confirmer: thickness under the pipe, known rocky stretches only
+  chamber_length_m: 0.90           # DEMO – à confirmer: inner size of a chamber (regard)
+  chamber_width_m: 0.60            # DEMO – à confirmer
+  chambers_per_equipment: 1        # DEMO – à confirmer: one chamber per ventouse or vidange
+  pe_density_kg_m3: 955.0          # DEMO – à confirmer: PE100 compound, mass per metre of pipe
+
+currency: TND
+# Shown next to every price and every amount
+price_label: "prix DEMO, à confirmer"
+excluded: "Non compris : pièces spéciales, butées, essais de pression, ouvrages (BC, OSS, OSD, réservoirs), traversées, réfections, installation de chantier, études, taxes"
+unit_prices:
+  pipe_supply_per_kg: 8.0          # DEMO – à confirmer: PE100 pipe, per kg (one price for every DE and PN)
+  pipe_laying_per_m: 5.0           # DEMO – à confirmer: laying, welding, warning mesh
+  excavation_per_m3: 12.0          # DEMO – à confirmer: trench in ordinary ground
+  excavation_rock_per_m3: 45.0     # DEMO – à confirmer: trench in rock
+  sand_per_m3: 40.0                # DEMO – à confirmer: sand bed, supplied and placed
+  backfill_per_m3: 6.0             # DEMO – à confirmer: backfill and compaction
+  spoil_per_m3: 8.0                # DEMO – à confirmer: surplus taken away (volume in place, no swelling)
+  ventouse_each: 900.0             # DEMO – à confirmer: air valve and its fittings
+  vidange_each: 1100.0             # DEMO – à confirmer: drain valve and its fittings
+  chamber_each: 700.0              # DEMO – à confirmer: chamber, its own excavation included

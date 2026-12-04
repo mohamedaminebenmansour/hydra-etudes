@@ -182,3 +182,17 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. The validator now tests the reference blocks that have no `expected` key instead of ignoring them.
   2. Other profiles: 43 of 44 printed ventouses found, 58 proposed. Vidanges are printed on PL-07 only, so that rule rests on 4 cases.
   3. Three ref_05 equipment positions differ from the PDF by 5 to 42 m, and our proposals fall on the PDF ones: owner to confirm.
+
+## R4: water hammer + quantities
+- Status: GREEN (0 fix attempts). The grey exception added in phase 0 (PENDING_REFS) is removed
+- Tests: 561 passed; copy without private data: 550 passed, 11 skipped | Validation: PASS, 0 exact RED; ref_05 33/33, ref_06 12/12
+- Demo: 119 checks, 0 fail (unchanged) | import-pl: 30 profiles
+- PL-07 (DEMO H0 and Q), instantaneous closure: celerity 341 m/s, surge 20.70 m, max 10.81 bar (OK for PN16),
+  min -9.30 m against a limit of -7.40 m: CAVITATION CHECK FAILS. Minimum closure time 38 s; 40 s passes
+- Quantities PL-07: 6237 m of pipe, 4381 m3 excavation, 8 ventouses, 7 vidanges; total 451,981 TND with invented DEMO prices
+- Files: src/hydra_etudes/m10_reseau/{water_hammer,quantities,scenarios,__init__}.py, src/hydra_etudes/{config,validation_registry}.py,
+  config/{network_costs,network_criteria,network_scenarios,pipes}.yaml, tests/test_m10_water_hammer_quantities.py, tests/test_references.py, docs/PROGRESS.md
+- Summary:
+  1. 30 profiles: none exceeds 1.25 PN; 14 fail cavitation with instantaneous closure (8 of them already fail the steady pressures).
+  2. Where cavitation fails, column separation can exceed the Joukowsky value: the max pressure is then not an upper bound.
+  3. To confirm: real closure times, k = 1.25, the 2 m margin above vapour pressure, PE modulus 1.1 GPa, all prices.

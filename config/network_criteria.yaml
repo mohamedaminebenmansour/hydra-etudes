@@ -33,6 +33,18 @@ hydraulics:
     accuracy: 1.0e-6
     inp_units: LPS
 
+# Water hammer, analytical (spec_M10 §6). Elastic modulus of the pipe: pipes.yaml.
+water_hammer:
+  water_bulk_modulus_pa: 2.2e+9    # K of water
+  water_density_kg_m3: 1000.0
+  celerity_reference_m_s: 400.0    # value often used in Tunisian studies (TUNISIE_CONTEXTE §3): recorded and compared, not adopted
+  closure_time_s: 0.0              # DEMO – à confirmer: 0 = instantaneous closure, the worst case. Real value of a pipe: `T_ferm_s` (network_scenarios profiles)
+  k_surge: 1.25                    # DEMO – engineer to confirm: P_stat + dH <= k_surge x PN
+  cavitation_margin_m: 2.0         # DEMO – engineer to confirm: kept above the vapour pressure (dissolved gas comes out before)
+  vapour_pressure_kpa: 2.34        # water at 20 °C
+  # p_atm = p0 (1 - c z)^n, standard atmosphere (ISO 2533), z in m
+  atmosphere: {p0_kpa: 101.325, c_per_m: 2.25577e-5, n: 5.25588}
+
 # Slope blocks of the drawing and minimum slopes (spec_M10 §4). Remarks, never failed checks.
 slopes:
   line_tolerance_m: 0.01           # surveyed points on the straight line of a block: levels printed to 0.01 m
