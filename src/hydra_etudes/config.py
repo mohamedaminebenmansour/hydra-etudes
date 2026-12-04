@@ -35,7 +35,13 @@ CONFIG_NAMES = (
     "ui_fr",
 )
 # Pipe study (M10): apart, so that its DEMO values are not listed in the tank study.
-NETWORK_CONFIG_NAMES = ("pipes", "network_criteria", "network_scenarios", "network_costs")
+NETWORK_CONFIG_NAMES = (
+    "pipes",
+    "network_criteria",
+    "network_scenarios",
+    "network_costs",
+    "network_outputs",
+)
 
 
 def config_dir() -> Path:

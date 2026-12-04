@@ -1,0 +1,205 @@
+# =====================================================================
+# network_outputs.yaml — display settings of the pipe study outputs (spec_M10 §8).
+# Used by m10_reseau: outputs.py, drawing.py, workbook.py, note.py.
+# No engineering coefficient here: French labels, layout on paper, file names only.
+# =====================================================================
+meta:
+  status: DEMO
+
+notice: "PROTOTYPE – NE PAS UTILISER POUR L'EXÉCUTION"      # on every sheet, page and file
+notice_en: "PROTOTYPE – NOT FOR CONSTRUCTION"
+watermark: PROTOTYPE
+
+folder_prefix: "reseau-"           # outputs/reseau-<name>/
+name_suffix_dropped: "_profile"    # zaghdoud_pl07_profile.csv -> reseau-zaghdoud-pl07
+files:                             # the EPANET files are <csv name>_<scenario>.inp
+  drawing: profil_en_long.dxf
+  workbook: etude_adduction.xlsx
+  note: note_adduction.docx
+  figure: profil_piezometrique.png
+  trace: trace.json
+  results: results.json
+
+# Neutral placeholders: no real office, owner, logo, signature or stamp is ever printed.
+title_block:
+  project: "Projet : [à compléter]"
+  owner: "Maître d'ouvrage : [à compléter]"
+  office: "Bureau d'études : [à compléter]"
+  author: "Établi par : hydra-etudes (calcul automatique)"
+  checker: "Vérifié par : [non vérifié]"
+  revision: "Indice : A (prototype)"
+
+# Names printed on the drawings. Order: `profiles.<csv name>` > meta.json of the PDF import >
+# `defaults`. Labels only: nothing here changes the calculation.
+labels:
+  defaults:
+    title: "CONDUITE PEHD DE {DE:g} PN {PN:g}"
+    unknown: "[non renseigné]"
+  profiles:
+    zaghdoud_pl07_profile:         # reference CSV without meta.json
+      plan: "PL-07"
+      title: "ADDUCTION PEHD DE 160 PN 16"
+      from: "OSD-6"
+      to: "OSS-12"
+
+# source_note of a surveyed point that tells that a value is not the printed one: shown with * on
+# the drawing and listed in the note.
+flagged_note_pattern: "corrig|dédui|ATTENTION"
+
+# First letters of a structure name -> symbol of the legend (first match wins)
+structures:
+  - ["OSD", osd]
+  - ["OSS", oss]
+  - ["BC", bc]
+  - ["RSE", rse]
+  - ["RSP", rsp]
+  - ["RED", red_p]
+  - ["SR", sr]
+
+# --------------------------------------------------------------------- #
+# DXF: all lengths in mm on paper. Horizontal scale 1/1000: 1 drawing unit = 1 m = 1 mm on paper.
+# --------------------------------------------------------------------- #
+drawing:
+  paper: [420.0, 297.0]            # A3 landscape, like the real drawings
+  sheet_gap: 40.0                  # between two sheets in the model space
+  margin: 5.0
+  left_column: 85.0                # legend, scales, title block
+  first_point_gap: 11.0            # from the left column to the first point (PC and structure labels)
+  right_gap: 5.0
+  scale_x: 1000
+  scale_y: 100
+  sheet_length_m: 314.0            # longest stretch of one sheet (spec: about 300 to 350 m)
+  # Reference level (PC): the multiple that keeps the line in the frame the longest, 10 m first when
+  # equal; multiple of the fallback only where an interval is too steep for them
+  pc_steps_m: [10, 5]
+  pc_fallback_m: 1
+  frame_bottom_m: 0.6              # free height between the PC and the lowest pipe level
+  frame_top_m: 0.3                 # free height above the ground line
+  header_height: 13.0
+  piezo:                           # panel of the hydraulic grade line (not on the real drawings)
+    height: 46.5
+    scales: [500, 1000, 2000, 2500, 5000, 10000]   # smallest that shows the whole pipe, same for all the sheets
+    grid_mm: 10.0
+  text: {font: arial.ttf, value: 2.0, small: 1.6, block: 2.3, min: 1.0, label: 2.7, title: 4.5}
+  watermark_height: 26.0
+  legend_step: 5.2
+  linetype_scale: 3.0
+  bands:                           # from top to bottom: key, label, height
+    - {key: number, label: "Numéros des points TN", height: 8.0}
+    - {key: tn, label: "Altitudes TN", height: 11.0}
+    - {key: projet, label: "Altitude projet", height: 11.0}
+    - {key: partial, label: "Distances partielles TN", height: 9.0}
+    - {key: cumulative, label: "Distances cumulées", height: 12.0}
+    - {key: depth, label: "Profondeur", height: 8.0}
+    - {key: slope, label: "Pente", height: 12.0}
+    - {key: pipe, label: "Conduite en PEHD", height: 7.0}
+    - {key: head, label: "Cote piézométrique (m)", height: 11.0}
+    - {key: p_dyn, label: "Pression dynamique (m)", height: 9.5}
+    - {key: p_stat, label: "Pression statique (m)", height: 9.5}
+  layers:                          # ACI colour, lineweight in 1/100 mm
+    CADRE: {color: 7, weight: 35}
+    BANDES: {color: 8, weight: 13}
+    ORDONNEES: {color: 8, weight: 9}
+    TN: {color: 34, weight: 35}
+    PROJET: {color: 5, weight: 50}
+    PIEZO: {color: 6, weight: 35}
+    STATIQUE: {color: 8, weight: 18, linetype: DASHED}
+    LIMITE_PN: {color: 1, weight: 18, linetype: DASHED}
+    PENTE: {color: 7, weight: 13}
+    EQUIPEMENT_PLAN: {color: 7, weight: 25}
+    EQUIPEMENT_PROPOSE: {color: 94, weight: 25}
+    LEGENDE: {color: 7, weight: 18}
+    TEXTE: {color: 7, weight: 18}
+    ALERTE: {color: 1, weight: 25}
+    FILIGRANE: {color: 8, weight: 9, transparency: 0.8}
+  texts:
+    sheet: "Planche N° : {n:02d}-{total:02d}"
+    layout: "Planche {n:02d}"
+    profile: "Profil en Long"
+    start: "A partir du {name}"
+    end: "Vers {name}"
+    flow: "Sens d'écoulement d'eau"
+    scale_x: "Echelle en X : 1/{scale}"
+    scale_y: "Echelle en Z : 1/{scale}"
+    pc: "PC : {level:.2f}"           # plan de comparaison
+    legend: "LEGENDE"
+    piezo_title: "Ligne piézométrique – {scenario} (Z 1/{scale})"
+    demo: " – DEMO"                # added to the hydraulic bands while H0 or Q is a DEMO value
+    proposed: "{name} proposée"
+    drawn: "{name} (plan)"
+    drawn_and_proposed: "{name} (plan et proposition)"
+    continued: " (partie)"
+    flagged: "* valeur corrigée ou déduite à la lecture du plan"
+    incomplete: "PROFIL INCOMPLET : la suite de la conduite n'a pas été lue"
+    all_ok: "Toutes les vérifications sont satisfaites"
+    with_demo: " avec les valeurs DEMO, à confirmer"
+    failed: "{n} VÉRIFICATION(S) NON SATISFAITE(S)"
+    see_note: "Voir la note de calcul."
+  legend:                          # key of the symbol or of the line, label
+    - [flow, "Sens d'écoulement"]
+    - [osd, "Ouvrage de sectionnement double (OSD)"]
+    - [oss, "Ouvrage de sectionnement simple (OSS)"]
+    - [red_p, "Réducteur de pression (Red.P)"]
+    - [sr, "Station de reprise (SR)"]
+    - [rse, "Réservoir semi enterré (RSE)"]
+    - [rsp, "Réservoir sur pilier (RSP)"]
+    - [ventouse, "Ventouse"]
+    - [vidange, "Vidange"]
+    - [bc, "Brise charges (BC)"]
+    - [line_tn, "Terrain naturel (TN)"]
+    - [line_projet, "Conduite (altitude projet)"]
+    - [line_piezo, "Ligne piézométrique (calcul)"]
+    - [line_static, "Ligne statique (débit nul)"]
+    - [line_pn, "Limite du PN (si dans le cadre)"]
+    - [proposed, "En vert : équipement proposé par le calcul"]
+    - [bad, "En rouge : pente ou pression hors critère DEMO"]
+
+# --------------------------------------------------------------------- #
+# Note de calcul (docx)
+# --------------------------------------------------------------------- #
+note:
+  title: "NOTE DE CALCUL"
+  subtitle: "Étude de l'adduction"
+  chapters:                        # CalcStep id prefixes of each chapter, in the order of the note
+    - {title: "Données et hypothèses", prefixes: ["M10.SCN.", "M10.PIPE."]}
+    - {title: "Profil en long", prefixes: ["M10.PROF."]}
+    - {title: "Hydraulique en régime permanent", prefixes: ["M10.HYD."]}
+    - {title: "Contrôle par EPANET", prefixes: ["M10.EPA."]}
+    - {title: "Pentes et profondeurs", prefixes: ["M10.PENTE."]}
+    - {title: "Ventouses et vidanges", prefixes: ["M10.EQP."]}
+    - {title: "Coup de bélier", prefixes: ["M10.WH."]}
+    - {title: "Quantités et estimation DEMO", prefixes: ["M10.QTY."]}
+  # Repeated steps (one per point, per slope block, per price line...): printed in the annex tables.
+  annex_patterns:
+    - {title: "Cote piézométrique à chaque point", pattern: '^M10\.HYD\.\w+\.H\.P\d+$'}
+    - {title: "Pression dynamique à chaque point", pattern: '^M10\.HYD\.\w+\.P_dyn\.P\d+$'}
+    - {title: "Pression statique à chaque point", pattern: '^M10\.HYD\.\w+\.P_stat\.P\d+$'}
+    - {title: "Pression maximale transitoire à chaque point", pattern: '^M10\.WH\.\w+\.P_max\.P\d+$'}
+    - {title: "Pression minimale transitoire à chaque point", pattern: '^M10\.WH\.\w+\.P_min\.P\d+$'}
+    - {title: "Longueur des tronçons de pente", pattern: '^M10\.PENTE\.L\.\d+$'}
+    - {title: "Pente des tronçons", pattern: '^M10\.PENTE\.P\.\d+$'}
+    - {title: "Équipements : proéminences et longueurs vidangées", pattern: '^M10\.EQP\.(VENT|VID)\.'}
+    - {title: "Équipements non retenus", pattern: '^M10\.EQP\.ECARTE\.'}
+    - {title: "Remarques des modules", pattern: '^M10\.\w+(\.\w+)?\.REM\.\d+$'}
+    - {title: "Montants DEMO", pattern: '^M10\.QTY\.COST\.(?!total$)'}
+
+# Criteria printed in the hypotheses of the note and of the workbook: key of network_criteria.yaml,
+# label, unit
+criteria:
+  - [hydraulics.velocity_min_m_s, "Vitesse minimale", m/s]
+  - [hydraulics.velocity_max_m_s, "Vitesse maximale", m/s]
+  - [hydraulics.singular_pct, "Pertes singulières, part des pertes linéaires", "%"]
+  - [hydraulics.pressure_min_air_m, "Pression dynamique minimale sur le tracé", m]
+  - [hydraulics.pressure_min_service_m, "Pression de service aux points de livraison", m]
+  - [hydraulics.pressure_min_open_m, "Pression à l'arrivée dans un ouvrage à l'air libre", m]
+  - [hydraulics.static_margin_pct, "Marge sur le PN en statique", "%"]
+  - [slopes.min_rising_pct, "Pente minimale en rampe", "%"]
+  - [slopes.min_falling_pct, "Pente minimale en descente", "%"]
+  - [cover.min_m, "Profondeur minimale", m]
+  - [cover.max_m, "Profondeur maximale", m]
+  - [equipment.prominence_min_m, "Proéminence d'un point haut ou bas", m]
+  - [equipment.spacing_min_m, "Espacement minimal de deux équipements", m]
+  - [equipment.drain_length_min_m, "Longueur minimale vidangée", m]
+  - [water_hammer.k_surge, "Coefficient k : P_stat + dH ≤ k × PN", "-"]
+  - [water_hammer.cavitation_margin_m, "Marge au-dessus de la tension de vapeur", m]
+  - [water_hammer.celerity_reference_m_s, "Célérité usuelle, pour comparaison", m/s]

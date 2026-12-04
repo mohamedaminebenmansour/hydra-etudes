@@ -83,6 +83,46 @@ def _import_pl(folder: Path, out: Path | None) -> int:
     return 0
 
 
+def _reseau(csv_path: Path, out_root: Path | None) -> int:
+    """Study of one pipe profile: files in outputs/reseau-<name>/ and a summary."""
+    from hydra_etudes.config import load_config
+    from hydra_etudes.m10_reseau.bundle import failures, import_flags, input_rows, verdict
+    from hydra_etudes.m10_reseau.outputs import run_outputs
+    from hydra_etudes.m10_reseau.profile import ProfileError
+
+    if not csv_path.is_file():
+        print(f"Fichier introuvable : {csv_path}", file=sys.stderr)
+        return 2
+    try:
+        r = run_outputs(csv_path, *([out_root] if out_root else []))
+    except ProfileError as exc:
+        print("Profil en long non valide :", *exc.errors, sep="\n  ", file=sys.stderr)
+        return 1
+    except PermissionError as exc:  # e.g. the workbook is open in Excel
+        from hydra_etudes.ui_data import run_error
+
+        print(*run_error(exc)[1], sep="\n", file=sys.stderr)
+        return 1
+    b = r.bundle
+    print(load_config("network_outputs")["notice"])
+    print(f"Conduite      : {b.labels.plan}, {b.labels.title}, "
+          f"de {b.labels.start} vers {b.labels.end}")  # fmt: skip
+    for name, value, unit, origin, _ in input_rows(b):
+        print(f"  {name} = {value:.2f} {unit} : {origin}")
+    for text in import_flags(b):
+        print(f"  Réserve : {text}")
+    print(f"Étapes        : {len(b.trace)}")
+    print(f"Vérifications : {verdict(b)}")
+    for text in failures(b):
+        print(f"  {text}")
+    print(f"Planches      : {r.n_sheets}")
+    print(f"Durée         : {r.runtime_s:.1f} s")
+    print(f"Dossier       : {r.folder}")
+    for path in r.files.values():
+        print(f"  {path.name} ({path.stat().st_size / 1024:.0f} Ko)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -97,6 +137,9 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("import-pl", help="convert 'profil en long' PDF drawings to profile CSV")
     i.add_argument("folder", type=Path, help="folder of the PDFs, e.g. data/real/pl_pdf/")
     i.add_argument("--out", type=Path, default=None, help="default: 'profiles' next to the folder")
+    n = sub.add_parser("reseau", help="study of one pipe from its profile CSV (DXF, Excel, note)")
+    n.add_argument("profile", type=Path, help="e.g. data/real/zaghdoud_pl07_profile.csv")
+    n.add_argument("--out", type=Path, default=None, help="output root folder")
     args = parser.parse_args(argv)
 
     if args.command == "validate":
@@ -111,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
         return _studio(args.port, not args.no_browser)
     if args.command == "import-pl":
         return _import_pl(args.folder, args.out)
+    if args.command == "reseau":
+        return _reseau(args.profile, args.out)
     return 2  # pragma: no cover
 
 

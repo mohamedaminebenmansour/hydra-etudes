@@ -196,3 +196,15 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. 30 profiles: none exceeds 1.25 PN; 14 fail cavitation with instantaneous closure (8 of them already fail the steady pressures).
   2. Where cavitation fails, column separation can exceed the Joukowsky value: the max pressure is then not an upper bound.
   3. To confirm: real closure times, k = 1.25, the 2 m margin above vapour pressure, PE modulus 1.1 GPa, all prices.
+
+## R5: outputs for one profile
+- Status: GREEN (0 fix attempts)
+- Tests: 578 passed; copy without private data: 566 passed, 12 skipped | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 119 checks, 0 fail (unchanged) | import-pl: 30 profiles
+- reseau PL-07: 20 DXF sheets (0 ezdxf audit errors), 1551 steps, 1 check of 9 fails (cavitation, instantaneous DEMO closure), 1.6 s
+- Files: config/network_outputs.yaml, src/hydra_etudes/m10_reseau/{bundle,drawing,workbook,note,outputs,scenarios,__init__}.py,
+  src/hydra_etudes/{__main__,config}.py, tests/test_m10_outputs.py, docs/PROGRESS.md
+- Summary:
+  1. `python -m hydra_etudes reseau <profile.csv>` writes the DXF, Excel, note, EPANET file, chart, results and trace in outputs/reseau-<name>/.
+  2. Differences from the real drawing: no plan view (no coordinates), the grade line takes its place, 3 pressure bands added.
+  3. The DXF was checked with ezdxf only, never opened in AutoCAD. The reference CSV has no equipment: use the imported PL-07 profile for that.

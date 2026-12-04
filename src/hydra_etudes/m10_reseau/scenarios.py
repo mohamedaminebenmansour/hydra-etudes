@@ -28,7 +28,8 @@ from hydra_etudes.m10_reseau import (
 from hydra_etudes.m10_reseau.equipment import EquipmentResult
 from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, Scenario
 from hydra_etudes.m10_reseau.pipes import Pipe
-from hydra_etudes.m10_reseau.profile import Profile, load_profile
+from hydra_etudes.m10_reseau.profile import Profile, ProfileGeometry, load_profile
+from hydra_etudes.m10_reseau.profile import run as run_geometry
 from hydra_etudes.m10_reseau.quantities import NetworkQuantities
 from hydra_etudes.m10_reseau.slope_blocks import SlopeResult
 from hydra_etudes.m10_reseau.water_hammer import WaterHammerResult
@@ -71,9 +72,11 @@ class ResolvedPipe(BaseModel):
 
 
 class ProfileStudy(BaseModel):
-    """One profile file: hydraulics and water hammer (one result per scenario), slopes, cover,
-    equipment, quantities with DEMO prices."""
+    """One profile file: geometry, hydraulics and water hammer (one result per scenario), slopes,
+    cover, equipment, quantities with DEMO prices."""
 
+    profile: Profile
+    geometry: ProfileGeometry
     resolved: ResolvedPipe
     results: list[HydraulicsResult]
     epanet: dict[str, Any]  # scenario id -> epanet.CrossCheck; empty if not asked
@@ -221,6 +224,13 @@ def resolve(
     return resolved, rec.steps + pipe_steps
 
 
+def load_meta(path: str | Path) -> dict[str, Any] | None:
+    """<name>.meta.json written next to the CSV by the PDF import; None if there is none."""
+    path = Path(path)
+    meta = path.with_name(f"{path.stem}.meta.json")
+    return json.loads(meta.read_text(encoding="utf-8")) if meta.is_file() else None
+
+
 def run_profile(
     path: str | Path,
     override: Mapping[str, Any] | None = None,
@@ -231,9 +241,10 @@ def run_profile(
     """Read <name>.csv and <name>.meta.json (if any), resolve the inputs, run every scenario."""
     path = Path(path)
     profile = load_profile(path)
-    meta_path = path.with_name(f"{path.stem}.meta.json")
-    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else None
+    meta = load_meta(path)
     resolved, steps = resolve(path.stem, profile, meta, override)
+    geometry, s = run_geometry(profile)
+    steps += s
     start = str((meta or {}).get("from") or "")
     upstream_open = is_open_structure(start, load_config("network_scenarios")) if start else None
     closure = resolved.values.get("T_ferm_s")
@@ -278,7 +289,7 @@ def run_profile(
     )
     steps += s
     study = ProfileStudy(
-        resolved=resolved, results=results, epanet=checks, slopes=slopes, equipment=equip,
-        water_hammer=surges, quantities=qty,
+        profile=profile, geometry=geometry, resolved=resolved, results=results, epanet=checks,
+        slopes=slopes, equipment=equip, water_hammer=surges, quantities=qty,
     )  # fmt: skip
     return study, steps

@@ -6,5 +6,7 @@ acceptance report), `scenarios` (DE, PN, H0, Q and their origin; run of one prof
 `hydraulics` (steady state, checks, PN / BC options), `epanet` (WNTR model and cross-check),
 `slope_blocks` (RAMPE / PENTE blocks, minimum slopes, cover), `equipment` (ventouses, vidanges),
 `water_hammer` (celerity, surge, verdict per PN), `quantities` (trench, pipe, DEMO cost).
+Files: `outputs` (entry point, all the files of one profile), `bundle` (what the writers read),
+`drawing` (DXF), `workbook` (Excel), `note` (docx and figure).
 Every `run` returns (result, list[CalcStep]); titles are in French.
 """
