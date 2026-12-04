@@ -208,3 +208,15 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. `python -m hydra_etudes reseau <profile.csv>` writes the DXF, Excel, note, EPANET file, chart, results and trace in outputs/reseau-<name>/.
   2. Differences from the real drawing: no plan view (no coordinates), the grade line takes its place, 3 pressure bands added.
   3. The DXF was checked with ezdxf only, never opened in AutoCAD. The reference CSV has no equipment: use the imported PL-07 profile for that.
+
+## R5b: batch on all profiles
+- Status: GREEN (0 fix attempts)
+- Tests: 589 passed; copy without private data: 576 passed, 13 skipped | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 119 checks, 0 fail (unchanged) | import-pl: 30 profiles | reseau PL-07: 20 sheets, 1 check of 9 fails (cavitation)
+- reseau-batch: 30 calculated, 0 crashed, 1 PDF without profile (scan), 29 s. Failed checks: cavitation 14 profiles,
+  dynamic pressure 8, service pressure 8, printed depth inconsistent 2; 14 profiles pass everything with DEMO values
+- Files: src/hydra_etudes/m10_reseau/{batch,batch_xlsx}.py, src/hydra_etudes/__main__.py, config/network_outputs.yaml, tests/test_m10_batch.py, docs/PROGRESS.md
+- Summary:
+  1. outputs/reseau-synthese.xlsx and .json: one row per conduit, with checks, equipment found, flags and origin of H0 and Q.
+  2. 6 likely duplicate pairs between the two PL-06 PDFs: 47,429 m in total, about 41,803 m with common stretches counted once.
+  3. All H0 and Q are DEMO values, so every pressure verdict (pass or fail) is an example until the owner gives the real ones.

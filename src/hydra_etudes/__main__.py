@@ -123,6 +123,55 @@ def _reseau(csv_path: Path, out_root: Path | None) -> int:
     return 0
 
 
+BATCH_HELP = """Study of every profile CSV of a folder, and one synthesis (xlsx + json).
+
+Exit code:
+  0  every profile was calculated (checks that are not satisfied are results, not errors)
+  1  at least one profile stopped on an error (its row gives the error; the other profiles and the
+     synthesis are written), or the synthesis file is open in another program
+  2  nothing to run: folder not found, or no CSV file in it"""
+
+
+def _reseau_batch(folder: Path, out_root: Path | None) -> int:
+    """Run the batch and print one line per profile (no engineering here). See BATCH_HELP."""
+    from hydra_etudes.config import load_config
+    from hydra_etudes.m10_reseau import batch
+
+    if not folder.is_dir():
+        print(f"Dossier introuvable : {folder}", file=sys.stderr)
+        return 2
+    n = len(batch.list_profiles(folder))
+    if not n:
+        print(f"Aucun profil CSV dans {folder}", file=sys.stderr)
+        return 2
+    cfg = load_config("network_outputs")
+    states = cfg["batch"]["states"]
+    print(cfg["notice"])
+    print(f"Profils : {n}", flush=True)
+
+    def show(row: batch.BatchRow) -> None:
+        text = f"  {states[row.state]} ({row.runtime_s:.1f} s) {row.name} : {row.summary}"
+        print(text, flush=True)
+
+    try:
+        res = batch.run_batch(folder, *([out_root] if out_root else []), on_row=show)
+    except PermissionError as exc:  # the synthesis is open in Excel
+        print(*batch.error_texts(exc), sep="\n", file=sys.stderr)
+        return 1
+    print(f"Calculés : {res.count('done')} ; en échec : {res.count('error')} ; "
+          f"PDF sans profil : {res.count('unread')}")  # fmt: skip
+    failed = res.failed_checks
+    for c in cfg["batch"]["checks"]:
+        if failed[c["key"]]:
+            print(f"  Non vérifié sur {len(failed[c['key']])} profil(s) : {c['label']}")
+    for row, d in res.pairs:
+        print(f"  Doublon probable {row.group} : {row.name} / {d.name} ({d.text})")
+    print(f"Durée totale : {res.runtime_s:.1f} s")
+    for path in res.files.values():
+        print(f"Synthèse : {path}")
+    return 1 if res.count("error") else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -140,6 +189,12 @@ def main(argv: list[str] | None = None) -> int:
     n = sub.add_parser("reseau", help="study of one pipe from its profile CSV (DXF, Excel, note)")
     n.add_argument("profile", type=Path, help="e.g. data/real/zaghdoud_pl07_profile.csv")
     n.add_argument("--out", type=Path, default=None, help="output root folder")
+    b = sub.add_parser(
+        "reseau-batch", help="study of every profile CSV of a folder, with one synthesis",
+        description=BATCH_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
+    b.add_argument("folder", type=Path, help="e.g. data/real/profiles/")
+    b.add_argument("--out", type=Path, default=None, help="output root folder")
     args = parser.parse_args(argv)
 
     if args.command == "validate":
@@ -156,6 +211,8 @@ def main(argv: list[str] | None = None) -> int:
         return _import_pl(args.folder, args.out)
     if args.command == "reseau":
         return _reseau(args.profile, args.out)
+    if args.command == "reseau-batch":
+        return _reseau_batch(args.folder, args.out)
     return 2  # pragma: no cover
 
 

@@ -203,3 +203,104 @@ criteria:
   - [water_hammer.k_surge, "Coefficient k : P_stat + dH ≤ k × PN", "-"]
   - [water_hammer.cavitation_margin_m, "Marge au-dessus de la tension de vapeur", m]
   - [water_hammer.celerity_reference_m_s, "Célérité usuelle, pour comparaison", m/s]
+
+# --------------------------------------------------------------------- #
+# Batch `reseau-batch`: one row per profile (batch.py, batch_xlsx.py)
+# --------------------------------------------------------------------- #
+batch:
+  files: {workbook: reseau-synthese.xlsx, results: reseau-synthese.json}   # in the output root
+  ok: "VÉRIFIÉ"
+  ko: "NON VÉRIFIÉ"
+  not_available: "non disponible"
+  none_read: "non disponible (aucun lu sur le plan)"
+  no_closure_time: "aucun ne suffit"
+  states: {done: "calculé", error: "ÉCHEC DU CALCUL", unread: "non calculé"}
+  stale: "Les fichiers présents dans {folder} ne viennent pas tous de ce calcul : ne pas les utiliser."
+  same_folder: "Même dossier de sortie que le profil {name} ({folder}) : renommer un des deux fichiers CSV."
+  unread: "PDF {pdf} sans profil exploitable : {status}"
+  # Likely duplicates between drawings (two versions of one pipe). Display only: nothing is deleted,
+  # no calculation changes. DEMO thresholds, to confirm.
+  duplicates:
+    # same ground survey = same partial distance and same two ground levels, to the printed
+    # centimetre, on consecutive intervals (in the same or in the opposite direction)
+    min_intervals: 2               # shortest run of equal intervals: one alone may be a coincidence
+    min_length_m: 100.0            # total length of these runs from which two profiles are flagged
+    kinds:
+      ground: "même levé du terrain sur {common:.0f} m"
+      route: "même plan et même extrémité, autre tracé"      # same plan name and end, another PDF
+    group: "D{n}"
+  # Every CalcStep check belongs to the first pattern that matches its id (the last one takes all)
+  checks:
+    - {key: depths, label: "Cohérence des profondeurs du profil", pattern: '^M10\.PROF\.check_'}
+    - {key: velocity, label: "Vitesse minimale et maximale", pattern: '^M10\.HYD\.\w+\.check_V(min|max)$'}
+    - {key: PN, label: "Pression statique ≤ PN du tube", pattern: '^M10\.HYD\.\w+\.check_PN$'}
+    - {key: P_air, label: "Pression dynamique minimale sur le tracé", pattern: '^M10\.HYD\.\w+\.check_P_air$'}
+    - {key: P_service, label: "Pression de service aux points de livraison", pattern: '^M10\.HYD\.\w+\.check_P_service\.'}
+    - {key: epanet, label: "Contrôle du calcul par EPANET", pattern: '^M10\.EPA\.'}
+    - {key: surge, label: "Coup de bélier : surpression", pattern: '^M10\.WH\.\w+\.check_surge$'}
+    - {key: cavitation, label: "Coup de bélier : dépression (cavitation)", pattern: '^M10\.WH\.\w+\.check_cavitation$'}
+    - {key: other, label: "Autres vérifications", pattern: ''}
+  columns:                         # key (batch.cells), label, width, number format
+    - [name, "Profil (fichier CSV)", 34, General]
+    - [plan, "Plan", 16, General]
+    - [start, "De", 15, General]
+    - [end, "Vers", 12, General]
+    - [state, "Calcul", 12, General]
+    - [summary, "Bilan des vérifications ou erreur", 44, General]
+    - [import_status, "Lecture du plan", 13, General]
+    - [length_m, "Longueur [m]", 11, "0.00"]
+    - [DE_mm, "DE [mm]", 8, "0"]
+    - [PN_bar, "PN [bar]", 8, General]
+    - [pipe_origin, "Origine de DE et PN", 30, General]
+    - [z_min_m, "Z projet min [m NGT]", 11, "0.00"]
+    - [z_max_m, "Z projet max [m NGT]", 11, "0.00"]
+    - [Q_l_s, "Q [L/s]", 8, "0.00"]
+    - [Q_origin, "Origine de Q", 30, General]
+    - [H0_m, "H0 [m NGT]", 10, "0.00"]
+    - [H0_origin, "Origine de H0", 34, General]
+    - [H0_required_m, "H0 minimal pour les pressions [m NGT]", 14, "0.00"]
+    - [P_stat_max_bar, "P statique max [bar]", 10, "0.00"]
+    - [PN_ok, "P statique ≤ PN", 14, General]
+    - [P_dyn_min_m, "P dynamique min [m]", 11, "0.00"]
+    - [P_dyn_ok, "Pressions dynamiques", 14, General]
+    - [velocity_ok, "Vitesse", 14, General]
+    - [T_closure_s, "Temps de fermeture calculé [s]", 12, "0"]
+    - [P_max_bar, "Coup de bélier : P max [bar]", 11, "0.00"]
+    - [P_max_ratio, "P max / PN", 8, "0%"]
+    - [surge_ok, "Coup de bélier : surpression", 14, General]
+    - [P_min_m, "Coup de bélier : P min [m]", 11, "0.00"]
+    - [cavitation_ok, "Coup de bélier : cavitation", 14, General]
+    - [T_min_s, "Temps de fermeture minimal [s]", 13, "0.0"]
+    - [n_flat, "Pentes trop faibles (tronçons)", 11, "0"]
+    - [n_cover_low, "Profondeur trop faible (points)", 11, "0"]
+    - [n_cover_high, "Profondeur trop forte (points)", 11, "0"]
+    - [ventouse_real, "Ventouses du plan", 14, "0"]
+    - [ventouse_proposed, "Ventouses proposées", 11, "0"]
+    - [ventouse_recall, "Ventouses : rappel", 14, "0%"]
+    - [ventouse_precision, "Ventouses : précision", 14, "0%"]
+    - [ventouse_extras, "Ventouses proposées à examiner", 14, "0"]
+    - [vidange_real, "Vidanges du plan", 14, "0"]
+    - [vidange_proposed, "Vidanges proposées", 11, "0"]
+    - [vidange_recall, "Vidanges : rappel", 14, "0%"]
+    - [vidange_precision, "Vidanges : précision", 14, "0%"]
+    - [vidange_extras, "Vidanges proposées à examiner", 14, "0"]
+    - [flags, "Réserves sur le profil", 60, General]
+    - [group, "Groupe de doublons probables", 11, General]
+    - [duplicates, "Doublon probable avec", 50, General]
+    - [length_unique_m, "Longueur sans les parties communes [m]", 13, "0.00"]
+    - [length_group_m, "Longueur, une conduite par groupe [m]", 13, "0.00"]
+    - [runtime_s, "Durée du calcul [s]", 9, "0.0"]
+    - [folder, "Dossier", 44, General]
+  totals: [length_m, length_unique_m, length_group_m, runtime_s]    # summed under the table
+  notes:                           # sheet "Légende" and `notes` of the JSON
+    - ["Statut", "PROTOTYPE – NE PAS UTILISER POUR L'EXÉCUTION. Calcul automatique : il ne remplace pas l'étude d'un ingénieur et ne sert ni à commander ni à exécuter des travaux."]
+    - ["VÉRIFIÉ / NON VÉRIFIÉ", "Résultat d'un critère de calcul. Une vérification non satisfaite est un résultat de l'étude. Seul « ÉCHEC DU CALCUL » signale un profil sans résultat : l'erreur est écrite dans sa ligne."]
+    - ["DEMO : H0 et Q", "Les plans ne donnent ni H0 ni Q. Tant que l'origine est « valeur DEMO », les pressions, le coup de bélier et leurs verdicts (VÉRIFIÉ compris) sont des exemples. À confirmer : H0 et Q réels de chaque conduite."]
+    - ["H0 minimal", "Cote piézométrique amont à partir de laquelle les pressions dynamiques sont suffisantes, pour le débit de la ligne."]
+    - ["DEMO : coup de bélier", "Le temps de fermeture est une valeur DEMO (0 s = fermeture instantanée, cas le plus sévère) sauf donnée du projet. Temps de fermeture minimal : 0 = pas de minimum. À confirmer : temps réel des vannes, coefficient k, marge de cavitation."]
+    - ["DEMO : critères", "Vitesses, pressions minimales, pentes, profondeurs, seuils des ventouses et vidanges : valeurs DEMO de config/network_criteria.yaml, à confirmer par l'ingénieur."]
+    - ["Pentes et profondeurs", "Nombre de remarques (tronçons ou points hors critère). Ce ne sont pas des vérifications non satisfaites."]
+    - ["Équipements", "Rappel = équipements du plan retrouvés par le calcul. Précision = propositions présentes sur le plan. « Non disponible » : aucun équipement de ce type n'a été lu sur le plan, il n'y a rien à comparer. Une proposition en plus est à examiner, ce n'est pas une erreur."]
+    - ["Lecture du plan", "ok ; à vérifier : valeurs corrigées, déduites ou incohérentes (voir les réserves) ; incomplet : planches manquantes, les résultats ne valent que pour la longueur lue."]
+    - ["Doublons probables", "Deux profils ont le même levé du terrain, ou le même plan et la même extrémité dans deux PDF. Aucun profil n'est supprimé et aucune version n'est déclarée valable. À confirmer par le maître d'ouvrage : la version à retenir."]
+    - ["Longueurs totales", "« Sans les parties communes » : un tronçon levé deux fois compte une fois, sur la première ligne ; les variantes de tracé comptent encore deux fois. « Une conduite par groupe » : la plus longue de chaque groupe. Les deux totaux sont des ordres de grandeur jusqu'au choix de la version. Les profils sans résultat ne sont pas comptés."]
