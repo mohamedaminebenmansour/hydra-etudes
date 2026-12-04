@@ -7,9 +7,8 @@ import pytest
 
 from hydra_etudes import validation
 
-
 # M10 references not implemented yet: grey allowed here only. STEP R4 MUST EMPTY THIS SET.
-PENDING_REFS = {"ref_05_zaghdoud_pl07", "ref_06_pehd_pv"}
+PENDING_REFS = {"ref_05_zaghdoud_pl07"}
 
 
 @pytest.fixture(scope="module")
@@ -57,6 +56,29 @@ def test_all_implemented_exact_and_approx_items_green(report):
     for ref in ("ref_01_bael_materials", "ref_02_sidi_khouiled_1000m3", "ref_03_demo_100m3_hand",
                 "ref_04_epanet_net1"):  # fmt: skip
         assert report.summary(ref).pct_green == pytest.approx(100.0), ref
+
+
+# M10: private client references, absent from a public clone
+
+
+def _private(report, ref_id):
+    summary = next((s for s in report.summaries if s.ref_id == ref_id), None)
+    if summary is None or summary.skipped:
+        pytest.skip(validation.SKIPPED)
+    return summary
+
+
+def test_ref_06_pipes_fully_green(report):
+    s = _private(report, "ref_06_pehd_pv")
+    assert s.testable == 12
+    assert s.pct_green == pytest.approx(100.0), validation.summary_text(report)
+
+
+def test_ref_05_profile_geometry_green(report):
+    _private(report, "ref_05_zaghdoud_pl07")
+    items = [i for i in report.items if i.module == "m10_reseau.profile"]
+    assert len(items) == 8
+    assert all(i.result == validation.GREEN for i in items), validation.summary_text(report)
 
 
 # M2 / M3 adapters on the exact reference inputs (hand values in the reference files)

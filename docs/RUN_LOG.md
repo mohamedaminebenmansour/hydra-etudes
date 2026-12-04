@@ -131,3 +131,14 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
 - Not copied: `PL-07_13-05-2025.pdf` (older revision, 38 MB, pypdf token limit).
 - Tests: 3 older tests assumed exactly 4 reference files. The count now follows the files; grey items are accepted only for
   ref_05 and ref_06 (PENDING_REFS in tests/test_references.py), to be emptied in R4.
+
+## R1: data + pipes
+- Status: GREEN (0 fix attempts)
+- Tests: 472 passed; copy without private data: 470 passed, 2 skipped | Validation: PASS, 0 exact RED; ref_06 12/12; ref_05 8 OK, 12 not implemented yet
+- Demo: 119 checks, 0 fail (unchanged) | Key numbers: SDR11 = PN16, SDR17 = PN10; largest depth gap on PL-07 0.01 m (limit 0.06)
+- Files: src/hydra_etudes/m10_reseau/{__init__,profile,pipes,pv_reception}.py, config/{pipes,network_criteria}.yaml, {config,validation,validation_registry,ui_data}.py,
+  studio/js/views/validation.js, tests/test_m10_{pipes,profile}.py, tests/test_{config,references,validation}.py, docs/PROGRESS.md
+- Summary:
+  1. Profile loader, PE100 catalogue and PV reception checks; a reference without its private data is "SKIPPED – données privées absentes".
+  2. Wall and diameter tolerance tables were typed from memory of EN 12201-2: check them against the supplier catalogue.
+  3. To confirm: test pressure uses the mean wall (ref_06) while ISO 1167-1 may ask for the minimum wall; the PV test duration is not checked.

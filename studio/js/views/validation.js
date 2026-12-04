@@ -22,7 +22,12 @@ const resultBadge = (result, text = null) => {
 const percent = (x) => `${number(Math.abs(x) < 0.005 ? 0 : x, 2)} %`;
 const plain = (x) => (x === null ? "–" : number(x));
 
-const summaryCard = (s) => html`
+const summaryCard = (s) => s.skipped ? html`
+  <li class="card reference">
+    <h2>${s.ref_id}</h2>
+    <p class="hint" lang="en">${s.source}</p>
+    <p><span class="badge off">– ${s.skipped}</span></p>
+  </li>` : html`
   <li class="card reference">
     <h2>${s.ref_id}</h2>
     <p class="hint" lang="en">${s.source}</p>

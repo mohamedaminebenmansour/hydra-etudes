@@ -344,12 +344,12 @@ def validation_summary_rows(report: Row) -> list[Row]:
     return [
         {
             "Référence": s["ref_id"],
-            "Conformes [%]": round(s["pct_green"]),
+            "Conformes [%]": None if s.get("skipped") else round(s["pct_green"]),
             "OK": s["counts"]["GREEN"],
             "Écarts": s["counts"]["RED"],
             "Source incohérente": s["counts"]["ORANGE"],
             "Non calculés": s["counts"]["GREY"],
-            "Source": s["source"],
+            "Source": s.get("skipped") or s["source"],
         }
         for s in report["summaries"]
     ]

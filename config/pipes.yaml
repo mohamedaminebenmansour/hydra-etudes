@@ -1,0 +1,47 @@
+# =====================================================================
+# pipes.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m10_reseau (spec_M10 §2): PE100 pressure pipes, EN 12201-2.
+# Dimensions typed from the standard series: à vérifier catalogue fournisseur.
+# Units: mm, MPa, bar for pipe designations; roughness in m.
+# =====================================================================
+meta:
+  status: DEMO
+
+default_material: PE100
+
+materials:
+  PE100:
+    mrs_mpa: 10.0                # minimum required strength at 50 years, 20 °C (EN 12201-1)
+    design_coefficient: 1.25     # C for water (EN 12201-1 minimum)
+    roughness_m: 1.0e-5          # DEMO: Colebrook, eps = 0.01 mm
+    hazen_williams_c: 150        # DEMO
+    test_stress_mpa: 12.0        # hydrostatic test at 20 °C, ISO 1167 (EN 12201-2). Test duration: engineer to confirm
+
+# Nominal wall thickness e = minimum wall [mm] per DE [mm], EN 12201-2 table 2.
+# à vérifier catalogue fournisseur
+series:
+  SDR11:                         # PN 16 in PE100
+    sdr: 11
+    wall_mm: {32: 3.0, 40: 3.7, 50: 4.6, 63: 5.8, 75: 6.8, 90: 8.2, 110: 10.0, 125: 11.4,
+              140: 12.7, 160: 14.6, 180: 16.4, 200: 18.2, 225: 20.5, 250: 22.7, 280: 25.4,
+              315: 28.6, 355: 32.2, 400: 36.3, 450: 40.9, 500: 45.4, 560: 50.8, 630: 57.2}
+  SDR17:                         # PN 10 in PE100
+    sdr: 17
+    wall_mm: {32: 2.0, 40: 2.4, 50: 3.0, 63: 3.8, 75: 4.5, 90: 5.4, 110: 6.6, 125: 7.4,
+              140: 8.3, 160: 9.5, 180: 10.7, 200: 11.9, 225: 13.4, 250: 14.8, 280: 16.6,
+              315: 18.7, 355: 21.1, 400: 23.7, 450: 26.7, 500: 29.7, 560: 33.2, 630: 37.4}
+
+# Tolerances used when the acceptance report (PV) does not print its own limits.
+# à vérifier catalogue fournisseur
+tolerances:
+  od_plus_mm: {32: 0.3, 40: 0.4, 50: 0.4, 63: 0.4, 75: 0.5, 90: 0.6, 110: 0.7, 125: 0.8,
+               140: 0.9, 160: 1.0, 180: 1.1, 200: 1.2, 225: 1.4, 250: 1.5, 280: 1.7,
+               315: 1.9, 355: 2.2, 400: 2.4, 450: 2.7, 500: 3.0, 560: 3.4, 630: 3.8}  # mean OD, 0 / +t
+  wall_plus: {factor: 0.1, constant_mm: 0.1, round_up_mm: 0.1}  # e, 0 / +t with t = 0.1 e + 0.1, rounded up
+
+# Acceptance criteria of a PV de réception (EN 12201-2). Engineer to confirm for the contract.
+pv_reception:
+  elongation_min_pct: 350.0      # elongation at break
+  mfr_change_max_pct: 20.0       # MFR of the pipe against the compound, +- limit
+  oit_min_minutes: 10.0          # oxidation induction time
+  shrinkage_max_pct: 3.0         # longitudinal reversion

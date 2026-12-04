@@ -157,3 +157,39 @@ def test_adapter_notes_and_alternatives(tmp_path):
     assert item.note.startswith("computed with bottom_edge | alternatives: ")
     assert "bottom_edge 488.65 (+3.75 %)" in item.note and "mid_band 452.4 (-3.95 %)" in item.note
     assert "closest to reference: bottom_edge" in item.note and item.note.endswith("| thesis")
+
+
+REF_DATA = """
+id: ref_d
+source: synthetic
+data_file: {path}
+blk: {{module: m, inputs: {{x: 1}}, expected: {{v: {{value: 1.0, tol: 0.01, status: exact}}}}}}
+"""
+
+
+def test_reference_with_missing_data_file_is_skipped(tmp_path):
+    from hydra_etudes.ui_data import validation_summary_rows
+
+    path = (tmp_path / "private.csv").as_posix()
+    (tmp_path / "ref_d.yaml").write_text(REF_DATA.format(path=path), encoding="utf-8")
+    seen = []
+
+    def adapter(inputs):
+        seen.append(dict(inputs))
+        return {"v": 1.0}
+
+    report = validation.run(tmp_path, {"m": adapter}.get)
+    s = report.summary("ref_d")
+    assert s.skipped == "SKIPPED – données privées absentes"
+    assert report.ok and not report.items and not seen and s.testable == 0
+    for text in (validation.summary_text(report), validation.to_markdown(report),
+                 validation.to_html(report)):  # fmt: skip
+        assert s.skipped in text and "0 %" not in text.split("Overall")[0]
+    row = validation_summary_rows(report.to_dict())[0]
+    assert row["Conformes [%]"] is None and row["Source"] == s.skipped
+
+    (tmp_path / "private.csv").write_text("x", encoding="utf-8")  # present: run as usual
+    report = validation.run(tmp_path, {"m": adapter}.get)
+    assert report.summary("ref_d").skipped == "" and report.summary("ref_d").pct_green == 100.0
+    assert [i["x"] for i in seen] == [1]
+    assert validation.Path(seen[0]["data_file"]) == tmp_path / "private.csv"

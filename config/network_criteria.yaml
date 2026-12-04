@@ -1,0 +1,10 @@
+# =====================================================================
+# network_criteria.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m10_reseau (spec_M10): criteria for a pipe studied on its profile.
+# =====================================================================
+meta:
+  status: DEMO
+
+profile:
+  level_reference: axis            # DEMO – to confirm: level "projet" of the drawing = pipe axis | invert
+  depth_consistency_max_m: 0.06    # data check |TN - projet - profondeur| (levels rounded on the drawing)

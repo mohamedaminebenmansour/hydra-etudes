@@ -6,6 +6,10 @@ Reference file layouts supported:
   C) named blocks `<block>: {module, inputs, expected}`               (ref_02, ref_03)
      (top-level dicts without module/expected, e.g. geometry_info, are context only)
 
+A top-level `data_file` (path from the repo root) is given to every adapter of the file as
+inputs["data_file"]. If that file is absent (private client data, never on GitHub) the whole
+reference is SKIPPED: shown in the summary, no item, never a failure.
+
 Expected entry: {value, tol} or {max}, optional status (default "exact") and note.
 Results: GREEN / RED (exact, approx), ORANGE (inconsistent), INFO (info),
 GREY = NOT IMPLEMENTED (no adapter, adapter raises NotImplementedError, or key
@@ -33,6 +37,7 @@ OUTPUT_DIR = ROOT / "outputs" / "validation"
 GREEN, RED, ORANGE, GREY, INFO = "GREEN", "RED", "ORANGE", "GREY", "INFO"
 LABEL = {GREEN: "OK", RED: "FAIL", ORANGE: "INCONSISTENT", GREY: "NOT IMPLEMENTED", INFO: "INFO"}
 STATUSES = ("exact", "approx", "inconsistent", "info")
+SKIPPED = "SKIPPED – données privées absentes"
 _EPS = 1e-12
 
 
@@ -69,6 +74,7 @@ class Summary:
     testable: int = 0  # exact + approx items (grey included)
     pct_green: float = 0.0
     exact_red: int = 0
+    skipped: str = ""  # reason, if the reference was not run
 
 
 @dataclass
@@ -104,6 +110,12 @@ def _is_block(v: Any) -> bool:
     return isinstance(v, dict) and "module" in v and "expected" in v
 
 
+def data_file(path: Path) -> Path | None:
+    """Absolute path of the data file used by a reference, if it declares one."""
+    name = yaml.safe_load(path.read_text(encoding="utf-8")).get("data_file")
+    return ROOT / name if name else None
+
+
 def load_reference(path: Path) -> tuple[str, str, list[Block]]:
     """Return (ref_id, source, blocks) for one reference file."""
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -131,6 +143,10 @@ def load_reference(path: Path) -> tuple[str, str, list[Block]]:
                 blocks.append(
                     Block(ref_id, name, v["module"], dict(v.get("inputs") or {}), v["expected"])
                 )
+    needed = data_file(path)
+    if needed is not None:
+        for b in blocks:
+            b.inputs["data_file"] = str(needed)
     return ref_id, source, blocks
 
 
@@ -250,6 +266,10 @@ def run(
     all_items: list[Item] = []
     for path in reference_files(ref_dir):
         ref_id, source, blocks = load_reference(path)
+        needed = data_file(path)
+        skipped = SKIPPED if needed is not None and not needed.is_file() else ""
+        if skipped:
+            blocks = []
         items = [it for b in blocks for it in evaluate_block(b, get(b.module))]
         counts = {
             r: sum(1 for i in items if i.result == r) for r in (GREEN, RED, ORANGE, GREY, INFO)
@@ -264,6 +284,7 @@ def run(
                 testable=testable,
                 pct_green=100.0 * green / testable if testable else 0.0,
                 exact_red=sum(1 for i in items if i.status == "exact" and i.result == RED),
+                skipped=skipped,
             )
         )
         all_items.extend(items)
@@ -327,6 +348,9 @@ def to_markdown(report: Report) -> str:
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for s in report.summaries:
+        if s.skipped:
+            out.append(f"| {s.ref_id} | {s.skipped} | | | | | |")
+            continue
         c = s.counts
         out.append(
             f"| {s.ref_id} | {s.pct_green:.0f} % | {c[GREEN]} | {c[RED]} | {c[ORANGE]} "
@@ -382,6 +406,12 @@ def to_html(report: Report) -> str:
     overall = GREEN if report.ok else RED
     cards = []
     for s in report.summaries:
+        if s.skipped:
+            cards.append(
+                f'<div class="card"><h2>{e(s.ref_id)}</h2><div class="src">{e(s.source)}</div>'
+                f'<span class="b {GREY}">{e(s.skipped)}</span></div>'
+            )
+            continue
         c = s.counts
         badges = "".join(
             f'<span class="b {r}">{LABEL[r]} {c[r]}</span>'
@@ -440,6 +470,9 @@ def write_outputs(report: Report, out_dir: Path = OUTPUT_DIR) -> dict[str, Path]
 def summary_text(report: Report) -> str:
     lines = []
     for s in report.summaries:
+        if s.skipped:
+            lines.append(f"{s.ref_id:32s} {s.skipped}")
+            continue
         c = s.counts
         lines.append(
             f"{s.ref_id:32s} {s.pct_green:5.0f} % green | OK {c[GREEN]:3d}  FAIL {c[RED]:3d}  "

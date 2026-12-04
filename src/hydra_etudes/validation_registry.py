@@ -209,6 +209,76 @@ def m5_circular_plate_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M10 pipe study (ref_05, ref_06: private client references, absent from GitHub)
+# --------------------------------------------------------------------------- #
+
+
+def m10_profile_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Geometry of the surveyed profile read from the reference's data file."""
+    _reject_unknown(inputs, {"data_file"}, "m10_reseau.profile")
+    from hydra_etudes.m10_reseau import profile
+
+    geo, _ = profile.run(profile.load_profile(inputs["data_file"]))
+    return geo.model_dump()
+
+
+def m10_pipes_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """The whole catalogue, one key per quantity (PN_SDR11_PE100_bar, Di_110_SDR11_mm, ...)."""
+    _reject_unknown(inputs, set(), "m10_reseau.pipes")
+    from hydra_etudes.m10_reseau import pipes
+
+    out: dict[str, Any] = {}
+    for p in pipes.catalogue():
+        out[f"PN_{p.series}_{p.material}_bar"] = p.PN_bar
+        out[f"Di_{p.DE_mm:g}_{p.series}_mm"] = p.Di_mm
+        out[f"SDR_{p.DE_mm:g}x{p.e_mm:.1f}".replace(".", "_")] = p.sdr_real
+    return out
+
+
+# reference input key -> field of pv_reception.PVLot
+_PV_KEYS = {
+    "DE_nom": "DE_mm", "e_nom": "e_mm", "OD_tol_max": "OD_max_mm", "e_max": "e_max_mm",
+    "measured_OD": "measured_OD_mm", "measured_e_min": "measured_e_min_mm",
+    "measured_e_max": "measured_e_max_mm", "elongation_mean_pct": "elongation_pct",
+    "MFR_mp": "mfr_compound", "MFR_pf": "mfr_pipe", "OIT_min": "oit_minutes",
+    "shrinkage_pct": "shrinkage_pct", "test_stress_mpa": "test_stress_mpa",
+}  # fmt: skip
+
+
+def m10_pv_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """One block = several lots: {lot_x: {measurements}} -> keys 'lot_x_<verdict>'.
+
+    OD_mean is one mean diameter; e_measured holds the extreme walls of the lot (min, max).
+    """
+    from hydra_etudes.m10_reseau import pv_reception
+
+    out: dict[str, Any] = {"_alternatives": {}}
+    for lot, raw in inputs.items():
+        _reject_unknown(raw, {*_PV_KEYS, "OD_mean", "e_measured"}, f"m10_reseau.pv_reception {lot}")
+        data = {_PV_KEYS[k]: v for k, v in raw.items() if k in _PV_KEYS}
+        if "OD_mean" in raw:
+            data["measured_OD_mm"] = [raw["OD_mean"]]
+        if "e_measured" in raw:
+            data["measured_e_min_mm"] = [min(raw["e_measured"])]
+            data["measured_e_max_mm"] = [max(raw["e_measured"])]
+        res, _ = pv_reception.run(pv_reception.PVLot(lot=lot, **data))
+        out |= {
+            f"{lot}_dimensions_ok": res.dimensions_ok,
+            f"{lot}_elongation_ok": res.elongation_ok,
+            f"{lot}_MFR_change_pct": res.mfr_change_pct,
+            f"{lot}_OIT_ok": res.oit_ok,
+            f"{lot}_shrinkage_ok": res.shrinkage_ok,
+            f"{lot}_test_pressure_bar_nominal": res.test_pressure_nominal_bar,
+            f"{lot}_test_pressure_bar_measured": res.test_pressure_measured_bar,
+        }
+        out["_alternatives"][f"{lot}_test_pressure_bar_measured"] = {
+            "mean_wall": res.test_pressure_measured_bar,
+            "min_wall_ISO_1167": res.test_pressure_min_wall_bar,
+        }
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
@@ -223,6 +293,11 @@ REGISTRY: dict[str, Adapter | None] = {
     "m5_rc_design.ring_tension_steel": m5_ring_tension_adapter,
     "m5_rc_design.hoop_steel": m5_hoop_steel_adapter,
     "m5_rc_design.circular_plate": m5_circular_plate_adapter,
+    "m10_reseau.profile": m10_profile_adapter,
+    "m10_reseau.pipes": m10_pipes_adapter,
+    "m10_reseau.pv_reception": m10_pv_adapter,
+    "m10_reseau.hydraulics": None,
+    "m10_reseau.water_hammer": None,
 }
 
 
