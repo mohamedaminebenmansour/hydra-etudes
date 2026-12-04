@@ -33,6 +33,31 @@ hydraulics:
     accuracy: 1.0e-6
     inp_units: LPS
 
+# Slope blocks of the drawing and minimum slopes (spec_M10 §4). Remarks, never failed checks.
+slopes:
+  line_tolerance_m: 0.01           # surveyed points on the straight line of a block: levels printed to 0.01 m
+  min_rising_pct: 0.3              # DEMO – to confirm: RAMPE (TUNISIE_CONTEXTE §3), in the direction of PK
+  min_falling_pct: 0.6             # DEMO – to confirm: PENTE
+  # Comparison with the blocks printed on a drawing: L to the metre (PK), P to 0.001 m/m
+  compare: {L_m: 1.0, P: 0.001}
+
+# Printed depth (TN - pipe level). Remarks, never failed checks.
+cover:
+  min_m: 0.80                      # DEMO – to confirm (TUNISIE_CONTEXTE §3)
+  max_m: 1.50                      # DEMO – to confirm
+
+# Ventouses and vidanges proposed on the pipe line (spec_M10 §5)
+equipment:
+  prominence_min_m: 0.5            # DEMO – to confirm: height of a high point (depth of a low point)
+  spacing_min_m: 150.0             # DEMO – to confirm: between two ventouses, or between two vidanges
+  drain_length_min_m: 300.0        # DEMO – to confirm: pipe between the two high points around a vidange
+  # High point below prominence_min_m, but with a sharp change from rising to falling. base_m: mean
+  # slopes on each side (levels rounded to 0.01 m: no slope from a 5 m segment).
+  sharp_break: {slope_change_min_pct: 5.0, base_m: 30.0, prominence_min_m: 0.3}   # DEMO – to confirm
+  # Optional ventouses at regular spacing on long flat stretches
+  flat_stretch: {enabled: false, max_slope_pct: 0.3, spacing_m: 500.0}            # DEMO – to confirm
+  match_tolerance_m: 60.0          # real equipment found by a proposal: positions read to about one point
+
 # Import of "profil en long" PDF drawings (m10_reseau/pdf_import.py). 1 pt = 1/72 inch on paper:
 # 1 m = 2.83 pt at the scale 1/1000. These values never change a number that is read: they only
 # decide what is matched, flagged or left out.

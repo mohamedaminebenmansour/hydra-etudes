@@ -169,3 +169,16 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. Each DE, PN, H0 and Q carries its origin (read on the plan, config, or DEMO value to confirm with the owner).
   2. All 30 profiles run; 8 fail the minimum pressure with the DEMO H0 (ground + 30 m) and are shown as fails. No PN is exceeded.
   3. PL-07 passes with only 1.4 m of margin on H0, and the loss between BC2 and its first point (OSD-6) is not counted.
+
+## R3: geometry + equipment
+- Status: GREEN (0 fix attempts). No threshold was tuned: the DEMO values of the spec are kept
+- Tests: 544 passed; copy without private data: 536 passed, 8 skipped | Validation: PASS, 0 exact RED; ref_05 31 OK, 2 not implemented (water hammer)
+- Demo: 119 checks, 0 fail (unchanged) | import-pl: 30 profiles
+- PL-07: 4/4 reference slope blocks match; 5 blocks below the minimum slope, 1 cover above 1.50 m (remarks);
+  real ventouses 5/5 and vidanges 4/4 found (recall 9/9), 15 proposed, 6 extras (precision 60 %)
+- Files: src/hydra_etudes/m10_reseau/{slope_blocks,equipment,scenarios,__init__}.py, src/hydra_etudes/{validation,validation_registry,ui_data}.py,
+  config/network_criteria.yaml, tests/test_m10_slope_equipment.py, tests/test_references.py, docs/PROGRESS.md
+- Summary:
+  1. The validator now tests the reference blocks that have no `expected` key instead of ignoring them.
+  2. Other profiles: 43 of 44 printed ventouses found, 58 proposed. Vidanges are printed on PL-07 only, so that rule rests on 4 cases.
+  3. Three ref_05 equipment positions differ from the PDF by 5 to 42 m, and our proposals fall on the PDF ones: owner to confirm.

@@ -118,3 +118,13 @@ def test_ref_05_hydraulics_green(report):
     items = [i for i in report.items if i.module == "m10_reseau.hydraulics"]
     assert len(items) == 10
     assert all(i.result == validation.GREEN for i in items), validation.summary_text(report)
+
+
+def test_ref_05_slope_blocks_and_equipment_green(report):
+    _private(report, "ref_05_zaghdoud_pl07")
+    blocks = [i for i in report.items if i.module == "m10_reseau.slope_blocks"]
+    assert len(blocks) == 12  # 4 printed blocks: type, L, P
+    equip = {i.key: i for i in report.items if i.module == "m10_reseau.equipment"}
+    assert equip["recall"].min == 0.8
+    assert all(i.result == validation.GREEN for i in [*blocks, equip["recall"]])
+    assert equip["precision"].computed >= 0.5  # not one proposal everywhere

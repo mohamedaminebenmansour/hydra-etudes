@@ -4,13 +4,15 @@ Reference file layouts supported:
   A) top-level `module` + `cases: [{name, inputs, expected}]`        (ref_01)
   B) top-level `module` + `inputs` + `expected`                       (ref_04)
   C) named blocks `<block>: {module, inputs, expected}`               (ref_02, ref_03)
-     (top-level dicts without module/expected, e.g. geometry_info, are context only)
+     (top-level dicts without module, e.g. geometry_info, are context only). A block with a
+     module but no `expected` is translated by `block_reader(module)` of the registry
+     (ref_05 slope blocks and equipment); without reader it is an error, never ignored.
 
 A top-level `data_file` (path from the repo root) is given to every adapter of the file as
 inputs["data_file"]. If that file is absent (private client data, never on GitHub) the whole
 reference is SKIPPED: shown in the summary, no item, never a failure.
 
-Expected entry: {value, tol} or {max}, optional status (default "exact") and note.
+Expected entry: {value, tol}, {max} or {min}, optional status (default "exact") and note.
 Results: GREEN / RED (exact, approx), ORANGE (inconsistent), INFO (info),
 GREY = NOT IMPLEMENTED (no adapter, adapter raises NotImplementedError, or key
 not returned). Only an `exact` RED item is a failure.
@@ -28,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from hydra_etudes.validation_registry import Adapter, get_adapter
+from hydra_etudes.validation_registry import Adapter, block_reader, get_adapter
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE_DIR = ROOT / "tests" / "reference"
@@ -64,6 +66,7 @@ class Item:
     diff_pct: float | None = None
     result: str = GREY
     note: str = ""
+    min: float | None = None
 
 
 @dataclass
@@ -110,6 +113,16 @@ def _is_block(v: Any) -> bool:
     return isinstance(v, dict) and "module" in v and "expected" in v
 
 
+def _read_block(ref_id: str, name: str, v: dict[str, Any]) -> Block:
+    """Named block of layout C, with `expected` or with a reader of its own layout."""
+    if "expected" in v:
+        return Block(ref_id, name, v["module"], dict(v.get("inputs") or {}), v["expected"])
+    reader = block_reader(v["module"])
+    if reader is None:
+        raise ValueError(f"{ref_id} / {name}: no `expected` and no reader for {v['module']!r}")
+    return Block(ref_id, name, v["module"], *reader(v))
+
+
 def data_file(path: Path) -> Path | None:
     """Absolute path of the data file used by a reference, if it declares one."""
     name = yaml.safe_load(path.read_text(encoding="utf-8")).get("data_file")
@@ -139,10 +152,8 @@ def load_reference(path: Path) -> tuple[str, str, list[Block]]:
         )
     else:  # layout C
         for name, v in data.items():
-            if _is_block(v):
-                blocks.append(
-                    Block(ref_id, name, v["module"], dict(v.get("inputs") or {}), v["expected"])
-                )
+            if isinstance(v, dict) and "module" in v:
+                blocks.append(_read_block(ref_id, name, v))
     needed = data_file(path)
     if needed is not None:
         for b in blocks:
@@ -186,6 +197,8 @@ def compare(item: Item, computed: Any) -> Item:
     # exact / approx
     if item.max is not None:
         ok = _is_number(computed) and computed <= item.max + _EPS
+    elif item.min is not None:
+        ok = _is_number(computed) and computed >= item.min - _EPS
     elif _is_number(item.expected) and _is_number(computed):
         if not math.isfinite(computed):
             ok = False
@@ -212,6 +225,7 @@ def evaluate_block(block: Block, adapter: Adapter | None) -> list[Item]:
                 status=spec["status"],
                 expected=spec.get("value"),
                 max=spec.get("max"),
+                min=spec.get("min"),
                 tol=spec.get("tol"),
                 note=str(spec.get("note", "")),
             )
@@ -305,6 +319,8 @@ def _fmt(x: Any) -> str:
 
 
 def _expected_text(i: Item) -> str:
+    if i.min is not None:
+        return f"≥ {_fmt(i.min)}"
     return f"≤ {_fmt(i.max)}" if i.max is not None else _fmt(i.expected)
 
 

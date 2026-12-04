@@ -375,7 +375,8 @@ def validation_item_rows(report: Row) -> list[Row]:
             "Référence": i["ref_id"],
             "Bloc": i["block"],
             "Grandeur": i["key"],
-            "Attendu": f"≤ {text(i['max'])}" if i["max"] is not None else text(i["expected"]),
+            "Attendu": f"≥ {text(i['min'])}" if i.get("min") is not None
+            else f"≤ {text(i['max'])}" if i["max"] is not None else text(i["expected"]),
             "Calculé": text(i["computed"]),
             "Écart [%]": None if i["diff_pct"] is None else round(i["diff_pct"], 2),
             "Résultat": _RESULT_FR[i["result"]],

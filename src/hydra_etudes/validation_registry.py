@@ -322,6 +322,80 @@ def m10_hydraulics_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
 
 
+def m10_slope_reader(block: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """`expected_first_blocks` [{type, L_m, P}] -> items block_<n>_type, _L_m, _P.
+
+    The absolute tolerances (printed rounding) come from network_criteria `slopes.compare`.
+    """
+    _reject_unknown(
+        block, {"module", "status", "note", "expected_first_blocks"}, "m10_reseau.slope_blocks"
+    )
+    tol = load_config("network_criteria")["slopes"]["compare"]
+    status = block.get("status", "exact")
+    expected: dict[str, Any] = {}
+    for n, b in enumerate(block["expected_first_blocks"], 1):
+        expected[f"block_{n}_type"] = {"value": b["type"], "status": status}
+        for key, t in tol.items():
+            expected[f"block_{n}_{key}"] = {
+                "value": b[key], "tol": t / (abs(b[key]) or 1.0), "status": status,
+            }  # fmt: skip
+    return {}, expected
+
+
+def m10_slope_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Every slope block of the reference's profile, numbered from the start of the pipe."""
+    _reject_unknown(inputs, {"data_file"}, "m10_reseau.slope_blocks")
+    from hydra_etudes.m10_reseau import profile, slope_blocks
+
+    res, _ = slope_blocks.run(profile.load_profile(inputs["data_file"]))
+    out: dict[str, Any] = {}
+    for n, b in enumerate(res.blocks, 1):
+        out |= {f"block_{n}_type": b.type, f"block_{n}_L_m": b.L_m, f"block_{n}_P": b.P}
+    return out
+
+
+def m10_equipment_reader(block: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Real equipment -> inputs; `min_recall` -> item recall. The other items are shown only:
+    the recall alone would reward a ventouse at every point."""
+    known = {"module", "status", "note", "match_tolerance_m", "min_recall", "vidanges",
+             "ventouses", "ouvrages"}  # fmt: skip
+    _reject_unknown(block, known, "m10_reseau.equipment")
+    inputs = {k: block[k] for k in ("match_tolerance_m", "vidanges", "ventouses")}
+    info = ("recall_ventouses", "recall_vidanges", "precision", "n_proposed", "n_extras")
+    return inputs, {
+        "recall": {"min": block["min_recall"], "status": block.get("status", "exact")},
+        **{k: {"status": "info"} for k in info},
+    }
+
+
+def m10_equipment_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Proposals on the reference's profile against its real ventouses and vidanges."""
+    _reject_unknown(
+        inputs, {"data_file", "match_tolerance_m", "vidanges", "ventouses"}, "m10_reseau.equipment"
+    )
+    from hydra_etudes.m10_reseau import equipment, profile
+
+    real = [
+        equipment.RealEquipment(type=kind, pk_m=e["pk_m"], point=e.get("point"))
+        for kind in equipment.KINDS
+        for e in inputs[f"{kind}s"]
+    ]
+    cfg = load_config("network_criteria")["equipment"] | {
+        "match_tolerance_m": float(inputs["match_tolerance_m"])
+    }
+    res, _ = equipment.run(profile.load_profile(inputs["data_file"]), real, cfg)
+    c = res.comparison
+    return {
+        "recall": c.total.recall,
+        "recall_ventouses": c.ventouse.recall,
+        "recall_vidanges": c.vidange.recall,
+        "precision": c.total.precision,
+        "n_proposed": c.total.n_proposed,
+        "n_extras": len(c.extras),
+        "_notes": {"recall": res.comparison_text},
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -341,9 +415,22 @@ REGISTRY: dict[str, Adapter | None] = {
     "m10_reseau.pipes": m10_pipes_adapter,
     "m10_reseau.pv_reception": m10_pv_adapter,
     "m10_reseau.hydraulics": m10_hydraulics_adapter,
+    "m10_reseau.slope_blocks": m10_slope_adapter,
+    "m10_reseau.equipment": m10_equipment_adapter,
     "m10_reseau.water_hammer": None,
+}
+
+# Blocks written without `expected`: block -> (inputs, expected)
+BlockReader = Callable[[Mapping[str, Any]], tuple[dict[str, Any], dict[str, Any]]]
+BLOCK_READERS: dict[str, BlockReader] = {
+    "m10_reseau.slope_blocks": m10_slope_reader,
+    "m10_reseau.equipment": m10_equipment_reader,
 }
 
 
 def get_adapter(module: str) -> Adapter | None:
     return REGISTRY.get(module)
+
+
+def block_reader(module: str) -> BlockReader | None:
+    return BLOCK_READERS.get(module)

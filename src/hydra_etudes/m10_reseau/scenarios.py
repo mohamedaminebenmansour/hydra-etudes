@@ -17,10 +17,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict
 
 from hydra_etudes.config import load_config
-from hydra_etudes.m10_reseau import hydraulics, pipes
+from hydra_etudes.m10_reseau import equipment, hydraulics, pipes, slope_blocks
+from hydra_etudes.m10_reseau.equipment import EquipmentResult
 from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, Scenario
 from hydra_etudes.m10_reseau.pipes import Pipe
 from hydra_etudes.m10_reseau.profile import Profile, load_profile
+from hydra_etudes.m10_reseau.slope_blocks import SlopeResult
 from hydra_etudes.trace import CalcStep, Recorder
 
 SECTION = "M10 §1"
@@ -56,11 +58,13 @@ class ResolvedPipe(BaseModel):
 
 
 class ProfileStudy(BaseModel):
-    """Hydraulics of one profile file, one result per scenario."""
+    """One profile file: hydraulics (one result per scenario), slopes, cover, equipment."""
 
     resolved: ResolvedPipe
     results: list[HydraulicsResult]
     epanet: dict[str, Any]  # scenario id -> epanet.CrossCheck; empty if not asked
+    slopes: SlopeResult
+    equipment: EquipmentResult  # compared with the equipment read on the drawing, if any
 
 
 def is_open_structure(name: str, cfg: Mapping[str, Any]) -> bool:
@@ -226,4 +230,11 @@ def run_profile(
             if epanet:
                 checks[scenario.id], s = epa.cross_check(wn, res)
                 steps += s
-    return ProfileStudy(resolved=resolved, results=results, epanet=checks), steps
+    slopes, s = slope_blocks.run(profile)
+    steps += s
+    equip, s = equipment.run(profile, equipment.real_from_meta(meta))
+    steps += s
+    study = ProfileStudy(
+        resolved=resolved, results=results, epanet=checks, slopes=slopes, equipment=equip
+    )
+    return study, steps
