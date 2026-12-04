@@ -62,6 +62,27 @@ def _studio(port: int, browser: bool) -> int:
     return 0
 
 
+def _import_pl(folder: Path, out: Path | None) -> int:
+    """Convert the "profil en long" PDFs of a folder and print a table (no engineering here)."""
+    import logging
+
+    from hydra_etudes.m10_reseau import pdf_import
+
+    if not folder.is_dir():
+        print(f"Dossier introuvable : {folder}", file=sys.stderr)
+        return 2
+    logging.getLogger("pypdf").setLevel(logging.ERROR)  # harmless notices on many PDFs
+    out = out or folder.resolve().parent / "profiles"
+    results = pdf_import.import_folder(folder, out)
+    print(pdf_import.DISCLAIMER)
+    if not results:
+        print(f"Aucun PDF dans {folder}")
+        return 1
+    print(pdf_import.table(results))
+    print(f"Profils écrits : {sum(r.csv_text is not None for r in results)} -> {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -73,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("studio", help="start Hydra Studio (API + web pages) and open the browser")
     s.add_argument("--port", type=int, default=8000)
     s.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    i = sub.add_parser("import-pl", help="convert 'profil en long' PDF drawings to profile CSV")
+    i.add_argument("folder", type=Path, help="folder of the PDFs, e.g. data/real/pl_pdf/")
+    i.add_argument("--out", type=Path, default=None, help="default: 'profiles' next to the folder")
     args = parser.parse_args(argv)
 
     if args.command == "validate":
@@ -85,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         return _demo(args.out)
     if args.command == "studio":
         return _studio(args.port, not args.no_browser)
+    if args.command == "import-pl":
+        return _import_pl(args.folder, args.out)
     return 2  # pragma: no cover
 
 

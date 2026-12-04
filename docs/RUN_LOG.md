@@ -142,3 +142,17 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. Profile loader, PE100 catalogue and PV reception checks; a reference without its private data is "SKIPPED – données privées absentes".
   2. Wall and diameter tolerance tables were typed from memory of EN 12201-2: check them against the supplier catalogue.
   3. To confirm: test pressure uses the mean wall (ref_06) while ISO 1167-1 may ask for the minimum wall; the PV test duration is not checked.
+
+## R1b: PDF import
+- Status: GREEN (0 fix attempts)
+- Tests: 492 passed; copy without private data: 488 passed, 4 skipped | Validation: PASS, 0 exact RED (unchanged) | Demo: 119 checks, 0 fail
+- import-pl: 6 PDFs, 5 read, 30 profiles written (points read/printed):
+  PL-07 part 1: 235/235, 5940 m, DE160 PN16 | PL-07 part 2: 195/195, 3 conduits | PL-06_1: 811/812, 14 conduits |
+  PL-06 (11-08-2025): 453/454, 8 conduits | PL-08: 168/168, 4 conduits | PL-07_1: scan without text, OCR needed, no profile
+- Files: src/hydra_etudes/m10_reseau/{pdf_import,__init__}.py, src/hydra_etudes/__main__.py, config/network_criteria.yaml, pyproject.toml,
+  tests/test_m10_pdf_import.py, docs/PROGRESS.md
+- Summary:
+  1. PL-07 part 1 equals the reference CSV on every number. Text positions replaced the text order, so the other layouts are read too.
+  2. 4 printed PKs corrected, 2 inconsistent depths flagged, 32 missing "projet" levels deduced from TN - depth; all noted on their row.
+  3. For the owner: sheets missing on 3 conduits; the two PL-06 PDFs overlap and differ (which one is valid?); DE/PN change points are not readable.
+     Three ref_05 equipment positions differ from what the PDF import reads (to review in R3; ref_05 not modified).
