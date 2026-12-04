@@ -1,9 +1,10 @@
 // Calls to the local engine. An error carries the French messages sent by the server.
 
 export class ApiError extends Error {
-  constructor(messages) {
+  constructor(messages, commands = []) {
     super(messages.join(" "));
     this.messages = messages;
+    this.commands = commands; // what to type in a terminal, if that is the answer
   }
 }
 
@@ -17,7 +18,7 @@ async function request(path, options) {
   }
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null) {
-    throw new ApiError([data?.detail ?? `Erreur du serveur (${response.status}).`].flat());
+    throw new ApiError([data?.detail ?? `Erreur du serveur (${response.status}).`].flat(), data?.commands);
   }
   return data;
 }
@@ -37,6 +38,29 @@ export const describe = (text) => request("/api/describe", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ text }),
 });
+
+/* Réseau -------------------------------------------------------------------------------------- */
+
+const profilePath = (name) => `/api/reseau/profiles/${encodeURIComponent(name)}`;
+
+/** Profiles of this computer, synthesis table, messages when the private data is absent. */
+export const getNetwork = () => request("/api/reseau");
+
+/** One calculated profile: points, levels, checks, steps, files. */
+export const getNetworkProfile = (name) => request(profilePath(name));
+
+/** Variants calculated by the engine for the sliders (Q, H0, closure time). */
+export const getNetworkGrid = (name) => request(`${profilePath(name)}/grid`);
+
+/** Workbook of the accepted and rejected proposals, as a Blob. */
+export async function exportDecisions(name, choices) {
+  const response = await fetch(`${profilePath(name)}/decisions`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ choices }),
+  }).catch(() => null);
+  if (response?.ok) return response.blob();
+  const data = await response?.json().catch(() => null);
+  throw new ApiError([data?.detail ?? "Le fichier n'a pas pu être préparé."].flat());
+}
 
 /** Full study JSON for the given ProjectInput. */
 export const runStudy = (project) => request("/api/study", {

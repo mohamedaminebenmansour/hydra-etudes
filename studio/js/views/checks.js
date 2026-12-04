@@ -5,7 +5,7 @@ import { moduleName, moduleOf, state } from "../state.js";
 import { convergenceNote } from "./parts.js";
 
 /** Row of a checked step; "no margin" (limit 0) is the least critical when it passes. */
-const toRow = (step) => {
+export const toRow = (step) => {
   const c = step.check;
   const [unit, k] = displayUnit(c.unit, c.lhs, c.rhs);
   return {

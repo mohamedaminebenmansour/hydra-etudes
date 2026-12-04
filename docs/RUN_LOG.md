@@ -220,3 +220,15 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. outputs/reseau-synthese.xlsx and .json: one row per conduit, with checks, equipment found, flags and origin of H0 and Q.
   2. 6 likely duplicate pairs between the two PL-06 PDFs: 47,429 m in total, about 41,803 m with common stretches counted once.
   3. All H0 and Q are DEMO values, so every pressure verdict (pass or fail) is an example until the owner gives the real ones.
+
+## R6: Studio network views
+- Status: GREEN (0 fix attempts; the sub-agent was interrupted once by the usage limit, then resumed)
+- Tests: 629 passed; copy without private data: 615 passed, 14 skipped | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 119 checks, 0 fail (unchanged) | reseau PL-07: 20 sheets, 1 check fails (cavitation) | reseau-batch: 30 calculated, 0 crashed (unchanged)
+- Live server check by the orchestrator: list, profile, grid and DXF served; path traversal 404; foreign host 400
+- Files: src/hydra_etudes/m10_reseau/{grid,studio,hydraulics}.py, src/hydra_etudes/{api,previews}.py, config/{ui_fr,network_outputs}.yaml,
+  studio/ (8 net* views, viz/longprofile.js, shared files), data/demo/DEMO_profil_synthetique.*, tests/test_m10_studio.py, docs/PROGRESS.md
+- Summary:
+  1. Seven network views with a profile selector, Q / H0 / closure sliders on calculated nodes only, and a 1-minute presentation chapter.
+  2. The sub-agent viewed them in headless Edge. Without private data, a synthetic demo profile is shown.
+  3. The map is a placeholder (no coordinates). The older Studio parts still load KaTeX, Plotly and Three from a CDN, so they need internet.

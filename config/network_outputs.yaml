@@ -304,3 +304,37 @@ batch:
     - ["Lecture du plan", "ok ; à vérifier : valeurs corrigées, déduites ou incohérentes (voir les réserves) ; incomplet : planches manquantes, les résultats ne valent que pour la longueur lue."]
     - ["Doublons probables", "Deux profils ont le même levé du terrain, ou le même plan et la même extrémité dans deux PDF. Aucun profil n'est supprimé et aucune version n'est déclarée valable. À confirmer par le maître d'ouvrage : la version à retenir."]
     - ["Longueurs totales", "« Sans les parties communes » : un tronçon levé deux fois compte une fois, sur la première ligne ; les variantes de tracé comptent encore deux fois. « Une conduite par groupe » : la plus longue de chaque groupe. Les deux totaux sont des ordres de grandeur jusqu'au choix de la version. Les profils sans résultat ne sont pas comptés."]
+
+# --------------------------------------------------------------------- #
+# Hydra Studio (m10_reseau/studio.py and grid.py): display only, no engineering coefficient
+# --------------------------------------------------------------------- #
+studio:
+  default_profile: PL-07_11-08-2025_1     # shown first when it is on this computer, else the first one
+  # Nodes calculated in advance for the sliders. The sliders stop on these nodes only.
+  flow_factors: [0.25, 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]   # x Q of the study (1.0 needed)
+  head:                            # H0: around the H0 of the study and the required one
+    below_m: 10.0
+    above_m: 20.0
+    steps_m: [1.0, 2.0, 5.0, 10.0]   # the first one that gives at most max_nodes intervals
+    max_nodes: 24
+  closure:                         # closure time of the water hammer view, s
+    times_s: [0, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 90, 120, 180, 240, 300, 450, 600]
+    critical_times: 3.0            # up to 3 x 2 L / a, and at least 2 x the minimum closure time
+  # A result older than one of these configs is announced as possibly out of date
+  engine_configs: [network_criteria, network_scenarios, network_costs, pipes, hydraulics, materials]
+  preview_layers:                  # colours of the DXF preview, readable on white
+    CADRE: "#1d242c"
+    BANDES: "#8b949e"
+    ORDONNEES: "#b4bac1"
+    TN: "#8a5a1c"
+    PROJET: "#1c4f9c"
+    PIEZO: "#8a4a86"
+    STATIQUE: "#6b7580"
+    LIMITE_PN: "#b02318"
+    PENTE: "#1d242c"
+    EQUIPEMENT_PLAN: "#1d242c"
+    EQUIPEMENT_PROPOSE: "#1a7245"
+    LEGENDE: "#1d242c"
+    TEXTE: "#1d242c"
+    ALERTE: "#b02318"
+    FILIGRANE: "#8b949e"

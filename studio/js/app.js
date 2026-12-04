@@ -12,6 +12,13 @@ import * as geometry from "./views/geometry.js";
 import * as hydraulics from "./views/hydraulics.js";
 import * as loads from "./views/loads.js";
 import * as moduleView from "./views/module.js";
+import * as netEquipment from "./views/netequipment.js";
+import * as netFiles from "./views/netfiles.js";
+import * as netHammer from "./views/nethammer.js";
+import * as netHydraulics from "./views/nethydraulics.js";
+import * as netMap from "./views/netmap.js";
+import * as netProfile from "./views/netprofile.js";
+import * as netSynthesis from "./views/netsynthesis.js";
 import * as overview from "./views/overview.js";
 import { initPresentation, start } from "./views/presentation.js";
 import * as project from "./views/project.js";
@@ -19,7 +26,8 @@ import * as rc from "./views/rc.js";
 import * as structure from "./views/structure.js";
 import * as validation from "./views/validation.js";
 
-// steps of the sidebar; `modules` = engine modules summed up by the status dot
+// steps of the sidebar; `modules` = engine modules summed up by the status dot. `network` = a view of the pipe
+// profiles, independent of the study of the tank: step ids whose checks are summed up (empty: no check)
 const ROUTES = [
   { path: "projet", name: "Projet", view: project },
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
@@ -33,6 +41,13 @@ const ROUTES = [
   { path: "verifications", name: "Vérifications", view: checks, modules: "all" },
   { path: "livrables", name: "Livrables", view: deliverables, modules: ["M7", "M8", "M9"] },
   { path: "validation", name: "Validation", view: validation, modules: [] },
+  { path: "reseau", name: "Synthèse des profils", view: netSynthesis, network: [], group: "Réseau" },
+  { path: "profil-en-long", name: "Profil en long", view: netProfile, network: ["M10.PROF."] },
+  { path: "adduction", name: "Adduction", title: "Hydraulique adduction", view: netHydraulics, network: ["M10.HYD.", "M10.EPA."] },
+  { path: "equipements", name: "Équipements", view: netEquipment, network: [] },
+  { path: "coup-de-belier", name: "Coup de bélier", view: netHammer, network: ["M10.WH."] },
+  { path: "carte", name: "Carte", view: netMap, network: [] },
+  { path: "livrables-reseau", name: "Livrables réseau", view: netFiles, network: [] },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +56,12 @@ let leave = null; // cleanup of the current view
 let current = null;
 
 function stepStatus(route) {
+  if (route.network) {
+    const checks = (state.network?.steps ?? []).filter((s) => s.check && route.network.some((p) => s.id.startsWith(p)));
+    if (!checks.length) return null;
+    const ok = checks.filter((s) => s.check.ok).length;
+    return { status: ok < checks.length ? "error" : "ok", count: `${ok}/${checks.length}` };
+  }
   const { study } = state;
   if (!study) return { status: "pending", count: "" };
   if (route.path === "projet") return { status: "ok", label: "Étude calculée", count: "" };
@@ -62,6 +83,7 @@ function drawStepper() {
   $("stepper").innerHTML = html`${ROUTES.map((route) => {
     const s = stepStatus(route);
     return html`
+      ${route.group ? html`<li class="step-group">${route.group}</li>` : ""}
       <li><a href="#/${route.path}" ${route === current ? html`aria-current="page"` : ""}>
         <span class="dot ${s?.status ?? "none"}"></span>
         <span>${route.name}</span>
@@ -85,12 +107,12 @@ function navigate() {
   leave?.();
   leave = null;
   current = route;
-  document.title = `${route.name} – Hydra Studio`;
+  document.title = `${route.title ?? route.name} – Hydra Studio`;
   drawStepper();
   main.className = `view-${route.path}`;
-  if (route.view !== project && !state.study) {
+  if (route.view !== project && !route.network && !state.study) {
     main.innerHTML = html`
-      <h1 tabindex="-1">${route.name}</h1>
+      <h1 tabindex="-1">${route.title ?? route.name}</h1>
       <div class="card empty">
         <p>Aucune étude n'est calculée pour le moment.</p>
         <p><a class="button primary" href="#/projet">Ouvrir le projet</a></p>
@@ -102,7 +124,7 @@ function navigate() {
       leave = (missing ? moduleView : route.view).mount(main, route) ?? null;
     } catch (error) { // the other views still work
       console.error(error);
-      main.innerHTML = html`<h1 tabindex="-1">${route.name}</h1><div class="errors" role="alert">
+      main.innerHTML = html`<h1 tabindex="-1">${route.title ?? route.name}</h1><div class="errors" role="alert">
         <p>Cette vue n'a pas pu s'afficher. Les autres vues restent disponibles.</p><p class="mono">${String(error)}</p></div>`;
     }
   }

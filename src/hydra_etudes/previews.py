@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import operator
 import re
+import threading
 from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -239,6 +241,55 @@ def drawing_preview(path: Path) -> Json:
     page = layout.Page(0, 0, layout.Units.mm, margins=layout.Margins.all(5))
     settings = layout.Settings(fit_page=False, scale=cfg["drawing_mm_per_m"])
     return {"type": "drawing", "svg": backend.get_string(page, settings=settings)}
+
+
+_DXF_LOCK = threading.Lock()  # an ezdxf document is not made for two threads
+
+
+@lru_cache(maxsize=1)
+def _network_doc(path: Path, _mtime: int) -> Any:
+    return ezdxf.readfile(path)
+
+
+@lru_cache(maxsize=40)
+def _network_sheet(path: Path, mtime: int, sheet: int) -> str:
+    """One A3 sheet of the longitudinal profile. The sheets are side by side in the model space:
+    only the entities of this one are drawn (a viewport would draw the whole pipe each time)."""
+    cfg = load_config("network_outputs")
+    doc, d = _network_doc(path, mtime), cfg["drawing"]
+    for name, color in cfg["studio"]["preview_layers"].items():
+        doc.layers.get(name).rgb = RGB.from_hex(color)
+    pitch = d["paper"][0] + d["sheet_gap"]
+
+    def here(e: Any) -> bool:
+        if e.dxftype() == "LWPOLYLINE":
+            x = e[0][0]
+        else:
+            x = (e.dxf.start if e.dxftype() == "LINE" else e.dxf.insert).x
+        return int(x // pitch) == sheet - 1
+
+    backend = svg.SVGBackend()
+    config = Configuration(background_policy=BackgroundPolicy.WHITE)
+    Frontend(RenderContext(doc), backend, config=config).draw_layout(
+        doc.modelspace(), filter_func=here
+    )
+    page = layout.Page(0, 0, layout.Units.mm, margins=layout.Margins.all(5))
+    return backend.get_string(page, settings=layout.Settings(fit_page=False, scale=1))
+
+
+def network_sheet_preview(path: Path, sheet: int) -> Json:
+    """Sheet `sheet` (from 1) of a profil_en_long.dxf; a number out of range = the nearest sheet."""
+    name = load_config("network_outputs")["drawing"]["texts"]["layout"]
+    mtime = path.stat().st_mtime_ns
+    with _DXF_LOCK:
+        doc = _network_doc(path, mtime)
+        sheets = [n for n in doc.layout_names_in_taborder() if n != "Model"]
+        sheet = min(max(sheet, 1), len(sheets))
+        picture = _network_sheet(path, mtime, sheet)
+    return {
+        "type": "drawing", "svg": picture, "sheet": sheet, "sheets": sheets,
+        "title": name.format(n=sheet),
+    }  # fmt: skip
 
 
 def text_preview(path: Path) -> Json:

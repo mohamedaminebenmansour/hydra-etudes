@@ -18,7 +18,7 @@ const CONTENT = {
 };
 const ORDER = Object.keys(CONTENT);
 
-const size = (bytes) => `${number(Math.max(1, Math.round(bytes / 1024)))} Ko`;
+export const size = (bytes) => `${number(Math.max(1, Math.round(bytes / 1024)))} Ko`;
 const english = html`<p class="hint">Ce fichier est rédigé en anglais pour le moment.</p>`;
 
 const kpis = ({ cost, files }) => [
@@ -44,22 +44,22 @@ const fileCard = (f) => html`
 
 const isNumber = (cell) => typeof cell?.value === "number";
 
-function sheetBody({ sheet, sheets, rows }) {
+export function sheetBody({ sheet, sheets, rows }, lang = "en") {
   const [head, ...body] = rows;
   const numeric = head.map((_, i) => body.some((row) => isNumber(row[i])));
   const cell = (c, i) => html`<td class="${numeric[i] ? "num mono" : ""} ${c.formula ? "computed" : ""}"
     ${c.formula ? html`title="Formule Excel : ${c.formula}"` : ""}>${c.value === null ? "" : number(c.value)}</td>`;
   return html`
-    ${english}
+    ${lang === "en" ? english : ""}
     <p class="hint">Première feuille : <strong>${sheet}</strong>. ${sheets.length > 1
       ? `Le fichier contient aussi : ${sheets.slice(1).join(", ")}.` : ""}
       Les cellules soulignées sont des formules dans Excel.</p>
-    <div class="table-box"><table lang="en">
+    <div class="table-box"><table lang="${lang}">
       <thead><tr>${head.map((c, i) => html`<th scope="col" class="${numeric[i] ? "num" : ""}">${c.value}</th>`)}</tr></thead>
       <tbody>${body.map((row) => html`<tr>${row.map(cell)}</tr>`)}</tbody></table></div>`;
 }
 
-const textBody = ({ text, shown, lines }) => html`
+export const textBody = ({ text, shown, lines }) => html`
   <p class="hint">${shown < lines ? `${number(shown)} premières lignes sur ${number(lines)}.` : `${number(lines)} lignes.`}</p>
   <pre class="text-file" tabindex="0" aria-label="Contenu du fichier">${text}</pre>`;
 
@@ -154,7 +154,7 @@ export function mount(main) {
       body.querySelector("input").addEventListener("change", (event) => {
         body.querySelector(".drawing-box").classList.toggle("large", event.target.checked);
       });
-    } else body.innerHTML = (data.type === "sheet" ? sheetBody : textBody)(data);
+    } else body.innerHTML = data.type === "sheet" ? sheetBody(data) : textBody(data);
   }
 
   async function open(kind) {

@@ -232,3 +232,59 @@ downloads:                     # StudyResult file kind -> label, MIME type
   M1b_inp: ["Modèle EPANET (.inp)", "text/plain"]
   results: ["Résultats (.json)", "application/json"]
   trace: ["Trace de calcul (.json)", "application/json"]
+
+# Studio, section « Réseau » (m10_reseau/studio.py). Messages for a computer without the private
+# drawings: they are never in the repository.
+network:
+  demo_label: "Profil synthétique de démonstration"
+  demo_note: "Données inventées pour montrer les écrans : aucun ouvrage, aucun terrain et aucun plan réels."
+  commands:
+    import: "python -m hydra_etudes import-pl data/real/pl_pdf/"
+    batch: "python -m hydra_etudes reseau-batch data/real/profiles/"
+    one: "python -m hydra_etudes reseau {path}"
+  private:
+    title: "Données privées absentes"
+    text: "Les profils en long du projet sont des données privées du client : ils ne sont pas dans le dépôt public. Seul le profil synthétique de démonstration est affiché."
+    how: "Pour voir le projet, copier les plans PDF dans data/real/pl_pdf/, puis lancer :"
+  not_computed:
+    title: "Profil pas encore calculé"
+    text: "Le profil {name} est présent, mais ses résultats ne sont pas dans le dossier outputs/."
+    how: "Lancer une de ces commandes, puis recharger la page :"
+  no_synthesis:
+    title: "Synthèse absente"
+    text: "Le fichier outputs/{file} n'existe pas encore : il réunit les résultats de tous les profils."
+    how: "Pour l'écrire :"
+  unreadable: "Les résultats du profil {name} ne sont pas lisibles (fichier incomplet ou d'une version plus ancienne). Relancez le calcul."
+  unreadable_synthesis: "Le fichier outputs/{file} n'est pas lisible. Relancez le calcul de tous les profils."
+  unknown: "Ce profil n'est pas dans la liste des profils de cet ordinateur."
+  unknown_file: "Ce fichier n'est pas un livrable de ce profil."
+  unknown_decision: "Proposition inconnue pour ce profil : {key}"
+  stale: "{what} plus récent que les résultats affichés : relancer le calcul."
+  stale_profile: "Profil (CSV ou meta.json)"
+  stale_config: "Réglage config/{name}.yaml"
+  grid_differs: "Les réglages du calcul ont changé depuis ces résultats : relancer le calcul avant d'utiliser les curseurs."
+  states: {done: "calculé", error: "échec du calcul", unread: "PDF non lu", missing: "à calculer"}
+  files:                           # kind (network_outputs.yaml files, epanet) -> label, content
+    drawing: ["Profil en long (.dxf)", "Planches A3 comme sur les plans, une par présentation, à ouvrir dans AutoCAD."]
+    workbook: ["Tableaux de l'étude (.xlsx)", "Points, pentes, pressions, équipements, quantités et prix DEMO."]
+    epanet: ["Modèle EPANET (.inp)", "La conduite et ses points, à ouvrir dans EPANET."]
+    note: ["Note de calcul (.docx)", "Le chapitre adduction, avec chaque étape de calcul."]
+    figure: ["Figure du profil piézométrique (.png)", "L'image de la note de calcul."]
+    results: ["Résultats (.json)", "Tous les résultats, lisibles par un programme."]
+    trace: ["Trace de calcul (.json)", "Toutes les étapes de calcul, lisibles par un programme."]
+  # Columns of reseau-synthese.json shown first (the others on request)
+  synthesis_columns: [plan, start, end, state, summary, length_m, DE_mm, PN_bar, Q_l_s, H0_m, H0_required_m, P_stat_max_bar, PN_ok, P_dyn_min_m, P_dyn_ok, surge_ok, cavitation_ok, T_min_s, import_status, group]
+  map:
+    area: "Oueslatia, gouvernorat de Kairouan"      # docs/spec_studio_reseau.md §5
+    demo_area: "aucun lieu : profil synthétique"
+    missing: "Coordonnées à importer (DWG Covadis → DXF)"
+    text: "Les profils en long donnent une distance (PK) et une altitude, mais pas la position en plan. Aucun fond de carte n'est demandé à internet tant qu'il n'y a pas de coordonnées."
+    systems: "Systèmes attendus : Carthage / Nord Tunisie (EPSG:22391) ou Carthage / UTM 32N (EPSG:22332)."
+  decisions:                       # workbook « Accepter / Rejeter » of the Équipements view
+    file: "decisions_equipements_{name}.xlsx"
+    sheet: "Décisions"
+    accepted: "acceptée"
+    rejected: "rejetée"
+    pending: "à décider"
+    notice: "Choix faits à l'écran dans le Studio, à valider par l'ingénieur. Les résultats du calcul ne changent pas."
+    columns: ["Type", "Point", "PK [m]", "Z conduite [m NGT]", "Motif", "PK du plan [m]", "Comparaison", "Décision"]

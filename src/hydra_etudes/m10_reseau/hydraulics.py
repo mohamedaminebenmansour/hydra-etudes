@@ -181,6 +181,21 @@ def axis_levels(profile: Profile, pipe: Pipe) -> list[float]:
     return [p.projet_m + up for p in profile.points]
 
 
+def minimum_pressures(
+    profile: Profile, scenario: Scenario, cfg: Mapping[str, Any]
+) -> tuple[set[int], float, list[float]]:
+    """(delivery points, pressure required there, dynamic pressure required at every point)."""
+    numbers = [p.point for p in profile.points]
+    unknown = set(scenario.delivery_points) - set(numbers)
+    if unknown:
+        raise ValueError(f"Points de livraison absents du profil : {sorted(unknown)}")
+    delivery = set(scenario.delivery_points) or {numbers[-1]}
+    into_open = scenario.delivery_open and not scenario.delivery_points
+    service = cfg["pressure_min_open_m" if into_open else "pressure_min_service_m"]
+    air = cfg["pressure_min_air_m"]
+    return delivery, service, [max(service, air) if n in delivery else air for n in numbers]
+
+
 # --------------------------------------------------------------------------- #
 # Run
 # --------------------------------------------------------------------------- #
@@ -200,11 +215,7 @@ def run(
     if gamma_w is None:
         gamma_w = load_config("materials")["water"]["unit_weight_kn_m3"]
     pts, scn = profile.points, scenario
-    numbers = [p.point for p in pts]
-    unknown = set(scn.delivery_points) - set(numbers)
-    if unknown:
-        raise ValueError(f"Points de livraison absents du profil : {sorted(unknown)}")
-    delivery = set(scn.delivery_points) or {numbers[-1]}
+    delivery, service, p_min = minimum_pressures(profile, scn, cfg)
     rec = Recorder(f"M10.HYD.{scn.id}", REF)
     remarks: list[str] = []
     Di, eps, lam = pipe.Di_m, pipe.roughness_m, cfg["laminar"]
@@ -365,7 +376,6 @@ def run(
         sense=">=", note=governing(low),
     )  # fmt: skip
     into_open = scn.delivery_open and not scn.delivery_points
-    service = cfg["pressure_min_open_m" if into_open else "pressure_min_service_m"]
     for r in rows:
         if r.point in delivery:
             rec.check(
@@ -375,8 +385,6 @@ def run(
                 note=("Arrivée dans un ouvrage à l'air libre. " if into_open else "")
                 + governing(r),
             )  # fmt: skip
-    p_min = [max(service, cfg["pressure_min_air_m"]) if r.point in delivery
-             else cfg["pressure_min_air_m"] for r in rows]  # fmt: skip
     i = max(range(len(rows)), key=lambda k: p_min[k] - rows[k].P_dyn_m)
     h0_req = rec(
         "H0_requis", SECTION, "Cote piézométrique amont minimale nécessaire",

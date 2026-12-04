@@ -1,7 +1,8 @@
-"""Hydra Studio backend (spec_studio §1-2): JSON API + static pages of studio/.
+"""Hydra Studio backend (spec_studio §1-2, spec_studio_reseau): JSON API + pages of studio/.
 
 The engine runs through ui_data.launch (pipeline.run_study, one run at a time);
-serialize.py builds the JSON. No engineering here. PROTOTYPE, not for construction.
+serialize.py builds the JSON; the network section reads its own files (m10_reseau/studio.py).
+No engineering here. PROTOTYPE, not for construction.
 """
 
 from __future__ import annotations
@@ -10,19 +11,22 @@ import asyncio
 import json
 import logging
 import mimetypes
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from hydra_etudes import __version__, ai_layer, validation
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
+from hydra_etudes.m10_reseau.studio import DEMO_DIR, PROFILES_DIR, NetworkData, NetworkError
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -38,6 +42,12 @@ CLOSE_WAIT_S = 5.0  # longest wait for a client that reads until the server clos
 
 class Description(BaseModel):
     text: str
+
+
+class Decisions(BaseModel):
+    """Choices of the Équipements view: key of the proposal -> accepted | rejected."""
+
+    choices: dict[str, str]
 
 
 class CloseAfterClient:
@@ -89,8 +99,16 @@ def create_app(
     out_root: Path = DEFAULT_OUT_ROOT,
     validation_dir: Path = validation.OUTPUT_DIR,
     studio_dir: Path = STUDIO_DIR,
+    profiles_dir: Path = PROFILES_DIR,
+    network_demo_dir: Path = DEMO_DIR,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
+    network = NetworkData(out_root, profiles_dir, network_demo_dir)
+
+    @app.exception_handler(NetworkError)
+    def network_error(_: Request, exc: NetworkError) -> JSONResponse:
+        body = {"detail": exc.messages, "commands": exc.commands}
+        return JSONResponse(body, status_code=exc.status)
 
     @app.exception_handler(RequestValidationError)
     def invalid_input(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -183,13 +201,48 @@ def create_app(
         build = PREVIEWS.get(path.suffix)
         if build is None:
             raise HTTPException(404, ["Aucun aperçu pour ce type de fichier."])
+        return preview_of(lambda: build(path))
+
+    def preview_of(build: Callable[[], Any]) -> JSONResponse:
         try:
-            return JSONResponse(build(path))
+            return JSONResponse(build())
+        except NetworkError:
+            raise
         except Exception as exc:  # file being rewritten, or changed by hand
             log.exception("preview failed")
             raise HTTPException(
                 500, ["L'aperçu n'a pas pu être préparé. Le fichier reste téléchargeable."]
             ) from exc
+
+    # Network section. `name` must be one of the profiles on disk, `file` one of its output files.
+    @app.get("/api/reseau")
+    def get_network() -> JSONResponse:
+        return JSONResponse(network.index())
+
+    @app.get("/api/reseau/profiles/{name}")
+    def get_network_profile(name: str) -> JSONResponse:
+        return JSONResponse(network.profile(name))
+
+    @app.get("/api/reseau/profiles/{name}/grid")
+    def get_network_grid(name: str) -> JSONResponse:
+        """Variants calculated in advance for the sliders (Q, H0, closure time)."""
+        return JSONResponse(network.grid(name))
+
+    @app.post("/api/reseau/profiles/{name}/decisions")
+    def post_network_decisions(name: str, body: Decisions) -> Response:
+        """Workbook of the accepted and rejected proposals; nothing is written on disk."""
+        file, data = network.decisions(name, body.choices)
+        mime = load_config("ui_fr")["downloads"]["quantities"][1]
+        disposition = f"attachment; filename*=UTF-8''{quote(file)}"
+        return Response(data, media_type=mime, headers={"Content-Disposition": disposition})
+
+    @app.get("/api/reseau/files/{file}")
+    def get_network_file(file: str, profile: str) -> FileResponse:
+        return FileResponse(network.file(profile, file), filename=file)
+
+    @app.get("/api/reseau/preview/{file}")
+    def get_network_preview(file: str, profile: str, sheet: int = 1) -> JSONResponse:
+        return preview_of(lambda: network.preview(profile, file, sheet))
 
     # only pages of this computer: a web site cannot reach the API through its own domain name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

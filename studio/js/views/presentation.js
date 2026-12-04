@@ -1,8 +1,10 @@
 // Presentation mode (spec_studio 6): a 3-minute story that opens the real views, one after the other, and
-// starts their own animations. Every number of the captions comes from the study.
+// starts their own animations, then 1 minute on the pipe profile of the section Réseau. Every number of the
+// captions comes from the study or from the profile.
 
 import { html, number, reducedMotion } from "../format.js";
 import { state } from "../state.js";
+import { loadGrid, loadIndex, loadProfile, net } from "./netparts.js";
 import { comboName } from "./parts.js";
 import * as project from "./project.js";
 
@@ -89,11 +91,58 @@ const SCENES = [
       stage.at(4, () => stage.main.querySelector('[data-open="drawing"]')?.click());
       stage.at(8, () => stage.main.querySelector('[data-open="quantities"]')?.click());
     } },
+  { title: "Le réseau : le profil", path: "profil-en-long", seconds: 18, frame: ".net-profile", network: true,
+    caption: () => profile((d) => `${who(d)} : ${number(d.geometry.total_length_m, 0)} m de conduite et ${number(d.geometry.n_points)} points relevés.
+      L'eau avance depuis l'amont, puis la pression s'établit.`),
+    run: (stage) => stage.play(".fill-player") },
+  { title: "Le réseau : les pressions", path: "adduction", seconds: 12, frame: ".net-content", network: true,
+    caption: () => profile(({ hydraulics: h }) => `À ${number(h.Q_l_s, 1)} L/s, la pression statique atteint ${number(h.P_stat_max_bar, 1)} bar pour un tube admis à
+      ${number(h.PN_limit_bar, 1)} bar, et la plus faible pression est de ${number(h.P_dyn_min_m, 1)} m d'eau. Débit et cote amont DEMO.`) },
+  { title: "Le réseau : les équipements", path: "equipements", seconds: 10, frame: "section:has(> #pairs-title)", network: true,
+    caption: () => profile(({ equipment: e }) => {
+      const t = e.comparison?.total;
+      return t?.n_real ? `Le moteur propose ${t.n_proposed} ventouses et vidanges : il retrouve ${t.n_matched} des ${t.n_real} équipements du plan. Les autres sont à examiner.`
+        : `Le moteur propose ${e.rows.length} ventouses et vidanges aux points hauts et bas.`;
+    }) },
+  { title: "Le réseau : le coup de bélier", path: "coup-de-belier", seconds: 12, frame: "section:has(> #surge-title)", network: true,
+    caption: () => profile(({ hammer: w }) => (w.ok ? `Même si la vanne se ferme d'un coup, les pressions restent entre ${number(w.P_min_m, 1)} m et ${number(w.P_max_bar, 1)} bar : admis.`
+      : `Si la vanne se ferme d'un coup, la pression descend à ${number(w.P_min_m, 1)} m : non vérifié. ${w.T_min_s
+        ? `Il faut fermer en ${number(Math.ceil(w.T_min_s))} s au moins.` : "Aucun temps de fermeture ne suffit."}`)),
+    run: (stage) => stage.at(5, () => stage.main.querySelector(".closure-slider") && slowClosure(stage.main)) },
+  { title: "Le réseau : les planches", path: "livrables-reseau", seconds: 8, frame: ".files-grid", network: true,
+    caption: () => profile((d) => `Le moteur dessine ${number(d.n_sheets)} planche${d.n_sheets > 1 ? "s" : ""} de profil en long, avec la note, les tableaux et le modèle EPANET.`) },
   { title: "La validation", path: "validation", seconds: 12, frame: "h1",
     caption: ({ validation: v }) => `${v ? `Le moteur refait ${v.summary.length} calculs de référence connus, ${v.ok ? "sans écart bloquant"
       : "avec des écarts à corriger"}.` : "Le moteur refait des calculs de référence connus."} Cette étude reste un prototype : un
       ingénieur doit la contrôler.` },
 ];
+
+/* The profile is read when its first scene opens: the caption is written again once it is there. */
+const profile = (write) => (state.network && state.network.name === net.name ? write(state.network) : "Lecture du profil en long…");
+const who = (d) => (d.demo ? d.demo_label : `${d.labels.plan}, de ${d.labels.start} vers ${d.labels.end}`);
+
+/** Moves the closure slider to the first time that respects the limits, if there is one. */
+function slowClosure(main) {
+  const i = net.grid?.closures.findIndex((c) => !c.failed.length) ?? -1;
+  const slider = main.querySelector(".closure-slider input");
+  if (i < 0) return;
+  slider.value = i;
+  slider.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Waits until the view has drawn the profile; false if it could not be read (the view says why). */
+async function networkReady() {
+  try {
+    await loadIndex();
+    await loadProfile();
+    await loadGrid();
+  } catch (error) {
+    if (!error.messages) throw error;
+    return false;
+  }
+  await new Promise((resolve) => { setTimeout(resolve, 60); }); // the view follows the same answers
+  return true;
+}
 
 /** Inputs of the study shown; before the first run, those of the form. */
 const given = () => state.study?.meta.project ?? state.draft;
@@ -170,6 +219,12 @@ async function show(next) {
   openView(scene.path);
   drawCaption();
   frame(typeof scene.frame === "function" ? scene.frame() : scene.frame);
+  if (scene.network) {
+    const ready = await networkReady();
+    if (!stillHere(mine)) return;
+    if (ready) frame(scene.frame);
+    drawCaption();
+  }
   await scene.run?.(stageOf(mine));
   if (!stillHere(mine)) return;
   if (!canLeave()) { // the calculation failed: the form explains why

@@ -1,0 +1,45 @@
+{
+ "generator": "écrit à la main",
+ "disclaimer": "PROTOTYPE - NOT FOR CONSTRUCTION. Synthetic data: no real pipe, place or drawing.",
+ "source_pdf": "",
+ "status": "synthétique",
+ "flags": [
+  "profil synthétique de démonstration, aucun plan réel n'a été lu"
+ ],
+ "title": "CONDUITE FICTIVE PEHD DE 110 PN 10",
+ "plan": "DEMO",
+ "from": "BC fictif",
+ "to": "OSS fictif",
+ "DE_mm": 110.0,
+ "PN_bar": 10.0,
+ "equipment": [
+  {
+   "name": "Ventouse",
+   "pk_approx_m": 250.0,
+   "nearest_point": 9
+  },
+  {
+   "name": "Vidange",
+   "pk_approx_m": 435.0,
+   "nearest_point": 16
+  },
+  {
+   "name": "Ventouse",
+   "pk_approx_m": 620.0,
+   "nearest_point": 22
+  },
+  {
+   "name": "Vidange",
+   "pk_approx_m": 900.0,
+   "nearest_point": 31
+  }
+ ],
+ "structures": [
+  {
+   "name": "OSS fictif",
+   "label": "OSS fictif",
+   "pk_approx_m": 1430.0,
+   "nearest_point": 50
+  }
+ ]
+}
