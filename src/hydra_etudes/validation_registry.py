@@ -278,6 +278,50 @@ def m10_pv_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def m10_hydraulics_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Steady state on the reference's profile, adopted method = config (Colebrook).
+
+    The reference counts the linear losses only: the singular losses of the config are set to 0
+    here, also in the EPANET model.
+    """
+    known = {"data_file", "Q_l_s", "H0_m_ngt", "DE_mm", "e_mm", "eps_mm", "nu_m2_s", "g", "note_H0"}
+    _reject_unknown(inputs, known, "m10_reseau.hydraulics")
+    from hydra_etudes.m10_reseau import epanet, hydraulics, pipes, profile
+
+    cfg = load_config("network_criteria")["hydraulics"] | {"singular_pct": 0.0}
+    hcfg = load_config("hydraulics") | {
+        "kinematic_viscosity_m2_s": float(inputs["nu_m2_s"]),
+        "g_m_s2": float(inputs["g"]),
+    }
+    pipe = next(
+        p for p in pipes.catalogue()
+        if p.DE_mm == inputs["DE_mm"] and p.e_mm == inputs["e_mm"]
+    ).model_copy(update={"roughness_m": float(inputs["eps_mm"]) / 1000.0})  # fmt: skip
+    scenario = hydraulics.Scenario(
+        Q_m3_s=float(inputs["Q_l_s"]) / 1000.0, H0_m=float(inputs["H0_m_ngt"])
+    )
+    res, _ = hydraulics.run(
+        profile.load_profile(inputs["data_file"]), pipe, scenario, cfg=cfg, hcfg=hcfg
+    )
+    check, _ = epanet.cross_check(epanet.build(res, pipe, cfg=cfg, hcfg=hcfg), res, cfg=cfg)
+    return {
+        "Di_mm": res.Di_mm,
+        "V_m_s": res.V_m_s,
+        "Re": res.Re,
+        "f_swamee_jain": res.f_swamee_jain,
+        "J_m_per_km": 1000.0 * res.J,
+        f"J_HW{pipe.hazen_williams_c:g}_m_per_km": 1000.0 * res.J_hazen_williams,
+        "dH_total_m": res.dH_total_m,
+        "P_static_max_m": res.P_stat_max_m,
+        "P_dyn_end_m": res.P_dyn_end_m,
+        "epanet_vs_engine_head_diff_pct": check.head_diff_pct,
+        "_notes": {"dH_total_m": f"{res.method}, linear losses only"},
+        "_alternatives": {"J_m_per_km": {
+            "colebrook": 1000.0 * res.J_colebrook, "swamee_jain": 1000.0 * res.J_swamee_jain,
+        }},
+    }  # fmt: skip
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -296,7 +340,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m10_reseau.profile": m10_profile_adapter,
     "m10_reseau.pipes": m10_pipes_adapter,
     "m10_reseau.pv_reception": m10_pv_adapter,
-    "m10_reseau.hydraulics": None,
+    "m10_reseau.hydraulics": m10_hydraulics_adapter,
     "m10_reseau.water_hammer": None,
 }
 

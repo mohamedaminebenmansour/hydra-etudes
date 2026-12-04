@@ -1,0 +1,229 @@
+"""DE, PN, H0 and Q of one pipe, each with its origin, and the run of one profile file.
+
+Order (config/network_scenarios.yaml): value given by the caller > `profiles.<name>` > meta.json
+of the PDF import (DE, PN) > DEMO default. A default is never real data: its origin and "à
+confirmer" follow it into the steps, the note of the checks and the warnings.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from hydra_etudes.config import load_config
+from hydra_etudes.m10_reseau import hydraulics, pipes
+from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, Scenario
+from hydra_etudes.m10_reseau.pipes import Pipe
+from hydra_etudes.m10_reseau.profile import Profile, load_profile
+from hydra_etudes.trace import CalcStep, Recorder
+
+SECTION = "M10 §1"
+REF = "config/network_scenarios.yaml"
+Origin = Literal["user", "owner", "plan", "demo"]
+UNITS = {"DE_mm": "mm", "PN_bar": "bar", "Q_l_s": "L/s", "H0_m_ngt": "m", "Hs_m_ngt": "m"}
+
+
+class Sourced(BaseModel):
+    """One input value and where it comes from."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    value: float
+    unit: str
+    origin: Origin
+    label: str  # French wording of the origin
+    to_confirm: bool
+    detail: str = ""
+
+    @property
+    def text(self) -> str:
+        return f"{self.label} ({self.detail})" if self.detail else self.label
+
+
+class ResolvedPipe(BaseModel):
+    name: str
+    pipe: Pipe
+    values: dict[str, Sourced]  # keys of UNITS (Hs_m_ngt only if given)
+    scenarios: list[Scenario]
+    incomplete: bool  # the drawing was not read to its end
+    warnings: list[str]
+
+
+class ProfileStudy(BaseModel):
+    """Hydraulics of one profile file, one result per scenario."""
+
+    resolved: ResolvedPipe
+    results: list[HydraulicsResult]
+    epanet: dict[str, Any]  # scenario id -> epanet.CrossCheck; empty if not asked
+
+
+def is_open_structure(name: str, cfg: Mapping[str, Any]) -> bool:
+    """'BC2' or 'RSE 50m3' -> True; 'OSS-12', 'P14' -> False."""
+    first = re.match(r"\s*([A-Za-z]+)", name)
+    return first is not None and first[1].upper() in cfg["open_structures"]
+
+
+def resolve(
+    name: str,
+    profile: Profile,
+    meta: Mapping[str, Any] | None = None,
+    override: Mapping[str, Any] | None = None,
+    cfg: Mapping[str, Any] | None = None,
+) -> tuple[ResolvedPipe, list[CalcStep]]:
+    """Inputs of the hydraulics of profile `name` (CSV file name without .csv).
+
+    override: same keys as `profiles.<name>` of the config; a plain number instead of
+    {value, origin} has the origin "valeur saisie".
+    """
+    cfg = cfg or load_config("network_scenarios")
+    meta, defaults = meta or {}, cfg["defaults"]
+    given = {**(cfg["profiles"].get(name) or {}), **(override or {})}
+    points = given.pop("delivery_points", ())
+    unknown = set(given) - set(UNITS)
+    if unknown:
+        raise ValueError(f"{name} : clés inconnues {sorted(unknown)}")
+    rec = Recorder("M10.SCN", REF)
+    values: dict[str, Sourced] = {}
+
+    def put(key: str, value: float, origin: Origin, detail: str = "") -> Sourced:
+        values[key] = Sourced(
+            value=value, unit=UNITS[key], origin=origin, detail=detail, **cfg["origins"][origin]
+        )
+        return values[key]
+
+    def record(key: str, title: str) -> None:
+        v, symbol = values[key], key.split("_")[0]
+        rec(
+            symbol, SECTION, title, f"{symbol} = valeur retenue", {}, lambda: v.value, v.unit,
+            note=v.text,
+        )  # fmt: skip
+
+    for key, v in given.items():
+        if isinstance(v, int | float):
+            put(key, float(v), "user")
+        else:
+            put(key, float(v["value"]), v["origin"])
+
+    # DE and PN -------------------------------------------------------------------
+    for key, title in (("DE_mm", "Diamètre extérieur"), ("PN_bar", "Classe de pression")):
+        printed = sorted({p[key] for p in meta.get("pipes", []) if p.get(key) is not None})
+        if key in values:
+            pass
+        elif meta.get(key) is not None:
+            put(key, float(meta[key]), "plan")
+        elif printed:
+            # several pipes on the drawing: the smallest value is the safe one for the PN check
+            detail = "valeurs imprimées : " + ", ".join(f"{v:g}" for v in printed)
+            if len(printed) > 1:
+                detail += " ; la plus petite est appliquée à tout le tracé"
+            put(key, float(printed[0]), "plan", detail)
+        else:
+            put(key, float(defaults[key]), "demo", "absent du plan ou plan non lu")
+        record(key, title)
+    pipe, pipe_steps = pipes.select(values["DE_mm"].value, PN_bar=values["PN_bar"].value)
+
+    # Q, H0, Hs -------------------------------------------------------------------
+    if "Q_l_s" in values:
+        record("Q_l_s", "Débit de la conduite")
+    else:
+        v_calc = defaults["design_velocity_m_s"]
+        q = put("Q_l_s", 1000.0 * v_calc * math.pi * pipe.Di_m**2 / 4.0, "demo",
+                f"vitesse de calcul supposée {v_calc:g} m/s")  # fmt: skip
+        rec(
+            "Q", SECTION, "Débit de la conduite (règle par défaut)",
+            "Q = 1000 * V_calcul * pi * Di^2 / 4", {"V_calcul": v_calc, "Di": pipe.Di_m},
+            lambda V_calcul, Di: 1000.0 * V_calcul * math.pi * Di**2 / 4.0, "L/s", note=q.text,
+        )  # fmt: skip
+    if "H0_m_ngt" in values:
+        record("H0_m_ngt", "Cote piézométrique amont")
+    else:
+        start = str(meta.get("from") or "")
+        is_open = is_open_structure(start, cfg)
+        head = defaults["head_above_ground_open_m" if is_open else "head_above_ground_m"]
+        tn = profile.points[0].tn_m
+        why = ("plan d'eau supposé d'un ouvrage à l'air libre" if is_open
+               else "charge supposée disponible au départ")  # fmt: skip
+        detail = ", ".join(t for t in (f"TN du premier point + {head:g} m", why, start) if t)
+        h0 = put("H0_m_ngt", tn + head, "demo", detail)
+        rec(
+            "H0", SECTION, "Cote piézométrique amont (règle par défaut)", "H0 = z_TN_amont + h",
+            {"z_TN_amont": tn, "h": head}, lambda z_TN_amont, h: z_TN_amont + h, "m", note=h0.text,
+        )  # fmt: skip
+    if "Hs_m_ngt" in values:
+        record("Hs_m_ngt", "Cote statique amont maximale")
+
+    # Warnings and scenarios ---------------------------------------------------------
+    incomplete = meta.get("status") == "incomplet" or "incomplet" in profile.points[-1].note
+    warnings = [f"Lecture du plan : {f}" for f in meta.get("flags", [])]
+    if incomplete:
+        warnings.append(
+            "Profil INCOMPLET : pertes de charge et pressions calculées sur la longueur lue "
+            "seulement, elles ne valent pas pour la conduite entière"
+        )
+    warnings += [
+        f"{key} = {v.value:.2f} {v.unit} : {v.text}"
+        for key, v in values.items()
+        if v.to_confirm or v.detail
+    ]
+    note = " ; ".join(
+        f"{key.split('_')[0]} = {values[key].value:.2f} {values[key].unit} : {values[key].label}"
+        for key in ("H0_m_ngt", "Hs_m_ngt", "Q_l_s", "DE_mm", "PN_bar")
+        if key in values and (values[key].to_confirm or key not in ("DE_mm", "PN_bar"))
+    )
+    if incomplete:
+        note += " ; profil INCOMPLET"
+    scenarios = []
+    for sid, s in cfg["scenarios"].items():
+        q_s = rec(
+            f"{sid}.Q", SECTION, f"Débit du scénario « {s['title']} »", "Q_s = k * Q / 1000",
+            {"k": s["q_factor"], "Q": values["Q_l_s"].value}, lambda k, Q: k * Q / 1000.0, "m3/s",
+            note=values["Q_l_s"].text,
+        )  # fmt: skip
+        scenarios.append(Scenario(
+            id=sid, title=s["title"], Q_m3_s=q_s, H0_m=values["H0_m_ngt"].value,
+            Hs_m=values["Hs_m_ngt"].value if "Hs_m_ngt" in values else None,
+            delivery_points=points, delivery_open=is_open_structure(str(meta.get("to") or ""), cfg),
+            note=note,
+        ))  # fmt: skip
+    resolved = ResolvedPipe(
+        name=name, pipe=pipe, values=values, scenarios=scenarios, incomplete=incomplete,
+        warnings=warnings,
+    )  # fmt: skip
+    return resolved, rec.steps + pipe_steps
+
+
+def run_profile(
+    path: str | Path,
+    override: Mapping[str, Any] | None = None,
+    *,
+    epanet: bool = True,
+    inp_dir: str | Path | None = None,
+) -> tuple[ProfileStudy, list[CalcStep]]:
+    """Read <name>.csv and <name>.meta.json (if any), resolve the inputs, run every scenario."""
+    path = Path(path)
+    profile = load_profile(path)
+    meta_path = path.with_name(f"{path.stem}.meta.json")
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else None
+    resolved, steps = resolve(path.stem, profile, meta, override)
+    results: list[HydraulicsResult] = []
+    checks: dict[str, Any] = {}
+    for scenario in resolved.scenarios:
+        res, s = hydraulics.run(profile, resolved.pipe, scenario)
+        results.append(res)
+        steps += s
+        if epanet or inp_dir is not None:
+            from hydra_etudes.m10_reseau import epanet as epa  # wntr is slow to import
+
+            wn = epa.build(res, resolved.pipe)
+            if inp_dir is not None:
+                epa.write_inp(wn, Path(inp_dir) / f"{path.stem}_{scenario.id}.inp")
+            if epanet:
+                checks[scenario.id], s = epa.cross_check(wn, res)
+                steps += s
+    return ProfileStudy(resolved=resolved, results=results, epanet=checks), steps

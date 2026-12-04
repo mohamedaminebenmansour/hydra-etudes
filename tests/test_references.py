@@ -111,3 +111,10 @@ def test_m3_adapters_ref_02():
     assert hoop["_alternatives"]["T_max_kN_per_m"]["mid_band"] == pytest.approx(452.4, rel=0.002)
     w = vr.m3_wind_adapter({"q10_daN_m2": 70, "H_m": 32.7})
     assert w["qH_daN_m2"] == pytest.approx(95.7, rel=0.005)  # 70 * 2.5 * 50.7 / 92.7
+
+
+def test_ref_05_hydraulics_green(report):
+    _private(report, "ref_05_zaghdoud_pl07")
+    items = [i for i in report.items if i.module == "m10_reseau.hydraulics"]
+    assert len(items) == 10
+    assert all(i.result == validation.GREEN for i in items), validation.summary_text(report)

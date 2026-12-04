@@ -156,3 +156,16 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   2. 4 printed PKs corrected, 2 inconsistent depths flagged, 32 missing "projet" levels deduced from TN - depth; all noted on their row.
   3. For the owner: sheets missing on 3 conduits; the two PL-06 PDFs overlap and differ (which one is valid?); DE/PN change points are not readable.
      Three ref_05 equipment positions differ from what the PDF import reads (to review in R3; ref_05 not modified).
+
+## R2: hydraulics
+- Status: GREEN (0 fix attempts)
+- Tests: 523 passed; copy without private data: 517 passed, 6 skipped | Validation: PASS, 0 exact RED; ref_05 18 OK, 2 not implemented (water hammer)
+- Demo: 119 checks, 0 fail (unchanged) | import-pl: 30 profiles
+- PL-07 (DEMO H0 452 m, Q 8 L/s): DI 130.8 mm, V 0.595 m/s, head loss 15.88 m (16.67 m with 5 % singular), P static max 8.74 bar (PN16 OK),
+  P dynamic min 11.40 m (limit 10 m), EPANET difference 0.47 %, no break-pressure tank needed
+- Files: config/{network_scenarios,network_criteria}.yaml, src/hydra_etudes/m10_reseau/{scenarios,hydraulics,epanet,__init__}.py,
+  src/hydra_etudes/{config,validation_registry}.py, tests/test_m10_hydraulics.py, tests/test_references.py, docs/PROGRESS.md
+- Summary:
+  1. Each DE, PN, H0 and Q carries its origin (read on the plan, config, or DEMO value to confirm with the owner).
+  2. All 30 profiles run; 8 fail the minimum pressure with the DEMO H0 (ground + 30 m) and are shown as fails. No PN is exceeded.
+  3. PL-07 passes with only 1.4 m of margin on H0, and the loss between BC2 and its first point (OSD-6) is not counted.

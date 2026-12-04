@@ -9,6 +9,30 @@ profile:
   level_reference: axis            # DEMO – to confirm: level "projet" of the drawing = pipe axis | invert
   depth_consistency_max_m: 0.06    # data check |TN - projet - profondeur| (levels rounded on the drawing)
 
+# Steady state hydraulics (spec_M10 §3). Viscosity, g, Swamee-Jain and Hazen-Williams constants:
+# hydraulics.yaml. Pipe roughness and C: pipes.yaml. Unit weight of water: materials.yaml.
+# Levels: docs/TUNISIE_CONTEXTE.md §3. Pressures in m of water above the pipe axis.
+hydraulics:
+  head_loss_method: colebrook      # colebrook | swamee_jain | hazen_williams (all three are recorded)
+  # 1/sqrt(f) = k log10(eps / (b Di) + c / (Re sqrt(f)))
+  colebrook: {k: -2.0, b: 3.7, c: 2.51, tolerance: 1.0e-12, max_iterations: 100}
+  # f = 64/Re below re_max; between re_max and re_turbulent: transition, remark
+  laminar: {f_re: 64.0, re_max: 2000.0, re_turbulent: 4000.0}
+  singular_pct: 5.0                # DEMO – to confirm: singular losses, % of the linear losses, spread along the pipe
+  velocity_min_m_s: 0.4            # DEMO – to confirm
+  velocity_max_m_s: 1.2            # DEMO – to confirm
+  pressure_min_air_m: 2.0          # DEMO – to confirm: dynamic pressure everywhere (no sub-atmospheric high point)
+  pressure_min_service_m: 10.0     # DEMO – to confirm: dynamic pressure at the delivery points (standpipe)
+  pressure_min_open_m: 2.0         # DEMO – to confirm: delivery into an open structure (BC, tank), not a standpipe
+  static_margin_pct: 0.0           # DEMO – to confirm: P_stat <= PN (1 - margin); the surge is checked apart (spec §6)
+  bc_water_above_ground_m: 1.5     # DEMO – to confirm: water level of a proposed break-pressure tank (BC)
+  epanet:
+    max_diff_pct: 1.0              # head difference at every node, % of the total head loss (spec §3.9)
+    connection_length_m: 0.01      # numerical link reservoir -> first profile point (negligible loss)
+    viscosity_unit_m2_s: 1.02193e-6  # EPANET 2.2: VISCOSITY is relative to 1.1e-5 ft2/s
+    accuracy: 1.0e-6
+    inp_units: LPS
+
 # Import of "profil en long" PDF drawings (m10_reseau/pdf_import.py). 1 pt = 1/72 inch on paper:
 # 1 m = 2.83 pt at the scale 1/1000. These values never change a number that is read: they only
 # decide what is matched, flagged or left out.

@@ -1,0 +1,48 @@
+# =====================================================================
+# network_scenarios.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m10_reseau (spec_M10 §1, §3): DE, PN, upstream level H0 and flow Q of each pipe.
+#
+# Resolution of every value, in this order:
+#   1. value given by the caller, then `profiles.<name>` below (name = CSV file without .csv);
+#   2. <name>.meta.json: what the PDF import read on the drawing (DE and PN only);
+#   3. `defaults` below = valeur DEMO, never real data.
+# The drawings give neither H0 nor Q: à confirmer avec le maître d'ouvrage.
+# When the owner gives a real value: write it under `profiles` with `origin: owner`.
+# =====================================================================
+meta:
+  status: DEMO
+
+# Wording of the origins in every output. to_confirm: shown next to each check that uses the value.
+origins:
+  user:  {label: "valeur saisie", to_confirm: false}
+  owner: {label: "donnée du maître d'ouvrage", to_confirm: false}
+  plan:  {label: "lu sur le plan", to_confirm: false}
+  demo:  {label: "valeur DEMO – à confirmer avec le maître d'ouvrage", to_confirm: true}
+
+# Flow cases computed for every pipe: Q = q_factor x Q of the pipe. The static case (Q = 0) is
+# always checked.
+scenarios:
+  NOM: {title: "Débit nominal", q_factor: 1.0}
+
+defaults:
+  DE_mm: 110                       # DEMO: only if the drawing gives no DE
+  PN_bar: 10                       # DEMO: only if the drawing gives no PN
+  design_velocity_m_s: 0.6         # DEMO: Q = V x section of the pipe (inside the velocity criterion)
+  # Upstream level H0 = ground level at the first point + head:
+  head_above_ground_open_m: 1.5    # DEMO: the pipe starts at an open structure (water level in the BC or tank)
+  head_above_ground_m: 30.0        # DEMO: the pipe starts on another pipe (OSS, OSD, node): available head
+
+# First word of the start / end name of a drawing that means an open water surface.
+open_structures: [BC, RSE]         # bassin de coupure (brise-charge), réservoir semi-enterré: to confirm
+
+# Per-profile values. Keys: DE_mm, PN_bar, H0_m_ngt, Hs_m_ngt (static level, default H0), Q_l_s,
+# each {value, origin}; delivery_points: [point numbers] (default: last point).
+profiles:
+  PL-07_11-08-2025_1:
+    H0_m_ngt: {value: 452.0, origin: demo}   # DEMO: à confirmer avec le maître d'ouvrage
+    Q_l_s: {value: 8.0, origin: demo}        # DEMO: à confirmer avec le maître d'ouvrage
+  zaghdoud_pl07_profile:                     # same pipe, reference CSV without meta.json
+    DE_mm: {value: 160, origin: plan}
+    PN_bar: {value: 16, origin: plan}
+    H0_m_ngt: {value: 452.0, origin: demo}   # DEMO: à confirmer avec le maître d'ouvrage
+    Q_l_s: {value: 8.0, origin: demo}        # DEMO: à confirmer avec le maître d'ouvrage
