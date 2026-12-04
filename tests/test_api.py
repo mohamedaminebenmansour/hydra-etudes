@@ -384,11 +384,13 @@ def test_post_errors_in_french(server):
 
 
 def test_validation(server, demo):
+    from hydra_etudes.validation import reference_files
+
     assert demo[0]["validation"] is None  # validation.json did not exist yet
     status, _, data = fetch(f"{server[0]}/api/validation")
     v = json.loads(data)
     assert status == 200 and v["ok"] is True
-    assert len(v["summary"]) == 4 and v["items"]
+    assert len(v["summary"]) == len(reference_files()) >= 4 and v["items"]
     status, headers, data = fetch(f"{server[0]}/api/validation/report")
     assert status == 200 and headers["Content-Type"].startswith("text/html")
     assert "Validation report" in data.decode("utf-8")

@@ -115,3 +115,19 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   2. 14 points left to the engineer (REVIEW.md section 2), including one remaining wrong green (E1, EPANET tank height).
   3. INCIDENT: the review sub-agent force-killed three python.exe processes (PIDs 11740, 40588, 43676) without checking what they were.
      43676 was not its own: it was already listening on 127.0.0.1:8765 before the review started. The program could not be identified.
+
+# V5 network module (M10)
+
+## Phase 0: setup
+- Pack v5: the 9 files are byte-identical to hydra-pack-v5.zip. It was already spread in the repo (no `_pack_v5/` folder).
+  Fixed: NEXT_STEPS_V5.md moved from the root to docs/; private rules added to .gitignore; PDFs moved from data/real/ to data/real/pl_pdf/.
+- PDFs in data/real/pl_pdf/ : 6
+  1. `PL-06_1.pdf` (75 pages, text) : reference parser reads 0 points
+  2. `PL-06_11-08-2025 (2).pdf` (45 pages, text) : reference parser reads 0 points
+  3. `PL-07_1.pdf` (26 pages, scan without text layer) : not readable without OCR
+  4. `PL-07_11-08-2025_1.pdf` (22 pages, text) : the source of the reference CSV, 235 points, point 125 corrected. Copied by the orchestrator from Downloads (it was missing)
+  5. `PL-07_11-08-2025_2.pdf` (17 pages, text, next part PK13+) : reference parser reads 0 points. Also copied from Downloads
+  6. `PL-08.pdf` (14 pages, text) : reference parser reads 0 points
+- Not copied: `PL-07_13-05-2025.pdf` (older revision, 38 MB, pypdf token limit).
+- Tests: 3 older tests assumed exactly 4 reference files. The count now follows the files; grey items are accepted only for
+  ref_05 and ref_06 (PENDING_REFS in tests/test_references.py), to be emptied in R4.

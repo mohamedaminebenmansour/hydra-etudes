@@ -81,8 +81,10 @@ def test_input_errors_in_french():
 
 
 def test_validation_report_is_generated(tmp_path):
+    from hydra_etudes.validation import reference_files
+
     r = ui.validation_report(out_dir=tmp_path)
-    assert r["ok"] and len(ui.validation_summary_rows(r)) == 4
+    assert r["ok"] and len(ui.validation_summary_rows(r)) == len(reference_files())
     assert len(ui.validation_item_rows(r)) == len(r["items"])
 
 
