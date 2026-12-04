@@ -1,8 +1,11 @@
-"""Text -> ProjectInput: the real SDK on a fake transport. No test calls the Claude API."""
+"""Text -> ProjectInput with a model: fake transports only. No test calls a real service."""
 
 import json
 import re
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 import anthropic
 import httpx2
@@ -16,11 +19,12 @@ from hydra_etudes.models import ProjectInput
 from test_api import fetch, server  # noqa: F401  (fixture: a running Studio server)
 
 SRC = Path(ai_layer.__file__).parent
+REAL_POST = ai_layer._post
 DEMO = load_config("ui_fr")["demo_project"]
 TEXT = "Château d'eau de 150 m3 à Aïn Test, fût de 18 m, sol à 2,5 bars."
 READ = {"project_name": "Aïn Test", "tank_volume_m3": 150, "tower_height_m": 18,
         "support_type": "shaft", "soil_q_adm_kpa": 250}  # fmt: skip
-KEY = "sk-ant-test-not-a-real-key"
+KEY = "fake-key-for-tests"
 
 
 def tool_use(values):
@@ -49,9 +53,15 @@ def fake_client(answer, status=200, sent=None):
     return anthropic.Anthropic(api_key=KEY, http_client=http, max_retries=0)
 
 
+def ask_claude(text, client):
+    return ai_layer.parse_with("anthropic", text, client)
+
+
 @pytest.fixture(autouse=True)
-def no_key(monkeypatch):
-    monkeypatch.delenv(ai_layer.KEY_VARIABLE, raising=False)
+def no_key_no_network(monkeypatch):
+    for variable in ai_layer.KEYS.values():
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(ai_layer, "_post", lambda *_: pytest.fail("a test used the network"))
 
 
 @pytest.fixture
@@ -60,7 +70,8 @@ def claude(monkeypatch):
     sent = []
 
     def answer(content, **kw):
-        monkeypatch.setenv(ai_layer.KEY_VARIABLE, KEY)
+        monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+        monkeypatch.setattr(ai_layer, "configured", lambda: "anthropic")
         monkeypatch.setattr(ai_layer, "make_client", lambda: fake_client(content, sent=sent, **kw))
         return sent
 
@@ -70,7 +81,7 @@ def claude(monkeypatch):
 def test_missing_values_are_demo_defaults():
     # the sentence of the model is ignored, whatever numbers it gives
     note = {"type": "text", "text": "Le radier fera 9 m et coûtera 100 000 TND."}
-    parsed = ai_layer.parse_request(TEXT, fake_client(message(note, tool_use(READ))))
+    parsed = ask_claude(TEXT, fake_client(message(note, tool_use(READ))))
     assert parsed.project == ProjectInput(**{**DEMO, **READ})
     assert parsed.assumptions == [
         "population", "dotation_l_per_day", "ground_level_m", "critical_user_level_m",
@@ -81,10 +92,10 @@ def test_missing_values_are_demo_defaults():
 def test_request_sent():
     """Strict tool made of the ProjectInput fields only; no forced tool (refused by the model)."""
     sent = []
-    ai_layer.parse_request(f"  {TEXT}\n", fake_client(message(tool_use(READ)), sent=sent))
+    ask_claude(TEXT, fake_client(message(tool_use(READ)), sent=sent))
     (body,) = sent
     assert body["messages"] == [{"role": "user", "content": TEXT}]
-    assert body["model"] == load_config("ai")["model"]
+    assert body["model"] == load_config("ai")["anthropic"]["model"]
     assert body["tool_choice"]["type"] == "auto" and "thinking" not in body
     (tool,) = body["tools"]
     schema = tool["input_schema"]
@@ -98,30 +109,30 @@ def test_request_sent():
 
 def test_zero_is_a_value_and_null_is_not():
     values = {"seismic_ag_g": 0, "population": None}
-    parsed = ai_layer.parse_request("Sans séisme.", fake_client(message(tool_use(values))))
+    parsed = ask_claude("Sans séisme.", fake_client(message(tool_use(values))))
     assert parsed.project.seismic_ag_g == 0 and "seismic_ag_g" not in parsed.assumptions
     assert parsed.project.population == DEMO["population"] and "population" in parsed.assumptions
 
 
 def test_warnings():
     values = {"ground_level_m": 95, "support_type": "columns"}
-    parsed = ai_layer.parse_request("x", fake_client(message(tool_use(values))))
+    parsed = ask_claude("x", fake_client(message(tool_use(values))))
     assert len(parsed.warnings) == 2
     assert "cotes" in parsed.warnings[0] and "poteaux" in parsed.warnings[1]
 
 
 def test_impossible_values_are_explained():
     with pytest.raises(ai_layer.AiError) as e:
-        ai_layer.parse_request("x", fake_client(message(tool_use({"population": -5}))))
+        ask_claude("x", fake_client(message(tool_use({"population": -5}))))
     assert e.value.status == 422
     assert "Population (habitants) : doit être supérieur à 0" in e.value.messages
     # ground 50 + tower 20 = 70 m < critical user 105 m of the demo: the default is named
     with pytest.raises(ai_layer.AiError) as e:
-        ai_layer.parse_request("x", fake_client(message(tool_use({"ground_level_m": 50}))))
+        ask_claude("x", fake_client(message(tool_use({"ground_level_m": 50}))))
     assert "Cote de l'usager critique (m) = 105" in e.value.messages[-1]
     # a field that is not an input (a result) is never accepted
     with pytest.raises(ai_layer.AiError) as e:
-        ai_layer.parse_request("x", fake_client(message(tool_use({**READ, "raft_d_m": 9}))))
+        ask_claude("x", fake_client(message(tool_use({**READ, "raft_d_m": 9}))))
     assert "raft_d_m : champ inconnu" in e.value.messages
 
 
@@ -139,16 +150,17 @@ SENTENCE = {"type": "text", "text": "Bonjour"}
         (ERROR, 529, 503, "saturé"),
         (httpx2.ConnectError("no network"), 0, 503, "connexion internet"),
         (httpx2.ReadTimeout("slow"), 0, 503, "connexion internet"),
-        ("<html>proxy</html>", 200, 502, "Reformulez"),
-        (message(SENTENCE, stop_reason="end_turn"), 200, 502, "Reformulez"),
-        (message(stop_reason="refusal"), 200, 502, "Reformulez"),
-        (message(tool_use({"population": 9}), stop_reason="max_tokens"), 200, 502, "Reformulez"),
+        ("<html>proxy</html>", 200, 502, "pas utilisable"),
+        (message(SENTENCE, stop_reason="end_turn"), 200, 502, "pas utilisable"),
+        (message(stop_reason="refusal"), 200, 502, "pas utilisable"),
+        (message(tool_use({"population": 9}), stop_reason="max_tokens"), 200, 502,
+         "pas utilisable"),
         (message(tool_use({})), 200, 422, "Aucune donnée"),
     ],
 )
 def test_errors_in_french_without_the_key(answer, http, status, text, caplog):
     with pytest.raises(ai_layer.AiError) as e:
-        ai_layer.parse_request("x", fake_client(answer, http))
+        ask_claude("x", fake_client(answer, http))
     assert e.value.status == status and text in str(e.value)
     assert KEY not in str(e.value) and KEY not in caplog.text
 
@@ -161,17 +173,17 @@ def test_text_is_checked_before_any_call():
 
 
 def test_key_comes_from_the_environment(monkeypatch):
-    assert "ANTHROPIC_API_KEY" in ai_layer.unavailable()
+    assert "ANTHROPIC_API_KEY" in ai_layer.unavailable("anthropic")
     for value, status in ((None, 503), ("  ", 503), ("clé-é", 502), ("a\nb", 502)):
         if value is not None:
-            monkeypatch.setenv(ai_layer.KEY_VARIABLE, value)
+            monkeypatch.setenv("ANTHROPIC_API_KEY", value)
         with pytest.raises(ai_layer.AiError) as e:
             ai_layer.make_client()
         assert e.value.status == status
-    monkeypatch.setenv(ai_layer.KEY_VARIABLE, f" {KEY}\n")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", f" {KEY}\n")
     client = ai_layer.make_client()
     assert client.api_key == KEY and client.timeout == load_config("ai")["timeout_s"]
-    assert ai_layer.unavailable() is None
+    assert ai_layer.unavailable("anthropic") is None
 
 
 def test_engine_never_uses_the_llm():
@@ -195,12 +207,19 @@ def test_input_text_is_not_rounded():
 # --------------------------------------------------------------------------- #
 
 
-def test_studio_without_a_key(server):  # noqa: F811
+def test_studio_without_a_key(server, monkeypatch):  # noqa: F811
+    """The default needs no key; a provider without its key is replaced by the rules, and told."""
     url = server[0]
     form = json.loads(fetch(f"{url}/api/form")[2])
-    assert form["project"] == DEMO and "ANTHROPIC_API_KEY" in form["ai"]["unavailable"]
+    assert form["project"] == DEMO
+    assert form["ai"]["provider"] == "rules" and form["ai"]["notice"] is None
+    monkeypatch.setattr(ai_layer, "configured", lambda: "anthropic")
+    form = json.loads(fetch(f"{url}/api/form")[2])
+    assert form["ai"]["provider"] == "rules" and "ANTHROPIC_API_KEY" in form["ai"]["notice"]
     status, _, data = fetch(f"{url}/api/describe", {"text": TEXT})
-    assert status == 503 and json.loads(data)["detail"] == [form["ai"]["unavailable"]]
+    d = json.loads(data)
+    assert status == 200 and d["provider"] == "rules" and d["notice"] == form["ai"]["notice"]
+    assert d["project"]["tank_volume_m3"] == 150 and d["project"]["soil_q_adm_kpa"] == 250
 
 
 def test_studio_describe(server, claude, monkeypatch):  # noqa: F811
@@ -208,11 +227,13 @@ def test_studio_describe(server, claude, monkeypatch):  # noqa: F811
     claude(message(tool_use(READ)))
     monkeypatch.setattr(ui, "launch", lambda *_: pytest.fail("no run before the confirmation"))
     _, _, form = fetch(f"{url}/api/form")
-    assert json.loads(form)["ai"]["unavailable"] is None and KEY.encode() not in form
+    assert json.loads(form)["ai"]["notice"] is None and KEY.encode() not in form
+    assert json.loads(form)["ai"]["provider"] == "anthropic"
     status, _, data = fetch(f"{url}/api/describe", {"text": TEXT})
     d = json.loads(data)
     assert status == 200 and KEY.encode() not in data
-    assert set(d) == {"project", "inputs", "warnings"}
+    assert set(d) == {"project", "inputs", "warnings", "provider", "provider_label", "notice"}
+    assert (d["provider"], d["notice"]) == ("anthropic", None) and "Claude" in d["provider_label"]
     assert d["project"] == {**DEMO, **READ}
     assert {r["field"] for r in d["inputs"] if not r["assumed"]} == set(READ)
     soil = next(r for r in d["inputs"] if r["field"] == "soil_q_adm_kpa")
@@ -225,9 +246,12 @@ def _app():
 
 def test_app_without_a_key():
     at = _app()
-    assert not at.exception and at.text_area(key="ai_text").disabled
-    assert any("ANTHROPIC_API_KEY" in i.value for i in at.info)
+    assert not at.exception and not any("règles intégrées" in i.value for i in at.info)
     assert at.number_input(key="in_population").value == DEMO["population"]
+    at.text_area(key="ai_text").set_value(TEXT).run()
+    at.button(key="ai_read").click().run()
+    assert not at.exception and len(at.dataframe) == 2
+    assert any("Règles intégrées" in m.value for m in at.markdown)
 
 
 def test_app_confirmation(claude, monkeypatch):
@@ -275,8 +299,173 @@ def test_app_edit_cancel_and_changed_text(claude, monkeypatch):
 
 
 def test_app_error(claude):
+    """The provider fails: the rules read the text and the page says why."""
     claude(ERROR, status=401)
     at = _app()
     at.text_area(key="ai_text").set_value(TEXT).run()
     at.button(key="ai_read").click().run()
-    assert not at.exception and "refusée" in at.error[0].value
+    assert not at.exception and not at.error and at.dataframe
+    assert "refusée" in at.info[0].value and "Règles intégrées" in "".join(
+        m.value for m in at.markdown
+    )
+    at.text_area(key="ai_text").set_value("Bonjour").run()
+    at.button(key="ai_read").click().run()
+    assert "refusée" in at.error[0].value and "Aucune donnée" in at.error[0].value
+
+
+# --------------------------------------------------------------------------- #
+# Gemini and Ollama (REST), and the replacement by the rules
+# --------------------------------------------------------------------------- #
+
+
+def gemini_answer(text):
+    parts = [{"text": "I think 9 m", "thought": True}, {"text": text}]
+    return {"candidates": [{"content": {"parts": parts}}]}
+
+
+def ollama_answer(text):
+    return {"message": {"role": "assistant", "content": text}}
+
+
+ANSWERS = {"gemini": gemini_answer, "ollama": ollama_answer}
+
+
+@pytest.fixture
+def rest(monkeypatch):
+    """Choose a REST provider and its answer (or exception); returns the requests sent."""
+
+    def choose(provider, answer):
+        sent = []
+
+        def post(url, body, headers):
+            sent.append((url, body, headers))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        monkeypatch.setenv("GEMINI_API_KEY", KEY)
+        monkeypatch.setattr(ai_layer, "configured", lambda: provider)
+        monkeypatch.setattr(ai_layer, "_post", post)
+        return sent
+
+    return choose
+
+
+@pytest.mark.parametrize("provider", ANSWERS)
+def test_rest_provider(provider, rest):
+    sent = rest(provider, ANSWERS[provider](json.dumps({**READ, "population": None})))
+    parsed = ai_layer.parse_request(TEXT)
+    assert parsed.project == ProjectInput(**{**DEMO, **READ})
+    assert (parsed.provider, parsed.notice, parsed.warnings) == (provider, None, [])
+    assert "population" in parsed.assumptions and "tank_volume_m3" not in parsed.assumptions
+    ((url, body, headers),) = sent
+    cfg = load_config("ai")[provider]
+    assert KEY not in url and KEY not in json.dumps(body) and TEXT in str(body)
+    if provider == "gemini":
+        assert url == (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            "gemini-flash-latest:generateContent"
+        )
+        assert headers == {"X-goog-api-key": KEY}
+        schema = body["generationConfig"]["responseSchema"]
+    else:
+        assert url.startswith("http://localhost:11434/") and headers == {}
+        assert body["model"] == cfg["model"] and body["stream"] is False
+        schema = body["format"]
+    assert set(schema["properties"]) == set(ProjectInput.model_fields)
+
+
+def http_error(code):
+    return HTTPError("https://x", code, f"secret {KEY}", {}, None)
+
+
+@pytest.mark.parametrize("provider", ANSWERS)
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (http_error(400), "code 400"),
+        (http_error(403), "refusée"),
+        (http_error(404), "code 404"),
+        (http_error(429), "quota"),
+        (http_error(503), "quota"),
+        (URLError("no network"), "ne répond pas"),
+        (TimeoutError(), "ne répond pas"),
+        ({"candidates": []}, "pas utilisable"),
+        ("not json", "pas utilisable"),
+        ("[1, 2]", "pas utilisable"),
+        ('{"population": -5}', "doit être"),
+        ('{"tank_volume_m3": "grand"}', "pas utilisables"),
+        ('{"raft_d_m": 9, "population": 5000}', "champ inconnu"),
+        ("{}", "Aucune donnée"),
+    ],
+)
+def test_rules_replace_a_failing_provider(provider, answer, reason, rest, caplog):
+    rest(provider, ANSWERS[provider](answer) if isinstance(answer, str) else answer)
+    parsed = ai_layer.parse_request(TEXT)
+    assert parsed.provider == "rules"
+    assert parsed.project.tank_volume_m3 == 150 and parsed.project.population == DEMO["population"]
+    assert reason in parsed.notice and "règles intégrées" in parsed.notice.lower()
+    assert ai_layer.provider_label(provider) in parsed.notice
+    assert KEY not in parsed.notice and KEY not in caplog.text
+
+
+def test_gemini_without_a_key_and_unknown_provider(monkeypatch):
+    for provider, word in (("gemini", "GEMINI_API_KEY"), ("autre", "autre")):
+        parsed = ai_layer.parse_request(TEXT, provider)  # _post would fail the test
+        assert parsed.provider == "rules" and word in parsed.notice
+        monkeypatch.setattr(ai_layer, "configured", lambda p=provider: p)
+        assert ai_layer.status()["provider"] == "rules" and word in ai_layer.status()["notice"]
+
+
+def test_both_fail(rest):
+    rest("gemini", http_error(429))
+    with pytest.raises(ai_layer.AiError) as e:
+        ai_layer.parse_request("Bonjour")
+    assert e.value.status == 422 and "quota" in str(e.value) and "Aucune donnée" in str(e.value)
+
+
+def test_seismic_words_use_the_demo_table_for_every_provider(rest):
+    """A model's own value for « moyenne » is not used; a number written in the text is."""
+    rest("gemini", gemini_answer('{"seismic_ag_g": 0.33, "population": 1200}'))
+    parsed = ai_layer.parse_request("1200 habitants, sismicité moyenne")
+    assert parsed.provider == "gemini" and parsed.project.seismic_ag_g == 0.10
+    assert "DEMO" in parsed.warnings[0] and "moyenne" in parsed.warnings[0]
+    parsed = ai_layer.parse_request("1200 habitants, sismicité moyenne, ag = 0,33 g")
+    assert parsed.project.seismic_ag_g == 0.33 and parsed.warnings == []
+
+
+def test_redirect_never_carries_the_key():
+    """The real _post on a local server that redirects: the second address is never called."""
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            seen.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST
+
+        def log_message(self, *_):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as srv:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        with pytest.raises(HTTPError):
+            REAL_POST(f"http://127.0.0.1:{srv.server_port}/a", {}, {"X-goog-api-key": KEY})
+        srv.shutdown()
+    assert seen == ["/a"]
+
+
+def test_no_key_in_the_repository():
+    root = SRC.parents[1]
+    ignored = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".env" in ignored and ".env.*" in ignored
+    secret = re.compile(r"AIza[\w-]{30}|\bAQ\.[\w-]{30}|sk-ant-[\w-]{30}")
+    for folder in ("src", "config", "tests", "docs", "studio", ".streamlit"):
+        for path in (root / folder).rglob("*"):
+            if path.suffix in {".py", ".yaml", ".md", ".js", ".html", ".css", ".toml", ".json"}:
+                assert not secret.search(path.read_text(encoding="utf-8", errors="ignore")), path

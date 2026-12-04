@@ -91,6 +91,7 @@ textarea:disabled { background: var(--bg); border-color: var(--line); }
 #description-result dt { color: var(--muted); }
 #description-result dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .ai-warning { margin-top: var(--s1); padding: 8px 12px; color: var(--warning); background: var(--warning-soft); border-radius: var(--radius); }
+.ai-provider { margin-top: var(--s2); }
 .ai-actions { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: var(--s2); }
 #run-state { margin: 4px 0 12px; color: var(--muted); min-height: 42px; }
 .run-bar { height: 3px; margin: -8px 0 12px; overflow: hidden; background: var(--accent-soft); }

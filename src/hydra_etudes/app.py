@@ -109,16 +109,15 @@ def drop_parsed() -> None:
 
 def description_box() -> None:
     """Text -> ProjectInput (ai_layer), confirmed by the user before any run."""
-    texts, missing = load_config("ui_fr")["ai"], ai_layer.unavailable()
+    texts, box = load_config("ui_fr")["ai"], ai_layer.status()
     with st.expander("Décrivez votre projet", expanded="study" not in st.session_state):
         text = st.text_area(
             "Description du projet", key="ai_text", placeholder=texts["example"],
-            disabled=bool(missing), on_change=drop_parsed,
+            on_change=drop_parsed,
         )  # fmt: skip
-        if missing:
-            st.info(missing)
-            return
-        st.caption(texts["hint"])
+        if box["notice"]:
+            st.info(box["notice"])
+        st.caption(box["hint"])
         if st.button("Lire le texte", key="ai_read"):
             drop_parsed()
             try:
@@ -129,6 +128,9 @@ def description_box() -> None:
         parsed = st.session_state.get("ai_parsed")
         if parsed is None:
             return
+        st.markdown(texts["read_by"].format(provider=ai_layer.provider_label(parsed.provider)))
+        if parsed.notice and parsed.notice != box["notice"]:
+            st.info(parsed.notice)
         rows = ui.input_rows(parsed.project, parsed.assumptions)
         for column, title, assumed in zip(
             st.columns(2), ("Lu dans le texte", "Hypothèses retenues (valeurs de démonstration)"),

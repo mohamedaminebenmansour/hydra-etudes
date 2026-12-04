@@ -38,10 +38,11 @@ export function mount(main) {
           <fieldset><legend>${legend}</legend><div class="fields">${fields.map(field)}</div></fieldset>`)}
         <div class="field description">
           <label for="description">Décrivez votre projet</label>
-          <textarea id="description" rows="3" aria-describedby="description-hint" placeholder="${state.form.ai.example}"
-            ${state.form.ai.unavailable ? "disabled" : ""}>${ai.text}</textarea>
-          <p id="description-hint" class="hint">${state.form.ai.unavailable ?? state.form.ai.hint}</p>
-          <button type="button" data-ai="read" ${state.form.ai.unavailable ? "hidden" : ""}>Lire le texte</button>
+          <textarea id="description" rows="3" aria-describedby="description-hint" placeholder="${state.form.ai.example}">${ai.text}</textarea>
+          <p id="description-hint" class="hint">${state.form.ai.hint}</p>
+          <p class="hint">Lecture par : <strong>${state.form.ai.provider_label}</strong></p>
+          ${state.form.ai.notice ? html`<p class="ai-warning">${state.form.ai.notice}</p>` : ""}
+          <button type="button" data-ai="read">Lire le texte</button>
           <div id="description-result" aria-live="polite"></div>
         </div>
         <button type="submit" hidden></button><!-- lets the Enter key run the study -->
@@ -128,7 +129,7 @@ function answer(action) {
 }
 
 function paintDescription() {
-  if (!root || state.form.ai.unavailable) return;
+  if (!root) return;
   root.querySelector("#description").readOnly = ai.busy;
   const button = root.querySelector("[data-ai=read]");
   button.disabled = ai.busy;
@@ -139,6 +140,8 @@ function paintDescription() {
   root.querySelector("#description-result").innerHTML = html`
     ${ai.errors.length ? html`<div class="errors">${ai.errors.map((m) => html`<p>${m}</p>`)}</div>` : ""}
     ${ai.found ? html`
+      <p class="ai-provider">Texte lu par : <strong>${ai.found.provider_label}</strong></p>
+      ${ai.found.notice && ai.found.notice !== state.form.ai.notice ? html`<p class="ai-warning">${ai.found.notice}</p>` : ""}
       ${list("Lu dans le texte", ai.found.inputs.filter((r) => !r.assumed))}
       ${list("Hypothèses retenues (valeurs de démonstration)", ai.found.inputs.filter((r) => r.assumed))}
       ${ai.found.warnings.map((m) => html`<p class="ai-warning">${m}</p>`)}

@@ -8,7 +8,7 @@
   P-Delta), M6 M_stab, As_prov of slabs/raft, M8.RATIO (note 11.7), LOOP `raft` (diameters tried).
 - Studio 6: Livrables (previews.py, `/api/preview/{name}`), Validation (`/api/validation/report`), Présentation
   (13 scenes, 180 s, arrows / space / Esc). Red states seen on screen with two failing projects, drawings fixed.
-- AI layer (ai_layer.py, config/ai.yaml, `/api/describe`): text -> inputs to confirm, in both apps. NEVER RUN AGAINST THE REAL CLAUDE API (no key here): tests and browser checks use the SDK on a fake transport.
+- Text box (`/api/describe`, both apps): providers in config/ai.yaml `provider`: rules (DEFAULT, text_rules.py, no AI, no network), gemini, ollama, anthropic (ai_layer.py). Gemini run for real on 2026-12-04; Ollama and Claude with mocks only.
 - Final review: docs/REVIEW.md (16 fixes, tests/test_review.py; open points E1-E14 engineer, O1-O7 owner).
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
@@ -27,11 +27,11 @@
 - Previews: openpyxl stores no formula results, so previews.py computes the few functions our writers use (unknown
   formula = shown as text). Note preview = `note` of the JSON (m9 group_steps), without the Word tables and figures.
 - Presentation drives the real views (their play buttons, combo list): a new scene = one entry in SCENES.
-- AI: parse_request returns (project, assumptions, warnings). Only the tool input is used, never the model's sentences. Missing = demo default, levels too (warning if only one is given). Strict tool without bounds: ProjectInput checks them.
+- AI: parse_request returns (project, assumptions, warnings, provider, notice); failure, no key or invalid values -> rules + notice. Keys: environment only, never logged. Seismic words -> DEMO ag table (ai.yaml) for every provider. Range or two values = left out + warning. Only the tool input is used, never the model's sentences. Missing = demo default, levels too (warning if only one is given). Strict tool without bounds: ProjectInput checks them.
 - Bars that do not fit = failed check `*.check_bars`, added after the loop (does not drive sizing). Input limits: checks.yaml. Streamlit fields: start values given as widget defaults (`form_start`), not only in session_state (lost by an early click).
 ## Next
 - REVIEW.md E1-E3 first: tank level in EPANET, raft steel under ACC, seismic water pressure on the wall.
-- First real run of the AI layer with a key: is the request accepted, are the values right (units, missing fields)?
+- Gemini free tier is often overloaded (503, timeouts up to 60 s): shorter timeout? Ollama and Claude: first real run.
 - To confirm: prices (costs.yaml), wall base tables, watertightness 1.1 ft28, DEMO_DECISIONS.md §4, §6.
 - Demo network: 25 of 26 pipes < 0.5 m/s at peak (DN 90 minimum): shown « lente », no check.
 - French titles for non-check steps, French note and Excel files; traced steps for total steel/concrete.

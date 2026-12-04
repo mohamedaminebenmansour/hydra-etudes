@@ -74,26 +74,39 @@ run_errors:                    # the study stopped (ui_data.run_error)
   detail: "Détail technique : {error}"
 
 ai:                            # text box "Décrivez votre projet" (ai_layer.py)
-  hint: >-
-    Le texte est envoyé au service Claude (Anthropic), qui y lit les données du projet.
-    Rien n'est calculé avant votre confirmation.
+  providers:
+    rules: "Règles intégrées (sans IA)"
+    gemini: "Google Gemini"
+    ollama: "Ollama (modèle local)"
+    anthropic: "Claude (Anthropic)"
+  hints:
+    rules: "Le texte est lu sur cet ordinateur par des règles, sans IA ni internet. Les mots inconnus sont ignorés. Rien n'est calculé avant votre confirmation."
+    gemini: "Le texte est envoyé à Google Gemini, qui y lit les données du projet. N'y mettez rien de confidentiel. Rien n'est calculé avant votre confirmation."
+    ollama: "Le texte est lu par un modèle installé sur cet ordinateur (Ollama). Rien n'est calculé avant votre confirmation."
+    anthropic: "Le texte est envoyé au service Claude (Anthropic), qui y lit les données du projet. Rien n'est calculé avant votre confirmation."
+  read_by: "Texte lu par : {provider}"
+  fallback: "{reason} Les règles intégrées sont utilisées à la place."
   example: >-
     Exemple : château d'eau de 150 m³ pour 1 200 habitants, fût de 18 m,
-    sol à 2 bars, terrain à la cote 52 m, usager le plus haut à 55 m.
+    sol à 2 bars, sismicité moyenne, vent 0,7 kPa.
   warnings:
     one_level: "Une seule des deux cotes (terrain, usager critique) est dans le texte, l'autre est celle de la démonstration. Vérifiez qu'elles vont ensemble."
     columns: "Le support sur poteaux n'est pas encore calculé : choisissez le fût dans le formulaire avant de lancer l'étude."
-  errors:
-    no_key: "La lecture d'un texte demande une clé Claude. Définissez la variable d'environnement ANTHROPIC_API_KEY, puis redémarrez l'application. Sans clé, le formulaire et le calcul fonctionnent normalement."
-    bad_key: "La clé ANTHROPIC_API_KEY est refusée par le service Claude. Vérifiez-la, puis redémarrez l'application."
-    busy: "Le service Claude est saturé ou indisponible. Réessayez dans un instant, ou remplissez le formulaire."
-    offline: "Le service Claude ne répond pas. Vérifiez la connexion internet, ou remplissez le formulaire."
-    refused: "Le service Claude a refusé la demande (code {code}). Remplissez le formulaire."
-    not_understood: "Le texte n'a pas pu être lu. Reformulez-le, ou remplissez le formulaire."
+    ambiguous: "Plusieurs valeurs, ou une fourchette, dans le texte pour : {fields}. La valeur de démonstration est proposée à la place."
+    seismic_words: "« {words} » est traduit par une accélération de {value} g : valeur DEMO, à confirmer par l'ingénieur."
+  errors:                      # also the reason shown when the rules replace a provider
+    no_key: "Pas de clé pour {service} : la variable d'environnement {variable} n'est pas définie."
+    bad_key: "La clé {variable} est refusée par {service}."
+    busy: "{service} est saturé, indisponible, ou le quota est atteint."
+    offline: "{service} ne répond pas : vérifiez la connexion internet."
+    not_running: "{service} ne répond pas : vérifiez qu'Ollama est démarré."
+    refused: "{service} a refusé la demande (code {code})."
+    not_understood: "La réponse de {service} n'est pas utilisable."
+    unknown_provider: "Fournisseur inconnu dans config/ai.yaml : {service}."
     empty: "Écrivez d'abord une description du projet."
     too_long: "Le texte est trop long ({limit} caractères au maximum)."
     nothing_found: "Aucune donnée de projet n'a été trouvée dans ce texte. Indiquez par exemple la population, le volume ou la hauteur."
-    invalid: "Les données lues ne sont pas utilisables. Corrigez le texte, ou remplissez le formulaire."
+    invalid: "Les données lues ne sont pas utilisables."
     default_used: "Absent du texte, pris dans la démonstration : {values}. Précisez cette donnée dans le texte."
 
 watermark: "PROTOTYPE – NE PAS UTILISER POUR EXÉCUTION"

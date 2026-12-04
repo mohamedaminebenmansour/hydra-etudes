@@ -119,10 +119,9 @@ def create_app(
 
     @app.get("/api/form")
     def get_form() -> JSONResponse:
-        texts = load_config("ui_fr")["ai"]
-        ai = {k: texts[k] for k in ("hint", "example")}
+        example = load_config("ui_fr")["ai"]["example"]
         return JSONResponse(
-            {**form_contract(), "ai": {**ai, "unavailable": ai_layer.unavailable()}}
+            {**form_contract(), "ai": {"example": example, **ai_layer.status()}}
         )
 
     @app.post("/api/describe")
@@ -137,6 +136,9 @@ def create_app(
                 "project": parsed.project.model_dump(mode="json"),
                 "inputs": ui.input_rows(parsed.project, parsed.assumptions),
                 "warnings": parsed.warnings,
+                "provider": parsed.provider,
+                "provider_label": ai_layer.provider_label(parsed.provider),
+                "notice": parsed.notice,
             }
         )
 

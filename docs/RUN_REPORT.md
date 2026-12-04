@@ -79,9 +79,10 @@ cd C:\Users\Lenovo\Desktop\hydra\hydra-etudes
 The browser opens by itself; otherwise go to http://127.0.0.1:8000. Stop with Ctrl+C.
 For the 3-minute story, use the "Présentation" button (arrow keys to move, Esc to leave).
 
-To enable the text box, set the key in the same window before launching. Never write it in a file of the project:
+The text box works without any key (built-in rules, no AI). To use a model instead, set `provider` in config/ai.yaml
+and set its key in the same window before launching. Never write a key in a file of the project:
 ```
-$env:ANTHROPIC_API_KEY="your-key"
+$env:GEMINI_API_KEY="your-key"
 ```
 
 The other commands:
