@@ -15,5 +15,8 @@ data/real/
 tests/reference/ref_05_zaghdoud_pl07.yaml
 tests/reference/ref_06_pehd_pv.yaml
 *.pdf
+# drawings of the client, wherever they are copied
+*.dwg
+*.dxf
 outputs/reseau-*/
 _pack_v5/

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "hydra-etudes"
 version = "0.1.0"
 description = "Deterministic engine for the study of an elevated RC water tank (chateau d'eau) + EPANET demo. Prototype, not for construction."
-readme = "CLAUDE.md"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "numpy",
@@ -24,6 +24,7 @@ dependencies = [
     "uvicorn",
     "anthropic",
     "pypdf",
+    "pyproj",  # DXF import: Carthage -> WGS 84, no network access
 ]
 
 [project.optional-dependencies]

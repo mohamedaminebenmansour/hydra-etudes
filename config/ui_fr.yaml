@@ -240,6 +240,7 @@ network:
   demo_note: "Données inventées pour montrer les écrans : aucun ouvrage, aucun terrain et aucun plan réels."
   commands:
     import: "python -m hydra_etudes import-pl data/real/pl_pdf/"
+    import_dxf: "python -m hydra_etudes import-dxf data/real/dxf/plan.dxf --epsg 22391"
     batch: "python -m hydra_etudes reseau-batch data/real/profiles/"
     one: "python -m hydra_etudes reseau {path}"
   private:
@@ -279,7 +280,15 @@ network:
     demo_area: "aucun lieu : profil synthétique"
     missing: "Coordonnées à importer (DWG Covadis → DXF)"
     text: "Les profils en long donnent une distance (PK) et une altitude, mais pas la position en plan. Aucun fond de carte n'est demandé à internet tant qu'il n'y a pas de coordonnées."
-    systems: "Systèmes attendus : Carthage / Nord Tunisie (EPSG:22391) ou Carthage / UTM 32N (EPSG:22332)."
+    how: "Pour lire un plan (tracé avec TN et altitude projet) :"
+    systems: "Systèmes acceptés : Carthage / Nord Tunisie (EPSG:22391), Carthage / UTM 32N (EPSG:22332), Carthage / Sud Tunisie (EPSG:22392), WGS 84 / UTM 32N pour un levé GPS (EPSG:32632)."
+    accuracy: "Position donnée à environ {m} m près : c'est la précision du passage de Carthage à WGS 84. Les PK et les altitudes ne sont pas touchés."
+    assumed: "Système de coordonnées supposé d'après les valeurs du dessin : à confirmer avec le topographe."
+    basemap:                       # button under the map; tile server: network_dxf.yaml basemap
+      show: "Afficher le fond de carte OpenStreetMap"
+      hide: "Retirer le fond de carte"
+      consent: "Ce fond vient d'internet : en cliquant, la zone du projet affichée à l'écran est envoyée au serveur d'OpenStreetMap. Sans ce clic, le tracé est dessiné sur cet ordinateur et rien n'est envoyé."
+      unavailable: "Une partie du fond de carte n'a pas pu être chargée (connexion internet ?). Le tracé reste valable."
   decisions:                       # workbook « Accepter / Rejeter » of the Équipements view
     file: "decisions_equipements_{name}.xlsx"
     sheet: "Décisions"

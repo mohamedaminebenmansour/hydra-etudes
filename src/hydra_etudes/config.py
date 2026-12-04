@@ -41,6 +41,7 @@ NETWORK_CONFIG_NAMES = (
     "network_scenarios",
     "network_costs",
     "network_outputs",
+    "network_dxf",
 )
 
 

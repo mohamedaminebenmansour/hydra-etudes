@@ -185,7 +185,10 @@ class NetworkData:
                                         s["how"]],
                 "commands": [c["batch"]],
             },
-            "map": t["map"],
+            "map": t["map"] | {
+                "basemap": load_config("network_dxf")["basemap"] | t["map"]["basemap"],
+                "command": c["import_dxf"],
+            },
         }  # fmt: skip
 
     def _entry(self, name: str, csv: Path, demo: bool, row: Json | None) -> Json:
@@ -245,6 +248,7 @@ class NetworkData:
             "stale": self._stale(csv),
             "duplicates": [] if demo else self._duplicates(name),
             "n_sheets": data["n_sheets"],
+            "map": map_contract(b.meta),
             "files": self._files(csv),
         }
 
@@ -400,6 +404,20 @@ def profile_contract(b: NetworkBundle) -> Json:
         "equipment": equipment_contract(b),
         "note": _note(b),
     }  # fmt: skip
+
+
+def map_contract(meta: Mapping[str, Any] | None) -> Json | None:
+    """Route in longitude and latitude, from the DXF import; None without usable coordinates."""
+    c = (meta or {}).get("coordinates")
+    try:
+        route = [[float(pk), float(lon), float(lat)] for pk, lon, lat in c["route"]]
+        ok = len(route) > 1 and all(
+            abs(lon) <= 180.0 and abs(lat) < 85.0 and pk == pk for pk, lon, lat in route
+        )
+        out = {k: c[k] for k in ("epsg", "system", "accuracy_m", "assumed")}
+    except (KeyError, TypeError, ValueError):  # no coordinates, or a file changed by hand
+        return None
+    return out | {"route": route} if ok else None
 
 
 def _pk(b: NetworkBundle, point: int) -> float:

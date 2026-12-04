@@ -663,7 +663,7 @@ p.value { font-family: var(--mono); }
 .legend .a-n { background: var(--error); opacity: 0.45; }
 .legend .a-ring { background: var(--warning-soft); border: 1.5px solid var(--warning); border-radius: 50%; }
 .legend .a-pair { background: var(--ok); }
-.legend .c-o { background: var(--ok); } .legend .c-l { background: var(--warning); } .legend .c-n { background: var(--error); }
+.legend .c-o { background: var(--ok); } .legend .c-l { background: var(--warning); } .legend .c-n { background: var(--error); } .legend .c-x { background: var(--off); }
 .point .facts dd .badge { margin-left: 6px; }
 .net-content .two-columns + .section { margin-top: var(--s3); }
 .net-profile .title-row .segmented { margin-left: auto; }
@@ -718,6 +718,27 @@ td.failed { color: var(--error); font-weight: 600; }
 .route.c-o { stroke: var(--ok); } .route.c-l { stroke: var(--warning); } .route.c-n { stroke: var(--error); }
 .route-schema .node { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; }
 .route-schema .valve :is(circle, path) { stroke-width: 1.8; }
+.route-map { position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--bg); }
+.route-map svg { display: block; width: 100%; height: 480px; cursor: grab; touch-action: none; user-select: none; }
+.route-map svg:active { cursor: grabbing; }
+.route-map text { font: 12px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.route-map .place-name { font-weight: 600; }
+.route-map .pk { font-size: 11px; text-anchor: middle; }
+.route-map .route { stroke-width: 5; }
+.route-map .route.halo { stroke: var(--surface); stroke-width: 10; }
+.route-map .route.beyond { stroke: var(--off); stroke-width: 3; }
+.route-map .node { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; }
+.route-map .valve { color: var(--ok); }
+.route-map .valve :is(circle, path) { stroke-width: 1.8; }
+.route-map .valve circle { fill: var(--surface); }
+.route-box { margin-top: var(--s1); }
+.route-map .north path { fill: var(--ink); }
+.route-map .scale-bar path { fill: none; stroke: var(--ink); stroke-width: 2; }
+.route-map .tiles { opacity: 0.75; }
+.map-credit { position: absolute; right: 0; bottom: 0; padding: 2px 6px; font-size: 11px; background: var(--surface); }
+.map-consent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin: var(--s1) 0; }
+.map-consent .hint { flex: 1 1 320px; margin: 0; }
+.map-consent .tile-error:empty { display: none; }
 
 .sheet-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--s1); }
 .sheet-list button { min-width: 34px; min-height: 28px; padding: 2px 6px; font-family: var(--mono); }

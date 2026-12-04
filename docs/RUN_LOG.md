@@ -232,3 +232,15 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. Seven network views with a profile selector, Q / H0 / closure sliders on calculated nodes only, and a 1-minute presentation chapter.
   2. The sub-agent viewed them in headless Edge. Without private data, a synthetic demo profile is shown.
   3. The map is a placeholder (no coordinates). The older Studio parts still load KaTeX, Plotly and Three from a CDN, so they need internet.
+
+## R7: DXF import
+- Status: GREEN (0 fix attempts)
+- Tests: 655 passed; copy without private data: 639 passed, 16 skipped | Validation: PASS, 0 exact RED (unchanged)
+- Demo: 119 checks, 0 fail (unchanged) | reseau PL-07: 20 sheets, 1 check fails (cavitation) | reseau-batch: 30 calculated, 0 crashed (unchanged)
+- Round trip on synthetic and PL-07 profiles: PK, TN and projet identical to the centimetre
+- Files: src/hydra_etudes/m10_reseau/{dxf_import,geo,pdf_import,studio}.py, src/hydra_etudes/{__main__,config}.py, config/{network_dxf,ui_fr}.yaml,
+  studio/js/viz/routemap.js, studio/js/views/netmap.js, studio/css/app.css, tests/test_m10_dxf_import.py, README.md, pyproject.toml, .gitignore, docs/PROGRESS.md
+- Summary:
+  1. `import-dxf` was tried on generated drawings only: layer and attribute names are guesses until a real Covadis DXF is read.
+  2. EPSG 22391 (Nord Tunisie) is the onshore system; 22332 is registered for offshore Tunisia. Map accuracy is about 14 m.
+  3. The map draws the route offline; OpenStreetmap tiles are requested only after a click. *.dxf and *.dwg are now gitignored.

@@ -21,7 +21,7 @@ import math
 import re
 import statistics
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -738,8 +738,24 @@ def import_folder(
             failed = _no_profile(pdf.name, safe_name(pdf.stem), FAILED, None)
             failed.meta["flags"] = [f"{type(exc).__name__}: {exc}"]
             results.append(failed)
+    sources = {p.name for p in pdfs}
+    write_results(
+        results, out, lambda m: m.get("generator") == GENERATOR and m.get("source_pdf") in sources
+    )
+    return results
+
+
+def write_results(
+    results: Iterable[ImportResult], out: str | Path, former: Callable[[dict[str, Any]], bool]
+) -> None:
+    """Write <name>.csv and <name>.meta.json in `out`; a name already taken gets -2, -3...
+
+    The files whose meta data satisfies `former` (former import of the same drawings by the same
+    command) are deleted first. No other file is changed.
+    """
+    out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    _remove_former(out, {p.name for p in pdfs})
+    _remove_former(out, former)
     # Windows ignores the case of file names.
     taken = {re.sub(r"(\.meta\.json|\.csv)$", "", p.name.lower()) for p in out.iterdir()}
     for r in results:
@@ -753,19 +769,16 @@ def import_folder(
         (out / f"{r.name}.meta.json").write_text(
             json.dumps(r.meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-    return results
 
 
-def _remove_former(out: Path, sources: set[str]) -> None:
-    """Delete the files that this command wrote before for the same PDFs, and only them."""
+def _remove_former(out: Path, former: Callable[[dict[str, Any]], bool]) -> None:
+    """Delete the profiles whose meta data satisfies `former`, and only them."""
     for path in list(out.glob("*.meta.json")):
         try:
             meta = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if not isinstance(meta, dict) or meta.get("generator") != GENERATOR:
-            continue
-        if meta.get("source_pdf") in sources:
+        if isinstance(meta, dict) and former(meta):
             if meta.get("csv"):
                 (out / Path(meta["csv"]).name).unlink(missing_ok=True)
             path.unlink()

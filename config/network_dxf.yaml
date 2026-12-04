@@ -1,0 +1,66 @@
+# =====================================================================
+# network_dxf.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Import of a plan drawing (Covadis / AutoCAD, DXF) by m10_reseau/dxf_import.py and geo.py, and
+# background of the map of the Studio. These values never change a level that is read: they only
+# decide what is matched, flagged or left out. No real Covadis file was available: layer names and
+# attribute tags TO CONFIRM on the first one.
+# =====================================================================
+meta:
+  status: DEMO
+
+# What a layer holds, from its name (lower case, without accents). A name that matches both, or none,
+# gives no meaning to Z: --tn-layer / --projet-layer are then necessary.
+layers:
+  tn: '(^|[^a-z0-9])(z?tn|mnt|terrain)([^a-z0-9]|$)'
+  projet: '(^|[^a-z0-9])(projet|proj)([^a-z0-9]|$)'
+
+# Tags of the block attributes (upper case, letters and digits only: "Z_TN" = "ZTN"). First found wins.
+attributes:
+  number: [NUMERO, NUM, NO, POINT, PT, MATRICULE, MAT]
+  tn: [TN, ZTN, ALTTN, ALTITUDETN, COTETN]
+  projet: [PROJET, ZPROJET, ALTPROJET, ALTITUDEPROJET, COTEPROJET]
+  depth: [PROFONDEUR, PROF]
+  pk: [PK, CUMUL, DISTANCECUMULEE]
+  level: [ALT, ALTITUDE, Z]        # level without its meaning: the one of the layer
+
+geometry:                          # all DEMO – to confirm on real drawings
+  point_tolerance_m: 0.05          # two points at the same place in plan; a survey point on the route
+  same_route_m: 0.50               # TN and projet polylines of one pipe: distance in plan
+  equipment_distance_max_m: 5.0    # symbol (ventouse, vidange, OSD...) drawn beside the route
+  level_difference_max_m: 0.05     # attribute against Z of the polyline at the same place: flag
+  pk_difference_max_m: 0.50        # printed PK against the distance measured on the plan: flag
+  gap_max_m: 500.0                 # between two points: flag on a polyline, refused without a polyline
+  depth_max_m: 10.0                # deeper: flag
+  turn_back_cos: -0.5              # points without number nor polyline: a turn of more than 120 degrees = bad order
+  listed_max: 12                   # lines of a choice message
+
+# Coordinate systems accepted by --epsg. Checked with pyproj 3.8 / PROJ 9.8 (EPSG registry): axes east
+# then north, metres, longitudes from Greenwich (NOT Paris) for the four codes. EPSG:22300 (Carthage
+# (Paris) / Tunisia Mining Grid) is another grid, in kilometres: not accepted here.
+epsg:
+  systems:
+    22391:                         # land north of 38.5 gr (34 deg 39'): the zone of Kairouan
+      label: "Carthage / Nord Tunisie (Lambert)"
+      datum_operation: 1130
+    22332:                         # area of use in the registry: "Tunisia - offshore". The formulas are valid on land too
+      label: "Carthage / UTM fuseau 32N"
+      datum_operation: 1130
+    22392:                         # same false origin as 22391: the numbers alone cannot tell them apart
+      label: "Carthage / Sud Tunisie (Lambert)"
+      datum_operation: 1130
+    32632:                         # GPS surveys. About 460 m from the same numbers read as 22332
+      label: "WGS 84 / UTM fuseau 32N"
+      datum_operation: null        # already WGS 84
+  # Without --epsg: the only system of this list that puts the route in the area below, "à confirmer"
+  candidates: [22391, 22332]
+  # Carthage -> WGS 84 = EPSG:1130 (whole country, accuracy 14 m). PROJ takes EPSG:1538 by default
+  # ("1 m"), but it comes from one station and its area is offshore. Both differ by about 1 m here.
+  area: [7.49, 30.23, 11.59, 37.40]   # Tunisia on land, degrees: west, south, east, north (registry)
+
+# Background of the map, asked only after a click on the button (text: ui_fr.yaml network.map).
+# Tile policy: operations.osmfoundation.org/policies/tiles (attribution, light use, no bulk download)
+basemap:
+  tile_url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+  max_zoom: 19
+  attribution: "© les contributeurs d'OpenStreetMap"
+  attribution_url: "https://www.openstreetmap.org/copyright"

@@ -6,6 +6,7 @@ import argparse
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 
 def _demo(out_root: Path | None) -> int:
@@ -80,6 +81,45 @@ def _import_pl(folder: Path, out: Path | None) -> int:
         return 1
     print(pdf_import.table(results))
     print(f"Profils écrits : {sum(r.csv_text is not None for r in results)} -> {out}")
+    return 0
+
+
+DXF_HELP = """Read the pipes of a plan drawing (Covadis / AutoCAD, DXF) as profiles for `reseau`.
+
+A pipe needs its route in plan, the ground level (TN) and the pipe level (projet): two 3D polylines,
+or survey points / blocks with attributes. DWG files are not read: see README.md.
+
+Exit code:
+  0  profile(s) written
+  1  nothing written: the message says what is missing in the drawing
+  2  file not found"""
+
+
+def _import_dxf(path: Path, out: Path | None, **options: Any) -> int:
+    """Convert the pipes of a DXF plan and print a table (no engineering here)."""
+    from hydra_etudes.m10_reseau import dxf_import, pdf_import
+    from hydra_etudes.m10_reseau.studio import PROFILES_DIR
+
+    if not path.is_file():
+        print(f"Fichier introuvable : {path}", file=sys.stderr)
+        return 2
+    out = out or PROFILES_DIR
+    try:
+        results, refused = dxf_import.import_file(path, out, **options)
+    except dxf_import.DxfError as exc:
+        print(f"{path.name} : aucun profil écrit", *exc.errors, sep="\n  ", file=sys.stderr)
+        return 1
+    print(pdf_import.DISCLAIMER)
+    print(pdf_import.table(results))
+    for r in results:
+        c = r.meta["coordinates"]
+        where = "pas de coordonnées utilisables"
+        if c:
+            where = f"EPSG:{c['epsg']} {c['system']}, position à {c['accuracy_m']:g} m près"
+        print(f"Carte {r.name} : {where}")
+    if refused:
+        print("Tracés non écrits :", *refused, sep="\n  ")
+    print(f"Profils écrits : {len(results)} -> {out}")
     return 0
 
 
@@ -186,6 +226,21 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("import-pl", help="convert 'profil en long' PDF drawings to profile CSV")
     i.add_argument("folder", type=Path, help="folder of the PDFs, e.g. data/real/pl_pdf/")
     i.add_argument("--out", type=Path, default=None, help="default: 'profiles' next to the folder")
+    x = sub.add_parser(
+        "import-dxf", help="convert the pipes of a DXF plan (Covadis) to profile CSV",
+        description=DXF_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
+    x.add_argument("file", type=Path, help="e.g. data/real/dxf/plan.dxf")
+    x.add_argument("--out", type=Path, default=None, help="default: data/real/profiles/")
+    x.add_argument("--epsg", type=int, default=None,
+                   help="coordinate system of the plan: 22391 (Nord Tunisie), 22332 (Carthage "
+                   "UTM), 22392, 32632 (GPS); default: guessed between the first two, to confirm")
+    x.add_argument("--layer", action="append", default=[], dest="layers",
+                   help="only the routes of this layer (may be repeated)")
+    x.add_argument("--tn-layer", help="layer whose Z is the ground level (TN)")
+    x.add_argument("--projet-layer", help="layer whose Z is the pipe level (projet)")
+    x.add_argument("--unit", choices=["m", "mm", "cm", "km"], help="unit of the drawing")
+    x.add_argument("--reverse", action="store_true", help="PK 0 at the other end of the route")
     n = sub.add_parser("reseau", help="study of one pipe from its profile CSV (DXF, Excel, note)")
     n.add_argument("profile", type=Path, help="e.g. data/real/zaghdoud_pl07_profile.csv")
     n.add_argument("--out", type=Path, default=None, help="output root folder")
@@ -209,6 +264,11 @@ def main(argv: list[str] | None = None) -> int:
         return _studio(args.port, not args.no_browser)
     if args.command == "import-pl":
         return _import_pl(args.folder, args.out)
+    if args.command == "import-dxf":
+        return _import_dxf(
+            args.file, args.out, epsg=args.epsg, layers=args.layers, tn_layer=args.tn_layer,
+            projet_layer=args.projet_layer, unit=args.unit, reverse=args.reverse,
+        )  # fmt: skip
     if args.command == "reseau":
         return _reseau(args.profile, args.out)
     if args.command == "reseau-batch":
