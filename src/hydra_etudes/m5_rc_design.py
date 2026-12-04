@@ -17,7 +17,7 @@ shear, hoop bending from the slab edge moment Mt(a). v1: shaft openings ignored.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -28,7 +28,7 @@ from hydra_etudes.config import load_config
 from hydra_etudes.m2_geometry import Geometry
 from hydra_etudes.m3_loads import LoadsResult
 from hydra_etudes.m4_structure import StructureResult
-from hydra_etudes.trace import CalcStep, Recorder
+from hydra_etudes.trace import CalcStep, Recorder, check
 
 PI = math.pi
 KPA = 1000.0  # MPa -> kPa
@@ -251,6 +251,46 @@ def choose_ring_bars(As_req: float, rc: Mapping[str, Any]) -> Bars:
         label=f"{n} HA{dmm}",
         fits=False,
     )
+
+
+def bar_checks(
+    elements: Sequence[ElementDesign], steps: Sequence[CalcStep], rc: Mapping[str, Any]
+) -> list[CalcStep]:
+    """`Bars.fits` as traced checks: the chosen bars respect the smallest spacing or the largest
+    number of bars (rc_design.yaml). `steps` = steps of the same run, for the note section.
+
+    The design loop adds them to the trace after its last run: they do not drive the sizing.
+    No margin: the number of bars is chosen to reach the limit, a small margin means nothing.
+    """
+    section = {s.id: s.section for s in steps}
+    out = []
+    for e in elements:
+        if e.bars.spacing_m is None:
+            what, crit = "number of bars", "n <= n_max"
+            lhs, rhs, unit = e.bars.count, rc["ring_bars"]["max_count"], "-"
+        else:
+            what, crit = "bar spacing", "s >= s_min"
+            lhs, rhs, unit = e.bars.spacing_m, rc["spacing"]["min_m"], "m"
+        left, sense, right = crit.split()
+        s = check(
+            f"{e.step}.check_bars",
+            f"{e.element}: {what}",
+            crit,
+            lhs,
+            rhs,
+            unit,
+            "rc_design.yaml (spec_M5 §2)",
+            sense="<=" if sense == "<=" else ">=",
+            lhs_symbol=left,
+            rhs_symbol=right,
+            section=section[f"{e.step}.As_min"],
+            note=e.bars.label,
+        )
+        assert s.check is not None
+        out.append(
+            s.model_copy(update={"check": s.check.model_copy(update={"margin_pct": None})})
+        )
+    return out
 
 
 def wall_base_coefficient(h2_de: float, rc: Mapping[str, Any], table: str = "table") -> float:
@@ -1155,7 +1195,7 @@ def _wall(
                 "bars": bars.label,
                 "As_prov_m2": bars.As_prov_m2,
                 "sigma_b_kpa": sb,
-                "ok": bool(ok),
+                "ok": bool(ok and bars.fits),
             }
         )
         designs.append(
@@ -1401,7 +1441,8 @@ def _bottom(
         ),
     ]
     ok = _tau(rec, cx, "SLAB", sec, "bottom slab at the shaft", f.V_u, t - c, "slab")
-    out[1] = out[1].model_copy(update={"checks_ok": out[1].checks_ok and ok})
+    # the shear check is that of the whole slab: both faces are not OK if it fails
+    out = [e.model_copy(update={"checks_ok": e.checks_ok and ok}) for e in out]
     return out, f, q_u
 
 

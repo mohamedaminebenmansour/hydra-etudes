@@ -1,14 +1,15 @@
 # PROGRESS
-## Status (2026-12-04): modules 1-9 + pipeline + Streamlit app + Studio v1 + AI text box, pytest 334 passed
+## Status (2026-12-04): modules 1-9 + pipeline + Streamlit app + Studio v1 + AI text box + final review, pytest 357 passed
 ## Done (validator PASS ref_01-04, AUDIT.md: no H/M open)
 - T0-T10: M1-M9, M1b, design_loop, pipeline, `validate`, `streamlit run src/hydra_etudes/app.py`, ui_data.py.
-- T11 demo (docs/DEMO_DECISIONS.md, `python -m hydra_etudes demo`): 1134 steps, 106 checks, 0 fail, raft 8.45 m, need 92.2 m3.
+- T11 demo (docs/DEMO_DECISIONS.md, `python -m hydra_etudes demo`): 1147 steps, 119 checks, 0 fail, raft 8.45 m, need 92.2 m3.
 - Studio 1-5: `python -m hydra_etudes studio` (api.py, serialize.py = JSON contract); one view per module. Shared: parts.js,
   player.js, charts.js (Plotly), diagrams.js (SVG). Added for the drawings, used by no check: M4.DEF (PyNite shape, before
   P-Delta), M6 M_stab, As_prov of slabs/raft, M8.RATIO (note 11.7), LOOP `raft` (diameters tried).
 - Studio 6: Livrables (previews.py, `/api/preview/{name}`), Validation (`/api/validation/report`), Présentation
   (13 scenes, 180 s, arrows / space / Esc). Red states seen on screen with two failing projects, drawings fixed.
 - AI layer (ai_layer.py, config/ai.yaml, `/api/describe`): text -> inputs to confirm, in both apps. NEVER RUN AGAINST THE REAL CLAUDE API (no key here): tests and browser checks use the SDK on a fake transport.
+- Final review: docs/REVIEW.md (16 fixes, tests/test_review.py; open points E1-E14 engineer, O1-O7 owner).
 ## Decisions
 - Ids `M<n>.<GROUP>.<item>`; section = note number; modules return (result, steps).
 - substituted: floats 3 s.f. half-up, ints as-is, `×`, `≤`, `≥`; cm² display 2 dec.
@@ -27,13 +28,11 @@
   formula = shown as text). Note preview = `note` of the JSON (m9 group_steps), without the Word tables and figures.
 - Presentation drives the real views (their play buttons, combo list): a new scene = one entry in SCENES.
 - AI: parse_request returns (project, assumptions, warnings). Only the tool input is used, never the model's sentences. Missing = demo default, levels too (warning if only one is given). Strict tool without bounds: ProjectInput checks them.
+- Bars that do not fit = failed check `*.check_bars`, added after the loop (does not drive sizing). Input limits: checks.yaml. Streamlit fields: start values given as widget defaults (`form_start`), not only in session_state (lost by an early click).
 ## Next
+- REVIEW.md E1-E3 first: tank level in EPANET, raft steel under ACC, seismic water pressure on the wall.
 - First real run of the AI layer with a key: is the request accepted, are the values right (units, missing fields)?
-- Bars that do not fit (`bars.fits` false) make an element "not OK" without a CalcStep: not counted in the checks total.
-  `checks_ok` of the raft/slab rows ignores the shared shear check (Word, Excel); the Studio shows both.
 - To confirm: prices (costs.yaml), wall base tables, watertightness 1.1 ft28, DEMO_DECISIONS.md §4, §6.
-- Raft steel uses ELU/ELS only: add ACC design (seismic needs 14-23 cm2/m, 15.4 provided).
 - Demo network: 25 of 26 pipes < 0.5 m/s at peak (DN 90 minimum): shown « lente », no check.
-  M1b puts the tank at Cr, not at the given tower height: a tower too low still passes EPANET (only M1 fails).
 - French titles for non-check steps, French note and Excel files; traced steps for total steel/concrete.
 - To review: bottom slab 265 kg/m3 (0.25 m thick); no hoop steel in the freeboard; owner, location in ProjectInput?

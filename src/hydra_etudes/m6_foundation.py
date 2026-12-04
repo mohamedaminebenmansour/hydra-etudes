@@ -568,6 +568,8 @@ def run(
         ),
     ]
     tau_ok = _tau(rec, cx, "RAFT", sec, "raft at the shaft", f.V_u, t_r - c_f, "slab")
+    # the shear check is that of the whole raft: both faces are not OK if it fails
+    steel = [s.model_copy(update={"checks_ok": s.checks_ok and tau_ok}) for s in steel]
 
     # Punching under the shaft wall (BAEL A.5.2,42), shaft force only, two contours
     elu_c = [c for c in loads.combinations if c.type == "ELU"]

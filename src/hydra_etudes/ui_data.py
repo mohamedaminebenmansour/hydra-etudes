@@ -17,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 
 from hydra_etudes import validation
 from hydra_etudes.config import load_config
+from hydra_etudes.m1b_epanet import EpanetError
 from hydra_etudes.models import ProjectInput, StudyResult
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, run_study
 from hydra_etudes.trace import is_cm2
@@ -119,6 +120,19 @@ def launch(
             for kind, (label, mime) in load_config("ui_fr")["downloads"].items()
         ]
     return study, downloads
+
+
+def run_error(exc: Exception) -> tuple[int, list[str]]:
+    """(HTTP status, French messages) of a study that stopped: both apps say the same thing."""
+    texts = load_config("ui_fr")["run_errors"]
+    if isinstance(exc, NotImplementedError):
+        return 501, [texts["columns"]]
+    if isinstance(exc, PermissionError) and exc.filename:  # e.g. the note is open in Word
+        return 409, [texts["file_open"].format(name=Path(exc.filename).name)]
+    if isinstance(exc, EpanetError):
+        return 422, [texts["epanet"], texts["detail"].format(error=exc)]
+    detail = f"{type(exc).__name__}: {exc}"
+    return 500, [texts["default"], texts["detail"].format(error=detail)]
 
 
 def validation_report(refresh: bool = False, out_dir: Path = validation.OUTPUT_DIR) -> Row:

@@ -114,7 +114,8 @@ def design_structure(
 ) -> DesignResult:
     t0 = time.perf_counter()
     cfgs = cfgs or {}
-    dl = (cfgs.get("rc_design") or load_config("rc_design"))["design_loop"]
+    rc_cfg = cfgs.get("rc_design") or load_config("rc_design")
+    dl = rc_cfg["design_loop"]
     if q_adm_kpa is None:
         q_adm_kpa = (cfgs.get("foundation") or load_config("foundation"))["default_q_adm_kpa"]
     rec = Recorder("LOOP", "design loop (rc_design.yaml)")
@@ -169,6 +170,7 @@ def design_structure(
     geom, loads, st, rc, fd, steps = _run_once(
         final_in, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, True, out_dir, times
     )
+    steps += m5.bar_checks([*rc.elements, *fd.steel], steps, rc_cfg)
     rec.info(
         "result",
         "9.7",

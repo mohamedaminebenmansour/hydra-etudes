@@ -30,7 +30,7 @@ export function wallDiagram({ dimensions: d }, bands, designs, upright, cover) {
   };
   const middle = (b) => y((b.z0 + b.z1) / 2);
   const tensions = spread(bands.map((b) => ({ y: middle(b), body: html`Bande ${b.band}<br>
-    ${value(`${number(b.T, 1)} kN/m`, `M3.HOOP.B${b.band}`, `Traction, bande ${b.band}`)}` })), 46);
+    ${value(`${number(b.T, 1)} kN/m`, `M3.HOOP.B${b.band}`, `Traction, bande ${b.band}`)}` })), Math.min(46, 400 / bands.length));
   const steels = spread([
     ...bands.map((b, i) => ({ y: middle(b), body: html`Cerces ${value(b.bars, `${designs[i].step}.As_prov`, `Cerces, bande ${b.band}`)}` })),
     { y: y((d.Hp_m + d.Hw_m) / 2), body: "Revanche : pas de cerces calculées" },

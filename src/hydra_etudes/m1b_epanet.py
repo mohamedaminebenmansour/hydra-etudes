@@ -62,9 +62,18 @@ def _set_times(wn: Any, duration_h: float, hydraulic_timestep_s: int) -> None:
     wn.options.time.report_timestep = int(hydraulic_timestep_s)
 
 
+class EpanetError(RuntimeError):
+    """EPANET refused or could not solve the network."""
+
+
 def _run_epanet(wn: Any) -> Any:
-    with tempfile.TemporaryDirectory() as d:
-        return wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=os.path.join(d, "sim"))
+    # after an error EPANET keeps its report open: Windows cannot delete the folder, and that
+    # second error would hide the first one
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        try:
+            return wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=os.path.join(d, "sim"))
+        except Exception as exc:
+            raise EpanetError(f"{type(exc).__name__}: {exc}") from exc
 
 
 def validate_network(
@@ -599,6 +608,8 @@ def _write_outputs(
         "pressure_range": out / "pressure_range.png",
         "network_pressure": out / "network_pressure.png",
     }
+    notice = load_config("outputs")["notice"]
+    wn.title = ["PROTOTYPE - NOT FOR CONSTRUCTION", "Schematic demo village, not a real network"]
     wntr.network.write_inpfile(wn, str(files["inp"]), units=ecfg["inp_units"])
 
     hours = [h for h, _ in res.tank_level_series]
@@ -618,6 +629,7 @@ def _write_outputs(
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8, loc="lower right")
     fig.tight_layout()
+    fig.text(0.995, 0.005, notice, ha="right", fontsize=7, color="#b42324")
     fig.savefig(files["tank_level"], dpi=120)
     plt.close(fig)
 
@@ -632,6 +644,7 @@ def _write_outputs(
     ax.grid(alpha=0.3, axis="y")
     ax.legend(fontsize=8)
     fig.tight_layout()
+    fig.text(0.995, 0.005, notice, ha="right", fontsize=7, color="#b42324")
     fig.savefig(files["pressure_range"], dpi=120)
     plt.close(fig)
 
@@ -647,6 +660,7 @@ def _write_outputs(
         if name in wn.node_name_list:
             x_, y_ = wn.get_node(name).coordinates
             ax.annotate(name, (x_, y_), textcoords="offset points", xytext=(6, 6), fontsize=8)
+    fig.text(0.995, 0.005, notice, ha="right", fontsize=7, color="#b42324")
     fig.savefig(files["network_pressure"], dpi=120)
     plt.close(fig)
     return {k: str(v) for k, v in files.items()}

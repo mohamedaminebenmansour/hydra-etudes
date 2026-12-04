@@ -115,7 +115,9 @@ ELS and ELU keep "no uplift" and e ≤ Dr/8.
 
 ## 5. Final demo results (`python -m hydra_etudes demo`)
 
-- 1099 steps, 106 checks, 0 fail (before: 1101 steps, 110 checks, 2 fail). The 4 checks that
+- 1099 steps, 106 checks, 0 fail on the day of these decisions (before: 1101 steps, 110 checks,
+  2 fail). Today 1147 steps, 119 checks, 0 fail: the 13 new checks say whether the chosen bars fit
+  (docs/REVIEW.md F1); no result changed. The 4 checks that
   disappeared are the "no uplift" checks of the 4 ACC cases, which option a) replaces by the
   effective-area pressure check.
 - Raft diameter **8.45 m**. Governing check: eccentricity, ACC2 FULL, 2.083 ≤ 2.1125 m (99 % used).

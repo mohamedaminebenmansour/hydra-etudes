@@ -15,6 +15,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from hydra_etudes.config import load_config
 from hydra_etudes.models import StudyResult
 
 HEAD_FONT = Font(bold=True, color="FFFFFF")
@@ -55,7 +56,16 @@ def write_table(
     for i, h in enumerate(all_heads, start=1):
         ws.column_dimensions[get_column_letter(i)].width = max(10, min(45, len(str(h)) + 4))
     ws.freeze_panes = "A2"
+    notice = load_config("outputs")["notice"]
+    mark = ws.cell(1, len(all_heads) + 2, notice)  # beside the table: no row is moved
+    mark.font = Font(bold=True, color="C00000")
+    ws.oddHeader.center.text = notice
     return len(rows) + 1
+
+
+def engine_status(oks: Sequence[bool]) -> FormulaCol:
+    """Column with the verdict of the engine: all the checks of the row, not only one formula."""
+    return ("All checks (engine)", lambda r: "OK" if oks[r - 2] else "NOT OK")
 
 
 def status(cond: str) -> str:
@@ -136,6 +146,12 @@ def write_epanet(study: StudyResult, path: Path) -> Path:
         ("Tank level max [m]", f"=MAX(Tank_level!B2:B{n_tl})", "formula"),
         ("Worst pressure node (engine)", e["worst_pressure_node"], "M1b"),
         ("Worst velocity link (engine)", e["worst_velocity_link"], "M1b"),
+        # the sheets above hold the peak and lowest-demand hours only, the checks cover all hours
+        ("Lowest pressure, all hours [m]", e["worst_pressure_m"], "M1b"),
+        ("Highest pressure, all hours [m]", e["max_pressure_m"], "M1b"),
+        ("Highest velocity, all hours [m/s]", e["worst_velocity_m_s"], "M1b"),
+        ("Checks NOT OK (engine)", sum(not s.ok for s in study.trace.checks()
+                                       if s.module == "M1b"), "M1b"),
     ]
     write_table(sm, ("Item", "Value", "Source"), rows)
     sm.column_dimensions["A"].width = 34
@@ -280,6 +296,9 @@ def write_structure(study: StudyResult, path: Path) -> Path:
         [
             ("sigma ref / q", lambda r: f"=K{r}/L{r}"),
             ("Pressure", lambda r: status(f"K{r}<=L{r}")),
+            engine_status(
+                [all(v for k, v in s.items() if k.startswith("ok_")) for s in res["M6"]["rows"]]
+            ),
         ],
     )
 
@@ -313,6 +332,7 @@ def write_structure(study: StudyResult, path: Path) -> Path:
         [
             ("As prov / max(As req, As min)", lambda r: f"=G{r}/MAX(D{r},E{r})"),
             ("Steel", lambda r: status(f"G{r}>=MAX(D{r},E{r})")),
+            engine_status([e["checks_ok"] for _, e in elems]),
         ],
     )
 

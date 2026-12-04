@@ -2,6 +2,7 @@
 
 import { badge, criterion, displayUnit, html, number, numberIn } from "../format.js";
 import { moduleName, moduleOf, state } from "../state.js";
+import { convergenceNote } from "./parts.js";
 
 /** Row of a checked step; "no margin" (limit 0) is the least critical when it passes. */
 const toRow = (step) => {
@@ -110,6 +111,7 @@ export function mount(main) {
     <h1 tabindex="-1">Vérifications</h1>
     <p class="lead">${ko ? `${ko} vérifications non conformes sur ${ok + ko}.` : `Les ${ok} vérifications sont conformes.`}
       La marge la plus faible est en premier. Cliquez sur une ligne pour voir le calcul.</p>
+    ${convergenceNote()}
     <form class="filters" role="search">
       <div class="field"><label for="c-module">Module</label>
         <select id="c-module"><option value="">Tous</option>

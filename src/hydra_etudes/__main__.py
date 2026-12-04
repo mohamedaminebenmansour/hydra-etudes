@@ -25,6 +25,8 @@ def _demo(out_root: Path | None) -> int:
     print(f"Checks        : {checks.total} ({checks.failed} fail)")
     for sid in checks.failed_ids:
         print(f"  FAIL {sid}: {study.trace.get(sid).title}")
+    if not study.results["LOOP"]["converged"]:
+        print("Design loop   : NOT converged, the dimensions are not final")
     print(f"Raft diameter : {study.results['M6']['raft_d_m']:.2f} m")
     print(f"Run time      : {run_time:.1f} s")
     print(f"Output folder : {root / study.results['meta']['slug']}")

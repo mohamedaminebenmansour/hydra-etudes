@@ -4,7 +4,7 @@ import { html, number, numberIn } from "../format.js";
 import { state } from "../state.js";
 import { mountTower } from "../viz/tower3d.js";
 import { critical, marginText } from "./checks.js";
-import { kpiCard, verdict } from "./parts.js";
+import { convergenceNote, kpiCard, verdict } from "./parts.js";
 
 const CRITICAL_COUNT = 5;
 
@@ -45,8 +45,7 @@ export function mount(main) {
   main.innerHTML = html`
     <h1 tabindex="-1">Vue d'ensemble</h1>
     ${verdict(ok, ko)}
-    ${state.study.design_loop.converged ? "" : html`<p class="verdict warning">Le dimensionnement n'a pas convergé : les dimensions, les
-      quantités et le coût affichés ne sont pas définitifs.</p>`}
+    ${convergenceNote()}
     <div class="overview-grid">
       <section class="card tower" aria-label="Château d'eau en 3D"></section>
       <div class="overview-side">

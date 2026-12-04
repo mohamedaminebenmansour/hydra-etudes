@@ -12,6 +12,10 @@ export const verdict = (ok, ko) => html`
     <a href="#/verifications">Voir toutes les vérifications</a>
   </p>`;
 
+/** Warning when the design loop stopped before the end: the dimensions are not the final ones. */
+export const convergenceNote = () => (state.study.design_loop.converged ? "" : html`
+  <p class="verdict warning">Le dimensionnement n'a pas convergé : les dimensions, les quantités et le coût affichés ne sont pas définitifs.</p>`);
+
 /** Key number. `step` opens the calculation (none: plain text), `input` = the symbol shown when it is not its result. */
 export const kpiCard = (k) => html`
   <li class="card kpi ${k.ok === false ? "error" : ""}">

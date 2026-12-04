@@ -11,6 +11,7 @@ import json
 import re
 import time
 import unicodedata
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -24,13 +25,24 @@ from hydra_etudes.models import ProjectInput, StudyResult
 from hydra_etudes.trace import Trace
 
 DEFAULT_OUT_ROOT = Path(__file__).resolve().parents[2] / "outputs"
+MAX_SLUG = 60
+# folder of the validation report, and names that Windows refuses
+RESERVED_SLUG = re.compile(r"validation|con|prn|aux|nul|(com|lpt)\d")
 
 
 def slugify(name: str) -> str:
-    """'Château d'eau Démo 1' -> 'chateau-d-eau-demo-1'."""
-    ascii_ = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    slug = re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
-    return slug or "study"
+    """'Château d'eau Démo 1' -> 'chateau-d-eau-demo-1'. slugify(slug) == slug.
+
+    A checksum of the name is added when letters are lost (Arabic name, 'œ') or when the name is
+    too long for a Windows path: otherwise several projects would share one folder.
+    """
+    plain = unicodedata.normalize("NFKD", name)
+    slug = re.sub(r"[^a-z0-9]+", "-", plain.encode("ascii", "ignore").decode().lower()).strip("-")
+    if len(slug) > MAX_SLUG or any(c.isalnum() and not c.isascii() for c in plain):
+        tag = f"{zlib.crc32(name.encode()):08x}"
+        slug = f"{slug[: MAX_SLUG - len(tag) - 1].strip('-')}-{tag}".strip("-")
+    slug = slug or "study"
+    return f"{slug}-study" if RESERVED_SLUG.fullmatch(slug) else slug
 
 
 def _hypotheses(p: ProjectInput, mat: dict[str, Any], rc: dict[str, Any]) -> dict[str, Any]:
@@ -125,7 +137,8 @@ def write_outputs(study: StudyResult, out: Path) -> dict[str, str]:
     """Write every file of spec_outputs §1 into `out`; returns {kind: path}."""
     from hydra_etudes import m7_drawing, m8_quantities, m9_report, report_xlsx
 
-    fnames = load_config("outputs")["files"]
+    ocfg = load_config("outputs")
+    fnames, notice = ocfg["files"], ocfg["notice"]
     out.mkdir(parents=True, exist_ok=True)
     files = study.results["files"]
     for kind in ("M1b", "M4"):
@@ -143,7 +156,8 @@ def write_outputs(study: StudyResult, out: Path) -> dict[str, str]:
         return out / fnames[kind]
 
     path("trace").write_text(
-        json.dumps(study.trace.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8"
+        json.dumps({"notice": notice, **study.trace.to_dict()}, ensure_ascii=False, indent=1),
+        encoding="utf-8",
     )
     timed("M7", m7_drawing.write_dxf, path("drawing"))
     timed("M8", m8_quantities.write_xlsx, path("quantities"))
@@ -153,7 +167,11 @@ def write_outputs(study: StudyResult, out: Path) -> dict[str, str]:
     path("note")
     timed("M9", m9_report.write_docx, out / fnames["note"])
     (out / fnames["results"]).write_text(
-        json.dumps(study.model_dump(mode="json", exclude={"trace"}), ensure_ascii=False, indent=1),
+        json.dumps(
+            {"notice": notice, **study.model_dump(mode="json", exclude={"trace"})},
+            ensure_ascii=False,
+            indent=1,
+        ),
         encoding="utf-8",
     )
     return dict(files)

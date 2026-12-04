@@ -61,7 +61,17 @@ errors:                        # pydantic error type -> message
   value_error: "La cote de l'usager critique doit être inférieure à la cote du fond de cuve."
   missing: "est obligatoire"
   extra_forbidden: "champ inconnu"
+  input_limit: "doit être entre {low} et {high} dans ce prototype"
+  finite_number: "doit être un nombre fini"
+  string_pattern_mismatch: "est vide ou contient des caractères non imprimables"
   default: "valeur non valide"
+
+run_errors:                    # the study stopped (ui_data.run_error)
+  columns: "Le support sur poteaux n'est pas encore calculé. Choisissez le fût."
+  file_open: "Le fichier {name} est ouvert dans un autre programme. Fermez-le, puis relancez l'étude."
+  epanet: "EPANET ne peut pas simuler le réseau avec ces données. Vérifiez la cote du terrain, la cote de l'usager critique et la population."
+  default: "L'étude n'a pas abouti avec ces données. Modifiez-les, puis relancez le calcul."
+  detail: "Détail technique : {error}"
 
 ai:                            # text box "Décrivez votre projet" (ai_layer.py)
   hint: >-
@@ -188,6 +198,17 @@ check_titles:
   - ['Sliding \((.*)\)', 'Glissement (\1)']
   - ['raft at the shaft: shear stress', 'Radier au droit du fût : contrainte de cisaillement']
   - ['Punching under the shaft', 'Poinçonnement sous le fût']
+  - ['roof slab: bar spacing', 'Dalle de couverture : espacement des barres']
+  - ['roof dome: bar spacing', 'Coupole de couverture : espacement des barres']
+  - ['wall hoop band (\d+): bar spacing', 'Voile, cerces, bande \1 : espacement des barres']
+  - ['wall vertical \(base\): bar spacing', 'Voile, aciers verticaux : espacement des barres']
+  - ['bottom slab \(bottom face\): bar spacing', 'Dalle de fond, nappe inférieure : espacement des barres']
+  - ['bottom slab \(top face\): bar spacing', 'Dalle de fond, nappe supérieure : espacement des barres']
+  - ['shaft \(vertical, per m of circumference\): bar spacing', 'Fût, aciers verticaux : espacement des barres']
+  - ['raft \(bottom face\): bar spacing', 'Radier, nappe inférieure : espacement des barres']
+  - ['raft \(top face\): bar spacing', 'Radier, nappe supérieure : espacement des barres']
+  - ['top ring beam: number of bars', 'Ceinture supérieure : nombre de barres']
+  - ['bottom ring beam: number of bars', 'Ceinture inférieure : nombre de barres']
 
 downloads:                     # StudyResult file kind -> label, MIME type
   note: ["Note de calcul (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]

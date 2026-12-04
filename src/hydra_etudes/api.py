@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -107,19 +108,14 @@ def create_app(
     def run(project: ProjectInput) -> JSONResponse:
         try:
             study, _ = ui.launch(project, out_root)
-        except NotImplementedError as exc:
-            raise HTTPException(
-                501, ["Le support sur poteaux n'est pas encore calculé. Choisissez le fût."]
-            ) from exc
+            path = validation_dir / "validation.json"  # shown if present, never generated here
+            report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+            return JSONResponse(to_contract(study, report))  # refuses infinite values
         except Exception as exc:  # engine limit reached by unusual inputs: explained to the user
-            log.exception("study failed")
-            raise HTTPException(
-                500,
-                ["L'étude n'a pas abouti avec ces données.", f"{type(exc).__name__}: {exc}"],
-            ) from exc
-        path = validation_dir / "validation.json"  # shown if present, never generated here
-        report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
-        return JSONResponse(to_contract(study, report))
+            if not isinstance(exc, NotImplementedError):
+                log.exception("study failed")
+            status, messages = ui.run_error(exc)
+            raise HTTPException(status, messages) from exc
 
     @app.get("/api/form")
     def get_form() -> JSONResponse:
@@ -193,6 +189,8 @@ def create_app(
                 500, ["L'aperçu n'a pas pu être préparé. Le fichier reste téléchargeable."]
             ) from exc
 
+    # only pages of this computer: a web site cannot reach the API through its own domain name
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.add_middleware(CloseAfterClient)  # added last = outermost
     app.mount("/", StaticFiles(directory=studio_dir, html=True), name="studio")
     return app

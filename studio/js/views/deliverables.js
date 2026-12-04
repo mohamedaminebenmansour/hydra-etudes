@@ -3,7 +3,7 @@
 import { getPreview } from "../api.js";
 import { html, number } from "../format.js";
 import { state } from "../state.js";
-import { kpiCard } from "./parts.js";
+import { convergenceNote, kpiCard, verdict } from "./parts.js";
 
 // what each file contains; the labels and names come from the engine
 const CONTENT = {
@@ -124,6 +124,8 @@ export function mount(main) {
     <h1 tabindex="-1">Livrables</h1>
     <p class="lead">Les fichiers de l'étude « ${study.meta.project.project_name} », écrits par le moteur. Prototype : aucun de ces
       documents ne doit servir à construire.</p>
+    ${study.meta.checks_ko ? verdict(study.meta.checks_ok, study.meta.checks_ko) : ""}
+    ${convergenceNote()}
     <ul class="kpis four">${kpis(study).map(kpiCard)}</ul>
     <div class="files-grid">
       <ul class="files">${files.map(fileCard)}</ul>

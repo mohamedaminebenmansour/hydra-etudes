@@ -53,8 +53,10 @@ def _bar_label(results: Mapping[str, Any], module: str, key: str, prefix: str) -
     return ""
 
 
-def build(results: Mapping[str, Any], cfg: Mapping[str, Any] | None = None) -> Drawing:
-    """DXF document from StudyResult.results (pure: no file I/O)."""
+def build(
+    results: Mapping[str, Any], cfg: Mapping[str, Any] | None = None, warning: str = ""
+) -> Drawing:
+    """DXF document from StudyResult.results (pure: no file I/O); `warning` in the title block."""
     dcfg = (cfg or load_config("outputs"))["drawing"]
     th, dim_off = dcfg["text_height_m"], dcfg["dim_offset_m"]
     g = results["M2"]
@@ -128,7 +130,9 @@ def build(results: Mapping[str, Any], cfg: Mapping[str, Any] | None = None) -> D
          + _bar_label(results, "M5", "elements", "wall hoop band 1")),
         (wall["z_bottom_m"] + 0.2 * hw, "Wall vertical: "
          + _bar_label(results, "M5", "elements", "wall vertical")),
-        (bs["z_bottom_m"] - 0.6, "Bottom slab (bottom): "
+        (bs["z_bottom_m"] - 0.6, "Bottom slab (top): "
+         + _bar_label(results, "M5", "elements", "bottom slab (top")),
+        (bs["z_bottom_m"] - 1.2, "Bottom slab (bottom): "
          + _bar_label(results, "M5", "elements", "bottom slab (bottom")),
         (0.5 * (sh["z_bottom_m"] + sh["z_top_m"]), "Shaft vertical: "
          + _bar_label(results, "M5", "elements", "shaft")),
@@ -169,6 +173,9 @@ def build(results: Mapping[str, Any], cfg: Mapping[str, Any] | None = None) -> D
           (0.0, y_title - 1.5 * dcfg["title_height_m"]), th, "TOP_CENTER")  # fmt: skip
     _text(msp, "PROTOTYPE - NOT FOR CONSTRUCTION", (0.0, y_title - 3 * dcfg["title_height_m"]),
           dcfg["title_height_m"], "TOP_CENTER")  # fmt: skip
+    if warning:
+        _text(msp, warning, (0.0, y_title - 4.5 * dcfg["title_height_m"]),
+              dcfg["title_height_m"], "TOP_CENTER")  # fmt: skip
 
     # ---- plan of raft and shaft -------------------------------------------
     cx = dr / 2 + dcfg["plan_gap_m"] + dr / 2 + 4.0
@@ -183,5 +190,8 @@ def build(results: Mapping[str, Any], cfg: Mapping[str, Any] | None = None) -> D
 
 
 def write_dxf(study: StudyResult, path: Path) -> Path:
-    build(study.results).saveas(path)
+    warning = [f"{study.checks.failed} CHECK(S) NOT OK"] if study.checks.failed else []
+    if not study.results["LOOP"]["converged"]:
+        warning.append("DESIGN LOOP NOT CONVERGED")
+    build(study.results, warning=" - ".join(warning)).saveas(path)
     return path

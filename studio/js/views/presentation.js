@@ -80,8 +80,8 @@ const SCENES = [
       });
     } },
   { title: "Les vérifications", path: "verifications", seconds: 12, frame: "h1",
-    caption: ({ meta }) => (meta.checks_ko
-      ? `${meta.checks_ko} vérifications sur ${meta.checks_ok + meta.checks_ko} ne sont pas conformes : le projet doit changer.`
+    caption: ({ meta, design_loop: loop }) => (meta.checks_ko || !loop.converged
+      ? `${loop.converged ? "" : "Le dimensionnement n'a pas convergé. "}${meta.checks_ko} vérifications sur ${meta.checks_ok + meta.checks_ko} ne sont pas conformes : le projet doit changer.`
       : `Les ${meta.checks_ok} vérifications sont conformes. Chaque valeur ouvre sa formule et sa référence.`) },
   { title: "Les livrables", path: "livrables", seconds: 12, frame: ".files-grid",
     caption: ({ files }) => `L'étude produit ${files.length} fichiers : note de calcul, plan, métré, réseau EPANET et résultats.`,

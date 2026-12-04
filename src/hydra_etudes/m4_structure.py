@@ -652,6 +652,8 @@ def _diagrams(res: StructureResult, out: Path) -> dict[str, str]:
     axes[0].legend(fontsize=7, loc="upper right")
     fig.suptitle("Shaft internal forces (solid = FULL, dashed = EMPTY)")
     fig.tight_layout()
+    fig.text(0.995, 0.005, load_config("outputs")["notice"], ha="right", fontsize=8,
+             color="#b42324")  # fmt: skip
     fig.savefig(path, dpi=120)
     plt.close(fig)
     return {"nvm_diagrams": str(path)}

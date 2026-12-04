@@ -11,3 +11,9 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "viewer"
+
+[server]
+address = "localhost"   # this computer only: prototype without user accounts
+
+[global]
+disableWidgetStateDuplicationWarning = true   # form fields: default and session value are the same

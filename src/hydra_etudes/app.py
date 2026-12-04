@@ -54,20 +54,26 @@ def project_form() -> dict[str, Any] | None:
     cfg = load_config("ui_fr")
     demo, label = cfg["demo_project"], cfg["fields"]
     v: dict[str, Any] = {}
-    for name, value in demo.items():  # not `value=`: a confirmed description also writes these keys
-        st.session_state.setdefault(f"in_{name}", value)
+    # The starting values are the widgets' own defaults. Written to session_state only, they reach
+    # the browser once: a click while the page is still being drawn loses them, and the form then
+    # submits soil class A or no earthquake, which the user never chose.
+    start = {**demo, **st.session_state.get("form_start", {})}
 
     def number(name: str, **kw: Any) -> None:
-        v[name] = st.number_input(label[name], key=f"in_{name}", **kw)
+        v[name] = st.number_input(
+            label[name], value=start[name], key=f"in_{name}", **kw
+        )
 
     def choice(name: str, options: tuple[str, ...], **kw: Any) -> None:
-        v[name] = st.selectbox(label[name], options, key=f"in_{name}", **kw)
+        v[name] = st.selectbox(
+            label[name], options, index=options.index(start[name]), key=f"in_{name}", **kw
+        )
 
     with st.form("project", border=False):
         st.subheader("Données du projet")
         sent = st.form_submit_button("Lancer l'étude", type="primary", width="stretch")
         v["project_name"] = st.text_input(
-            label["project_name"], key="in_project_name", max_chars=80
+            label["project_name"], value=start["project_name"], key="in_project_name", max_chars=80
         ).strip()
         st.markdown("**Besoins en eau**")
         number("population", min_value=0, step=100)
@@ -89,6 +95,7 @@ def project_form() -> dict[str, Any] | None:
 def fill_form(parsed: ai_layer.ParsedRequest, launch: bool) -> None:
     """Button callback: runs before the widgets of the form are drawn."""
     values = parsed.project.model_dump()
+    st.session_state["form_start"] = values
     for name, value in values.items():
         st.session_state[f"in_{name}"] = value
     st.session_state.pop("ai_parsed", None)
@@ -155,12 +162,13 @@ def run(values: dict[str, Any]) -> None:
     try:
         with st.spinner("Calcul de l'étude en cours…"):
             st.session_state["study"] = ui.launch(project)
-    except NotImplementedError:
-        st.error("Le support sur poteaux n'est pas encore calculé. Choisissez le fût.")
     except Exception as exc:  # engine limit reached by unusual inputs: show it, keep the app up
-        log.exception("study failed")
-        st.error("L'étude n'a pas abouti avec ces données. Modifiez-les, puis relancez le calcul.")
-        st.caption(f"Détail technique : {type(exc).__name__}: {exc}")
+        if not isinstance(exc, NotImplementedError):
+            log.exception("study failed")
+        message, *details = ui.run_error(exc)[1]
+        st.error(message)
+        for text in details:
+            st.caption(text)
 
 
 # --------------------------------------------------------------------------- #
