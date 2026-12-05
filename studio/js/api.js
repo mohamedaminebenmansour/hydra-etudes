@@ -75,6 +75,14 @@ export const saveEtudeNodes = (name, body) => request(`/api/etude/${encodeURICom
   body: JSON.stringify(body),
 });
 
+/** Optional elevation check of the placed nodes (click « Vérifier les altitudes »): the server reads the DEM
+ * (cache, or the DEM API when a key is set). Returns {enabled, ok, message, rows, source, cached, ...}. */
+export const checkEtudeElevation = (name) => request(`/api/etude/${encodeURIComponent(name)}/elevation_check`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: "{}",
+});
+
 /** Full study JSON for the given ProjectInput. */
 export const runStudy = (project) => request("/api/study", {
   method: "POST",

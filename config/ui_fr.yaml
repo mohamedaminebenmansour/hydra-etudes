@@ -399,6 +399,18 @@ etude_aep:                       # M11 Étude AEP (spec_M11), routes /api/etude/
     pipe_popup: "Tronçon {id} ({up} → {down})"
     pipe_rows: {l: "Longueur L", di: "Diamètre intérieur DI", de: "Diamètre extérieur DE", pn: "Classe PN", q: "Débit Q", v: "Vitesse V", j: "Perte de charge J"}
     open_steps: "Voir les calculs"
+    elevation:                   # section « Vérification des altitudes » (POST /api/etude/<projet>/elevation_check)
+      title: "Vérification des altitudes"
+      hint: "Facultatif : l'altitude du sol de chaque nœud placé est lue sur un modèle numérique de terrain (MNT) gratuit et comparée à l'altitude de l'étude (nodes.csv). Un écart de plus de {threshold} m signale un nœud peut-être mal placé. Affichage seulement : rien d'autre n'en dépend."
+      button: "Vérifier les altitudes"
+      consent: "Le clic fait demander par le serveur (cet ordinateur) la grille d'altitude de la zone des nœuds placés à OpenTopography (Internet), sauf si elle est déjà en cache. Le navigateur ne contacte aucun autre serveur."
+      running: "Vérification en cours…"
+      failed: "La vérification n'a pas pu être faite :"
+      cols: {node: "Nœud", study: "Altitude de l'étude (m)", dem: "Altitude MNT {dataset} (m)", diff: "Écart (m)"}
+      no_value: "–"
+      surface_note: "Le MNT Copernicus est un modèle de surface : bâtiments et arbres compris (écart possible de quelques mètres)."
+      sampling: {bilinear: "Lecture : interpolation bilinéaire entre les 4 cellules voisines.", nearest: "Lecture : cellule la plus proche."}
+      attribution: "Source"
   placement_errors:              # POST /api/etude/<projet>/nodes_xy (positions placed in the view « Réseau – Carte »)
     content_type: "Envoi refusé : les positions doivent être envoyées en JSON (Content-Type: application/json)."
     body: "Envoi illisible : un objet JSON {\"nodes\": [{\"node\", \"lat\", \"lon\"}, …], \"placed_by\"} est attendu."
@@ -411,3 +423,20 @@ etude_aep:                       # M11 Étude AEP (spec_M11), routes /api/etude/
     empty: "Aucun nœud placé : rien à enregistrer."
     locked: "Le fichier {file} n'a pas pu être remplacé : il est peut-être ouvert dans un autre programme (Excel ?). Le fermer, puis enregistrer à nouveau."
     saved: "{n} nœuds sur {total} enregistrés dans {file}."
+  elevation_messages:            # GET / POST /api/etude/<projet>/elevation_check (optional, never blocking)
+    disabled: "Vérification d'altitude désactivée (clé API absente)"
+    content_type: "Demande refusée : elle doit être envoyée en JSON (Content-Type: application/json)."
+    no_nodes: "Aucun nœud placé : placer les nœuds sur la carte, puis vérifier les altitudes."
+    click: "Grille d'altitude pas encore en cache : cliquer sur « Vérifier les altitudes »."
+    too_large: "Les nœuds placés couvrent une zone trop grande (plus de {deg}° de côté) : vérification non demandée. Un nœud est-il placé très loin des autres ?"
+    key_refused: "Le service d'altitude a refusé la clé API (clé invalide ou quota du jour atteint)."
+    no_data: "Le service d'altitude n'a renvoyé aucune donnée pour cette zone."
+    http_error: "Le service d'altitude a répondu par une erreur (HTTP {status}). Réessayer plus tard."
+    timeout: "Le service d'altitude n'a pas répondu dans le délai ({s} s). Réessayer plus tard."
+    network: "Le service d'altitude n'a pas pu être joint (pas de connexion Internet ?)."
+    invalid_response: "La réponse du service d'altitude n'est pas une grille lisible."
+    failed: "La vérification d'altitude a échoué. Le reste de l'étude n'est pas concerné."
+    done: "{n} nœuds comparés, {warn} écart(s) de plus de {threshold} m ({origin})."
+    from_cache: "grille en cache"
+    from_api: "grille téléchargée"
+    no_value: "{n} nœud(s) sans valeur (hors de la grille ou cellule sans donnée)."

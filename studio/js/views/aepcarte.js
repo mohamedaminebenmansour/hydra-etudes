@@ -5,7 +5,7 @@
 // Addresses, hashes, attributions, classes and area come from the JSON meta.map (config etude_aep.yaml
 // `studio.map` and the project `area`), the texts from ui_fr.yaml etude_aep.carte: none is written here.
 
-import { getEtudeNetwork, saveEtudeNodes } from "../api.js";
+import { checkEtudeElevation, getEtudeNetwork, saveEtudeNodes } from "../api.js";
 import { html, number } from "../format.js";
 import { setEtude, state } from "../state.js";
 import { inspect, model } from "./aepschema.js";
@@ -433,6 +433,22 @@ function placementTool(L, view, ui, getData, onSaved) {
   return { open, cancel, save };
 }
 
+/** Result of the elevation check: message, table (orange rows above the threshold of the config), source. */
+function elevationResult(T, r) {
+  const E = T.elevation;
+  const C = E.cols;
+  const m1 = (x) => (x === null ? E.no_value : number(x, 1));
+  const dz = (x) => (x === null ? E.no_value : `${x > 0 ? "+" : x < 0 ? "−" : ""}${number(Math.abs(x), 1)}`);
+  return html`<p class="${r.ok ? "hint" : "aep-elev-message"}" role="status">${r.message}</p>
+    ${r.rows.length ? html`<table class="aep-lengths aep-elev-table"><thead><tr><th scope="col">${C.node}</th>
+      <th scope="col">${C.study}</th><th scope="col">${fill(C.dem, { dataset: r.source.label })}</th><th scope="col">${C.diff}</th></tr></thead>
+      <tbody>${r.rows.map((x) => html`<tr class="${x.warn ? "warn" : ""}" data-elev-node="${x.node}"><th scope="row">${x.node}</th>
+        <td>${m1(x.elev_study_m)}</td><td>${m1(x.elev_dem_m)}</td><td>${dz(x.diff_m)}</td></tr>`)}</tbody></table>
+      <p class="hint">${E.sampling[r.sampling] ?? ""} ${E.surface_note}</p>` : ""}
+    ${r.enabled ? html`<p class="hint aep-elev-source">${E.attribution} : <a href="${r.source.attribution_url}" target="_blank"
+      rel="noopener noreferrer">${r.source.attribution}</a></p>` : ""}`;
+}
+
 function render(main, first) {
   let d = first;
   const S = d.meta.labels; // texts shared with the schema (cases)
@@ -475,6 +491,13 @@ function render(main, first) {
       </div>
       <section class="aep-place-lengths" hidden aria-live="polite"></section>
       <div class="aep-legend-box"></div>
+    </section>
+    <section class="card aep-elevation" aria-labelledby="aep-elev-title">
+      <h2 id="aep-elev-title">${T.elevation.title}</h2>
+      <p class="hint">${fill(T.elevation.hint, { threshold: number(cfg.elevation.elevation_diff_warn_m) })}</p>
+      ${d.meta.elevation.enabled ? html`<div class="aep-elev-tools"><button type="button" class="aep-elev-run">${T.elevation.button}</button>
+        <p class="hint">${T.elevation.consent}</p></div>` : html`<p class="aep-elev-disabled" role="status">${d.meta.elevation.message}</p>`}
+      <div class="aep-elev-result" aria-live="polite"></div>
     </section>
     <p class="hint aep-source">${S.source} : ${d.meta.source}</p>`;
   const box = body.querySelector(".aep-map");
@@ -522,6 +545,7 @@ function render(main, first) {
     setEtude(fresh);
     d = fresh;
     view.setData(fresh);
+    body.querySelector(".aep-elev-result").innerHTML = ""; // positions changed: check again
     banner();
     draw();
     return done;
@@ -544,6 +568,21 @@ function render(main, first) {
       if (!alive) return;
       show.disabled = false;
       error.textContent = T.failed;
+    });
+  });
+  const elevBox = body.querySelector(".aep-elev-result");
+  const elevRun = body.querySelector(".aep-elev-run");
+  elevRun?.addEventListener("click", () => { // server-side request only (the browser asks this computer)
+    elevRun.disabled = true;
+    elevBox.innerHTML = html`<p class="hint" role="status">${T.elevation.running}</p>`;
+    checkEtudeElevation(d.meta.project).then((r) => {
+      if (alive) elevBox.innerHTML = elevationResult(T, r);
+    }).catch((err) => {
+      if (!alive) return;
+      if (!err.messages) console.error(err);
+      elevBox.innerHTML = html`<div class="errors" role="alert"><p>${T.elevation.failed}</p>${(err.messages ?? [String(err)]).map((x) => html`<p>${x}</p>`)}</div>`;
+    }).finally(() => {
+      if (alive) elevRun.disabled = false;
     });
   });
   place.addEventListener("click", () => tool?.open());

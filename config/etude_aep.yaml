@@ -90,3 +90,27 @@ studio:
       length_diff_warn_pct: 30.0     # |drawn length - length of the study| / length of the study above it: orange
       placed_by_default: "studio"    # column placed_by of nodes_xy.csv when no name is given
       placed_by_max_chars: 60
+    # Optional check « Vérifier les altitudes » (spec_M11 §4): ground elevation of each placed node read on a free DEM
+    # vs the elevation of the study (nodes.csv elev_m). Display only, never blocking: no Check, no result depends on it.
+    # The request is made by the server (Python) only after the click on the button of the view, and only when the
+    # environment variable below holds a key. The key is never written anywhere (files, names, messages, JSON).
+    elevation:
+      env_var: "OPENTOPOGRAPHY_API_KEY"
+      # OpenTopography API (portal.opentopography.org/apidocs, openapi.json read on 2026-12-05): GET globaldem with
+      # demtype, south, north, west, east (WGS 84 degrees), outputFormat (GTiff | AAIGrid | HFA), API_Key.
+      # AAIGrid (ESRI ASCII grid) is read with numpy; GeoTIFF would need a library that is not allowed (CLAUDE.md).
+      api_url: "https://portal.opentopography.org/API/globaldem"
+      dataset: "COP30"                       # Copernicus GLO-30 (a surface model: buildings and trees included)
+      dataset_label: "Copernicus GLO-30 (MNT 30 m)"
+      output_format: "AAIGrid"
+      margin_deg: 0.005                      # margin around the placed nodes (about 550 m in latitude)
+      bbox_round_deg: 0.01                   # the box is rounded outward to this step (cache key, fewer requests)
+      max_bbox_deg: 0.5                      # larger box (north - south or east - west) = not asked (API limit 450,000 km2)
+      timeout_s: 30.0                        # timeout of the request (connection and each read)
+      sampling: bilinear                     # bilinear (4 cell centres around the node) or nearest (closest cell centre)
+      elevation_diff_warn_m: 10.0            # |DEM - study| above it: orange row (spec_M11 §4, misplaced node?)
+      cache_dir: "data/cache/opentopography" # relative to the repository (gitignored); one .asc file per box
+      user_agent: "hydra-etudes-prototype"
+      # Citation and licence of the dataset page (doi.org/10.5069/G9028PQB, read on 2026-12-05)
+      attribution: "Copernicus GLO-30 : © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre de COPERNICUS par l'Union européenne et l'ESA ; tous droits réservés. European Space Agency (2024), Copernicus Global Digital Elevation Model, distribué par OpenTopography."
+      attribution_url: "https://doi.org/10.5069/G9028PQB"

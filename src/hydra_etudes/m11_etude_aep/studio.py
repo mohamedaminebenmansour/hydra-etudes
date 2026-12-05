@@ -6,11 +6,18 @@ No engineering here: values come from project.run_network (calculated on each re
 
 from __future__ import annotations
 
+import logging
+import os
+import socket
+import urllib.error
+import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.studio import NetworkError
+from hydra_etudes.m11_etude_aep import elevation as dem
 from hydra_etudes.m11_etude_aep.layout import tree_layout
 from hydra_etudes.m11_etude_aep.placement import (
     check_placement,
@@ -28,6 +35,7 @@ Json = dict[str, Any]
 
 ROOT = Path(__file__).resolve().parents[3]
 ETUDE_ROOT = ROOT / "data" / "real"  # private: data/real/<name>/ (gitignored)
+log = logging.getLogger(__name__)
 L_PER_M3 = 1000.0  # display conversions only
 M_PER_KM = 1000.0
 UNITS = {
@@ -60,6 +68,11 @@ def network_contract(name: str, etude_root: Path = ETUDE_ROOT) -> Json:
     out = build(net, steps, cfg["projects"][name]["source"], cfg, texts["schema"])
     out["meta"]["map"] = map_contract(cfg, name, texts["carte"])
     add_drawn_lengths(out, net, cfg["studio"]["map"]["placement"])
+    enabled = bool(api_key(cfg["studio"]["map"]["elevation"]))
+    out["meta"]["elevation"] = {
+        "enabled": enabled,
+        "message": "" if enabled else texts["elevation_messages"]["disabled"],
+    }
     return out
 
 
@@ -213,3 +226,149 @@ def build(net: ProjectNetwork, steps: list[CalcStep], source: str, cfg: Json, la
         "pipes": pipes,
         "steps": {s.id: step_contract(s, links[s.id], s.title) for s in steps},
     }
+
+
+# ---- optional elevation check (spec_M11 §4): GET / POST /api/etude/<name>/elevation_check ----
+
+
+def api_key(ecfg: Json, env: Mapping[str, str] | None = None) -> str:
+    """Key of the DEM API from the environment ('' = check disabled). Never written anywhere."""
+    return (env if env is not None else os.environ).get(ecfg["env_var"], "").strip()
+
+
+def dem_cache_dir(ecfg: Json) -> Path:
+    return ROOT / ecfg["cache_dir"]
+
+
+def _fetch_grid(
+    ecfg: Json, bbox: tuple[float, float, float, float], key: str, msgs: Json, cache_path: Path
+) -> tuple[dem.Grid | None, str]:
+    """(grid, '') or (None, French message). The message never holds the key, the address or the
+    text of the exception (they may hold the key): only texts of the config."""
+    try:
+        payload = dem.fetch_dem(
+            dem.request_url(ecfg, bbox, key), ecfg["timeout_s"], ecfg["user_agent"]
+        )
+        if not payload:
+            return None, msgs["no_data"]
+        text = dem.grid_text(payload)
+        grid = dem.parse_aaigrid(text)
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        exc.close()
+        if code in (401, 403):
+            return None, msgs["key_refused"]
+        if code == 204:
+            return None, msgs["no_data"]
+        return None, msgs["http_error"].format(status=code)
+    except TimeoutError:
+        return None, msgs["timeout"].format(s=ecfg["timeout_s"])
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+            return None, msgs["timeout"].format(s=ecfg["timeout_s"])
+        return None, msgs["network"]
+    except (ValueError, UnicodeDecodeError, zipfile.BadZipFile):
+        return None, msgs["invalid_response"]
+    except Exception as exc:  # never a 500 for an optional check
+        log.warning("elevation check failed: %s", dem.redact(type(exc).__name__, key))
+        return None, msgs["failed"]
+    try:
+        dem.write_cache(cache_path, text)
+    except OSError:
+        log.warning("DEM cache not written")  # the grid is used anyway
+    return grid, ""
+
+
+def elevation_contract(
+    name: str,
+    etude_root: Path = ETUDE_ROOT,
+    cache_dir: Path | None = None,
+    allow_fetch: bool = False,
+    env: Mapping[str, str] | None = None,
+) -> Json:
+    """Elevation of the placed nodes on the DEM vs the study. `allow_fetch` = the user clicked
+    « Vérifier les altitudes » (POST): only then is the API asked, and only on a cache miss.
+    Problems of the check are a French `message` with HTTP 200, never an error of the view."""
+    texts = load_config("ui_fr")["etude_aep"]
+    msgs = texts["elevation_messages"]
+    cfg = load_config("etude_aep")
+    if name not in cfg["projects"]:
+        raise NetworkError(404, [texts["unknown_project"]])
+    ecfg = cfg["studio"]["map"]["elevation"]
+    out: Json = {
+        "enabled": False,
+        "ok": False,
+        "message": msgs["disabled"],
+        "rows": [],
+        "missing": [],
+        "source": {
+            "dataset": ecfg["dataset"],
+            "label": ecfg["dataset_label"],
+            "attribution": ecfg["attribution"],
+            "attribution_url": ecfg["attribution_url"],
+        },
+        "sampling": ecfg["sampling"],
+        "threshold_m": ecfg["elevation_diff_warn_m"],
+        "cached": False,
+        "fetched": False,
+        "steps": {},
+    }
+    key = api_key(ecfg, env)
+    if not key:
+        return out
+    out["enabled"] = True
+    try:
+        data = read_input(etude_root / name, cfg["projects"][name]["cases"])
+    except FileNotFoundError:
+        raise NetworkError(404, [texts["missing_data"].format(name=name)]) from None
+    except ValueError as exc:
+        raise NetworkError(422, [texts["invalid_data"].format(name=name, error=exc)]) from exc
+    placed = [n for n in data.nodes if n.id in data.coords]
+    out["missing"] = [n.id for n in data.nodes if n.id not in data.coords]
+    if not placed:
+        out["message"] = msgs["no_nodes"]
+        return out
+    points = [data.coords[n.id] for n in placed]
+    bbox = dem.request_bbox(points, ecfg["margin_deg"], ecfg["bbox_round_deg"])
+    if max(bbox[1] - bbox[0], bbox[3] - bbox[2]) > ecfg["max_bbox_deg"]:
+        out["message"] = msgs["too_large"].format(deg=ecfg["max_bbox_deg"])
+        return out
+    folder = cache_dir if cache_dir is not None else dem_cache_dir(ecfg)
+    file = dem.cache_name(ecfg["dataset"], bbox)
+    hit = dem.find_cached(folder, ecfg["dataset"], file, points)
+    if hit is not None:
+        grid = hit[1]
+        out["cached"] = True
+    elif not allow_fetch:
+        out["message"] = msgs["click"]
+        return out
+    else:
+        grid, error = _fetch_grid(ecfg, bbox, key, msgs, folder / file)
+        if grid is None:
+            out["message"] = error
+            return out
+        out["fetched"] = True
+    warn_m = ecfg["elevation_diff_warn_m"]
+    n_warn = 0
+    for n in placed:
+        lat, lon = data.coords[n.id]
+        inputs = grid.sample(lat, lon, ecfg["sampling"])
+        row = {"node": n.id, "elev_study_m": n.elevation_m, "elev_dem_m": None, "diff_m": None,
+               "warn": False, "steps": []}  # fmt: skip
+        if inputs is not None:
+            z, diff, steps = dem.dem_steps(
+                n.id, inputs, n.elevation_m, ecfg["sampling"], ecfg["dataset_label"], warn_m
+            )
+            row.update(elev_dem_m=z, diff_m=diff, warn=abs(diff) > warn_m,
+                       steps=[s.id for s in steps])  # fmt: skip
+            n_warn += row["warn"]
+            for s in steps:
+                out["steps"][s.id] = step_contract(s, {}, s.title)
+        out["rows"].append(row)
+    out["ok"] = True
+    no_value = sum(1 for r in out["rows"] if r["elev_dem_m"] is None)
+    out["message"] = msgs["done"].format(
+        n=len(placed) - no_value, warn=n_warn, threshold=f"{warn_m:g}",
+        origin=msgs["from_cache"] if out["cached"] else msgs["from_api"],
+    ) + (" " + msgs["no_value"].format(n=no_value) if no_value else "")  # fmt: skip
+    return out

@@ -945,3 +945,8 @@ body.presenting.inspecting { grid-template: 1fr / minmax(0, 1fr) 400px; grid-tem
 .aep-place-pin.reservoir { background: var(--water); border-radius: 4px; }
 .aep-place-pin span { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font: 700 11px var(--mono); color: #fff; }
 .aep-place-pin.selected { box-shadow: 0 0 0 3px var(--accent); }
+.aep-elevation .aep-elev-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.aep-elevation .aep-elev-tools .hint { margin: 0; font-size: 12px; max-width: 760px; }
+.aep-elev-disabled, .aep-elev-message { padding: 8px 12px; border-left: 3px solid var(--warning); background: var(--warning-soft); }
+.aep-elev-table { margin: var(--s1) 0; }
+.aep-elev-source { font-size: 12px; }

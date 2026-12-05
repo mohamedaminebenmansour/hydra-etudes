@@ -29,7 +29,12 @@ from hydra_etudes import __version__, ai_layer, validation
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.studio import DEMO_DIR, PROFILES_DIR, NetworkData, NetworkError
-from hydra_etudes.m11_etude_aep.studio import ETUDE_ROOT, network_contract, save_coordinates
+from hydra_etudes.m11_etude_aep.studio import (
+    ETUDE_ROOT,
+    elevation_contract,
+    network_contract,
+    save_coordinates,
+)
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -105,6 +110,7 @@ def create_app(
     profiles_dir: Path = PROFILES_DIR,
     network_demo_dir: Path = DEMO_DIR,
     etude_root: Path = ETUDE_ROOT,
+    dem_cache: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
     network = NetworkData(out_root, profiles_dir, network_demo_dir)
@@ -268,6 +274,24 @@ def create_app(
         with coord_lock:
             out = save_coordinates(name, payload, etude_root, date.today().isoformat())
         return JSONResponse(out)
+
+    @app.get("/api/etude/{name}/elevation_check")
+    def get_etude_elevation(name: str) -> JSONResponse:
+        """Elevation check from the DEM cache only: never an outside request."""
+        return JSONResponse(elevation_contract(name, etude_root, dem_cache, allow_fetch=False))
+
+    dem_lock = threading.Lock()
+
+    @app.post("/api/etude/{name}/elevation_check")
+    def post_etude_elevation(name: str, request: Request) -> JSONResponse:
+        """Click « Vérifier les altitudes »: the server may ask the DEM API (cache miss, key set).
+        POST + JSON only, like nodes_xy: another site cannot make this server spend the quota of
+        the key (a JSON request needs a CORS preflight, never granted here)."""
+        msgs = load_config("ui_fr")["etude_aep"]["elevation_messages"]
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            raise NetworkError(415, [msgs["content_type"]])
+        with dem_lock:
+            return JSONResponse(elevation_contract(name, etude_root, dem_cache, allow_fetch=True))
 
     # only pages of this computer: a web site cannot reach the API through its own domain name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

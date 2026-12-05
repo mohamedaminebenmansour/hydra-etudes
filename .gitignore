@@ -21,3 +21,5 @@ tests/reference/ref_06_pehd_pv.yaml
 outputs/reseau-*/
 _pack_v5/
 -pack-v6/
+# cache of downloaded data (DEM grids of the optional elevation check)
+data/cache/
