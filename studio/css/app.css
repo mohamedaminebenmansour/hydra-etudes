@@ -901,5 +901,47 @@ body.presenting.inspecting { grid-template: 1fr / minmax(0, 1fr) 400px; grid-tem
 .aep-popup-rows { margin-bottom: 6px; border-collapse: collapse; }
 .aep-popup-rows :is(th, td) { padding: 1px 8px 1px 0; font-size: 12px; text-align: left; border: 0; }
 .aep-popup-rows td { font-family: var(--mono); text-align: right; }
-.aep-map .leaflet-control-layers label { margin: 2px 0; }
-.aep-map .leaflet-control-layers input { width: auto; min-height: 0; margin: 0 6px 0 0; padding: 0; vertical-align: -2px; accent-color: var(--accent); }
+/* Leaflet layer control (Plan / Satellite): the Studio rule `input { width: 100%; min-height: 34px; padding; border }`
+   must not reach Leaflet's radio buttons, whatever the browser: back to a native radio of the font size. */
+.leaflet-control-layers input.leaflet-control-layers-selector { appearance: auto; flex: none; width: 13px; height: 13px; min-width: 0; min-height: 0;
+  margin: 0 6px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; vertical-align: -2px; accent-color: var(--accent); }
+.leaflet-control-layers label { display: block; margin: 2px 0; font-size: 13px; line-height: 18px; }
+.leaflet-control-layers label > span { display: inline-flex; align-items: center; }
+/* tool « Placer les nœuds » */
+.aep-map-wrap.placing { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s2); align-items: start; }
+.aep-map-wrap.placing .aep-map { margin: var(--s1) 0; }
+.aep-map.selecting { cursor: crosshair; }
+.aep-place-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
+.aep-place-actions[hidden], .aep-place[hidden] { display: none; }
+.aep-placed-by { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.aep-placed-by input { width: 11em; }
+.aep-place-errors:empty { display: none; }
+.aep-place-panel { max-height: 520px; margin: var(--s1) 0; padding: var(--s1) 12px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.aep-place-panel h3 { margin: 4px 0 var(--s1); font-size: 14px; }
+.aep-place-panel .hint { margin: 4px 0; font-size: 12px; }
+.aep-node-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 0 0 var(--s1); padding: 0; list-style: none; }
+.aep-place-panel[hidden], .aep-place-lengths[hidden] { display: none; }
+.aep-place-lengths { margin: var(--s1) 0 var(--s2); }
+.aep-place-lengths h3 { margin: 0 0 4px; font-size: 14px; }
+.aep-place-lengths .hint { margin: 0 0 var(--s1); font-size: 12px; }
+.aep-node-list button { display: grid; grid-template-columns: auto 1fr auto; gap: 0 6px; width: 100%; min-height: 0; padding: 3px 8px; text-align: left; font-size: 12px; }
+.aep-node-list .id { font-weight: 650; font-family: var(--mono); }
+.aep-node-list .type { color: var(--muted); }
+.aep-node-list .state { color: var(--muted); white-space: nowrap; }
+.aep-node-list .placed .state { color: var(--ok); }
+.aep-node-list [aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.aep-place-centre { width: 100%; font-size: 13px; }
+.aep-lengths { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 13px; }
+.aep-lengths :is(th, td) { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.aep-lengths :is(th, td):nth-child(-n+2) { text-align: left; }
+.aep-lengths td { font-family: var(--mono); }
+.aep-lengths tr.warn :is(th, td) { color: var(--warning); background: var(--warning-soft); font-weight: 650; }
+.aep-map .aep-place-line { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+.aep-map .aep-place-line.warn { stroke: var(--warning); stroke-dasharray: 10 6; }
+.aep-map .leaflet-tooltip.aep-diff { padding: 0 4px; font: 600 11px var(--mono); color: var(--accent); background: var(--surface); border: 1px solid var(--accent); box-shadow: none; }
+.aep-map .leaflet-tooltip.aep-diff::before { display: none; }
+.aep-map .leaflet-tooltip.aep-diff.warn { color: var(--warning); border-color: var(--warning); background: var(--warning-soft); }
+.aep-place-pin { border: 2px solid var(--surface); border-radius: 50%; background: var(--demand); box-shadow: 0 0 0 1px var(--ink); cursor: move; }
+.aep-place-pin.reservoir { background: var(--water); border-radius: 4px; }
+.aep-place-pin span { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font: 700 11px var(--mono); color: #fff; }
+.aep-place-pin.selected { box-shadow: 0 0 0 3px var(--accent); }

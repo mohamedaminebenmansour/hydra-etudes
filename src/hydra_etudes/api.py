@@ -11,7 +11,9 @@ import asyncio
 import json
 import logging
 import mimetypes
+import threading
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -27,7 +29,7 @@ from hydra_etudes import __version__, ai_layer, validation
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.studio import DEMO_DIR, PROFILES_DIR, NetworkData, NetworkError
-from hydra_etudes.m11_etude_aep.studio import ETUDE_ROOT, network_contract
+from hydra_etudes.m11_etude_aep.studio import ETUDE_ROOT, network_contract, save_coordinates
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -140,9 +142,7 @@ def create_app(
     @app.get("/api/form")
     def get_form() -> JSONResponse:
         example = load_config("ui_fr")["ai"]["example"]
-        return JSONResponse(
-            {**form_contract(), "ai": {"example": example, **ai_layer.status()}}
-        )
+        return JSONResponse({**form_contract(), "ai": {"example": example, **ai_layer.status()}})
 
     @app.post("/api/describe")
     def post_describe(body: Description) -> JSONResponse:
@@ -250,6 +250,24 @@ def create_app(
     @app.get("/api/etude/{name}/network")
     def get_etude_network(name: str) -> JSONResponse:
         return JSONResponse(network_contract(name, etude_root))
+
+    coord_lock = threading.Lock()
+
+    @app.post("/api/etude/{name}/nodes_xy")
+    async def post_etude_nodes_xy(name: str, request: Request) -> JSONResponse:
+        """Nodes placed on the map -> <etude_root>/<name>/nodes_xy.csv. JSON only: a form or a
+        text/plain request of another site is refused (a JSON one needs a CORS preflight, never
+        granted here)."""
+        errors = load_config("ui_fr")["etude_aep"]["placement_errors"]
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            raise NetworkError(415, [errors["content_type"]])
+        try:
+            payload = json.loads(await request.body())
+        except (ValueError, UnicodeDecodeError):
+            raise NetworkError(422, [errors["body"]]) from None
+        with coord_lock:
+            out = save_coordinates(name, payload, etude_root, date.today().isoformat())
+        return JSONResponse(out)
 
     # only pages of this computer: a web site cannot reach the API through its own domain name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

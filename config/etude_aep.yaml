@@ -82,3 +82,11 @@ studio:
         attribution_url: "https://www.esri.com/"
     pressure_classes_m: [10.0, 30.0, 50.0, 80.0]   # upper bounds of the colour classes of the pipes (5 classes), pressure at the downstream node
     fit_padding_px: 40                             # margin around the nodes when the map is fitted to them
+    # Tool « Placer les nœuds » (spec_M11 §4): the user places the nodes on the map, the Studio writes
+    # data/real/<projet>/nodes_xy.csv (POST /api/etude/<projet>/nodes_xy). Display and input only: no result of
+    # the study depends on these positions.
+    placement:
+      earth_radius_m: 6371008.8      # mean radius of the Earth (IUGG, R1), haversine length of a drawn pipe
+      length_diff_warn_pct: 30.0     # |drawn length - length of the study| / length of the study above it: orange
+      placed_by_default: "studio"    # column placed_by of nodes_xy.csv when no name is given
+      placed_by_max_chars: 60

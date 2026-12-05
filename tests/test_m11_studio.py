@@ -1,6 +1,7 @@
 """M11 Studio view « Réseau – Schéma » (spec_M11 §4): layout of the tree by hand, view registered
 and served. The API data of the view: tests/test_m11_network.py (test_api_schema_view_data)."""
 
+import csv
 import http.client
 import json
 import re
@@ -163,7 +164,9 @@ def test_map_config_pinned_and_hashed():
     lf = MAP["leaflet"]
     assert re.fullmatch(r"\d+\.\d+\.\d+", lf["version"])
     for kind in ("js", "css"):
-        assert f"leaflet@{lf['version']}/" in lf[kind]["url"] and lf[kind]["url"].startswith("https://")
+        assert f"leaflet@{lf['version']}/" in lf[kind]["url"] and lf[kind]["url"].startswith(
+            "https://"
+        )
         assert re.fullmatch(r"sha(256|384|512)-[A-Za-z0-9+/]+={0,2}", lf[kind]["integrity"])
     assert len(lf["js"]["integrity"]) == len("sha256-") + 44
     osm = MAP["layers"][0]
@@ -184,7 +187,9 @@ def test_carte_registered_served_no_url(tmp_path):
     routes = re.findall(r'path: "(etude-chaamba-[a-z]+)"', app)
     assert routes == ["etude-chaamba-schema", "etude-chaamba-carte"]
     assert re.search(r'path: "etude-chaamba-carte",.*view: aepCarte, etude: "chaamba" }', app)
-    srv, thread, port = _serve(api.create_app(tmp_path, tmp_path / "validation", etude_root=tmp_path))
+    srv, thread, port = _serve(
+        api.create_app(tmp_path, tmp_path / "validation", etude_root=tmp_path)
+    )
     try:
         status, kind, body = _get(port, "/js/views/aepcarte.js")
     finally:
@@ -192,7 +197,9 @@ def test_carte_registered_served_no_url(tmp_path):
         thread.join(10)
     assert status == 200 and "javascript" in kind and body == CARTE.read_bytes()
     text = CARTE.read_text(encoding="utf-8")
-    assert not re.search(r"https?://|//[a-z0-9.-]+\.(org|com|net)|unpkg|openstreetmap|arcgis|sha256-", text, re.I)
+    assert not re.search(
+        r"https?://|//[a-z0-9.-]+\.(org|com|net)|unpkg|openstreetmap|arcgis|sha256-", text, re.I
+    )
     # integrity and crossOrigin are set on the elements that load Leaflet
     assert "integrity: cfg.js.integrity" in text and "integrity: cfg.css.integrity" in text
     assert 'crossOrigin: "anonymous"' in text
@@ -209,7 +216,7 @@ def test_carte_registered_served_no_url(tmp_path):
 
 @pytest.mark.parametrize("with_xy", [False, True])
 def test_carte_json(tmp_path, with_xy):
-    """meta.map = config studio.map + project area + texts; nodes without nodes_xy.csv: lat/lon None."""
+    """meta.map = config studio.map + project area + texts; without nodes_xy.csv: lat/lon None."""
     d = tmp_path / "chaamba"
     d.mkdir()
     (d / "nodes.csv").write_text(SYNTH_NODES, encoding="utf-8")
@@ -239,3 +246,227 @@ def test_carte_json(tmp_path, with_xy):
         assert xy == {"11": (35.95, 8.80), "1": (None, None), "2": (35.94, 8.82), "3": (None, None)}
     else:
         assert set(xy.values()) == {(None, None)}
+
+
+# ---- M4: tool « Placer les nœuds » (placement.py, POST /api/etude/<name>/nodes_xy) ----
+PLACEMENT = MAP["placement"]
+TEXTS_AEP = load_config("ui_fr")["etude_aep"]
+ERR = load_config("ui_fr")["etude_aep"]["placement_errors"]
+
+
+def test_haversine_by_hand():
+    """0.01° of latitude: d = R x 0.01 x pi / 180 = 6371008.8 x 1.74533e-4 = 1111.95 m.
+    0.01° of longitude on the equator: same 1111.95 m; at 60° N: x cos 60° = 555.97 m
+    (2 R asin(cos 60° sin 0.005°) = 555.97 m, the sphere and the flat formula agree at 1e-6)."""
+    from hydra_etudes.m11_etude_aep.placement import drawn_length, haversine_m
+
+    R = PLACEMENT["earth_radius_m"]
+    assert R == 6371008.8
+    assert haversine_m(35.0, 8.0, 35.01, 8.0, R) == pytest.approx(1111.95, rel=1e-5)
+    assert haversine_m(0.0, 8.0, 0.0, 8.01, R) == pytest.approx(1111.95, rel=1e-5)
+    assert haversine_m(60.0, 8.0, 60.0, 8.01, R) == pytest.approx(555.97, rel=1e-4)
+    assert haversine_m(35.0, 8.0, 35.0, 8.0, R) == 0.0
+    # pipe of 800 m drawn 1111.95 m: e = (1111.95 - 800) / 800 = +38.99 % > 30 -> orange
+    r, steps = drawn_length("7", (35.0, 8.0), (35.01, 8.0), 800.0, R, 30.0)
+    assert r.length_m == pytest.approx(1111.95, rel=1e-5)
+    assert r.diff_pct == pytest.approx(38.99, rel=REL) and r.warn
+    assert [s.id for s in steps] == ["M11.MAP.L.P7", "M11.MAP.DIFF.P7"]
+    assert all(s.check is None for s in steps) and steps[0].inputs["R"] == R
+    # 1000 m drawn 1111.95 m: +11.2 % -> not orange
+    r, _ = drawn_length("7", (35.0, 8.0), (35.01, 8.0), 1000.0, R, 30.0)
+    assert r.diff_pct == pytest.approx(11.195, rel=REL) and not r.warn
+
+
+def _project(tmp_path, xy=None):
+    d = tmp_path / "chaamba"
+    d.mkdir(exist_ok=True)
+    (d / "nodes.csv").write_text(SYNTH_NODES, encoding="utf-8")
+    (d / "pipes.csv").write_text(SYNTH_PIPES, encoding="utf-8")
+    if xy is not None:
+        (d / "nodes_xy.csv").write_text(xy, encoding="utf-8")
+    return d
+
+
+def _post(port, path, body, content_type="application/json"):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+    data = body if isinstance(body, bytes) else json.dumps(body).encode()
+    c.request("POST", path, body=data,
+              headers={"Host": f"127.0.0.1:{port}", "Content-Type": content_type})  # fmt: skip
+    r = c.getresponse()
+    out = r.status, json.loads(r.read())
+    c.close()
+    return out
+
+
+def test_post_nodes_xy_writes_then_get(tmp_path):
+    """Nodes 11 and 2 placed (1 and 3 not): the CSV has the 5 columns, the 2 rows in the order of
+    nodes.csv, placed_by and today's date; GET gives them back with the drawn length of no pipe
+    (11 and 2 are not joined by a pipe). A second POST that keeps 11 in place and moves 2 keeps
+    the row of 11 (its placed_by), adds 1: pipe 1 (11 -> 1, 1000 m) drawn 0.01° of latitude
+    = 1111.95 m -> +11.2 %, not orange; pipe 2 (1 -> 2, 500 m) drawn 0.01° = 1111.95 m ->
+    +122.4 %, orange."""
+    from datetime import date
+
+    d = _project(tmp_path)
+    srv, thread, port = _serve(api.create_app(tmp_path / "o", tmp_path / "v", etude_root=tmp_path))
+    try:
+        status, out = _post(
+            port,
+            "/api/etude/chaamba/nodes_xy",
+            {
+                "placed_by": "Amine B.",
+                "nodes": [
+                    {"node": "2", "lat": 35.93, "lon": 8.81},
+                    {"node": "11", "lat": 35.95, "lon": 8.8},
+                ],
+            },
+        )
+        assert status == 200, out
+        assert (out["written"], out["total"], out["file"]) == (2, 4, "nodes_xy.csv")
+        rows = list(csv.DictReader(open(d / "nodes_xy.csv", encoding="utf-8", newline="")))
+        today = date.today().isoformat()
+        assert list(rows[0]) == ["node", "lat", "lon", "placed_by", "date"]
+        assert rows == [
+            {"node": "11", "lat": "35.95", "lon": "8.8", "placed_by": "Amine B.", "date": today},
+            {"node": "2", "lat": "35.93", "lon": "8.81", "placed_by": "Amine B.", "date": today},
+        ]
+        assert not [p for p in d.iterdir() if p.suffix == ".tmp"]
+        _, _, body = _get(port, "/api/etude/chaamba/network")
+        net = json.loads(body)
+        xy = {n["id"]: (n["lat"], n["lon"]) for n in net["nodes"]}
+        assert xy == {"11": (35.95, 8.8), "1": (None, None), "2": (35.93, 8.81), "3": (None, None)}
+        assert all(p["drawn"] is None for p in net["pipes"])
+
+        status, out = _post(
+            port,
+            "/api/etude/chaamba/nodes_xy",
+            {
+                "nodes": [
+                    {"node": "11", "lat": 35.95, "lon": 8.8},
+                    {"node": "1", "lat": 35.96, "lon": 8.8},
+                    {"node": "2", "lat": 35.97, "lon": 8.8},
+                ]
+            },
+        )
+        assert status == 200, out
+        rows = {r["node"]: r for r in csv.DictReader(open(d / "nodes_xy.csv", encoding="utf-8"))}
+        assert rows["11"]["placed_by"] == "Amine B."
+        assert rows["1"]["placed_by"] == rows["2"]["placed_by"] == PLACEMENT["placed_by_default"]
+        _, _, body = _get(port, "/api/etude/chaamba/network")
+        net = json.loads(body)
+    finally:
+        srv.should_exit = True
+        thread.join(10)
+    pipes = {p["id"]: p["drawn"] for p in net["pipes"]}
+    assert pipes["1"]["length_m"] == pytest.approx(1111.95, rel=1e-4)
+    assert pipes["1"]["diff_pct"] == pytest.approx(11.195, rel=REL) and not pipes["1"]["warn"]
+    assert pipes["2"]["diff_pct"] == pytest.approx(122.39, rel=REL) and pipes["2"]["warn"]
+    assert pipes["3"] is None
+    s = net["steps"]["M11.MAP.DIFF.P2"]
+    assert s["value"] == pytest.approx(122.39, rel=REL) and s["check"] is None
+    assert net["meta"]["map"]["placement"] == PLACEMENT
+    # map steps have no check: the counts of the study do not change
+    assert net["meta"]["checks_ok"] + net["meta"]["checks_ko"] == sum(
+        1 for x in net["steps"].values() if x["check"] is not None
+    )
+
+
+def _n(node, lat=35.9, lon=8.8):
+    return {"node": node, "lat": lat, "lon": lon}
+
+
+NOT_NUMBER = [ERR["not_number"].format(node="2", key=k) for k in ("lat", "lon")]
+LAT_OUT = [ERR["out_of_range"].format(node="2", key="lat", lo=-90.0, hi=90.0)]
+LON_OUT = [ERR["out_of_range"].format(node="2", key="lon", lo=-180.0, hi=180.0)]
+REJECTED = [
+    ({"nodes": [_n("99")]}, [ERR["unknown_node"].format(node="99")]),
+    ({"nodes": [_n("2", lat=95.0)]}, LAT_OUT),
+    ({"nodes": [_n("2", lon=-181)]}, LON_OUT),
+    ({"nodes": [_n("2", lat="35.9", lon=True)]}, NOT_NUMBER),
+    ({"nodes": [_n("2"), _n("2", lat=35.8)]}, [ERR["duplicate_node"].format(node="2")]),
+    ({"nodes": []}, [ERR["empty"]]),
+    ({"nodes": "2"}, [ERR["body"]]),
+    ([1, 2], [ERR["body"]]),
+    ({"nodes": [_n("2")], "placed_by": "=cmd|' /C calc'!A0"},
+     [ERR["placed_by"].format(n=PLACEMENT["placed_by_max_chars"])]),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("body", "messages"), REJECTED)
+def test_post_nodes_xy_rejects(tmp_path, body, messages):
+    """French 422, nothing written (the old file stays as it was)."""
+    old = "node,lat,lon,placed_by,date\n11,35.95,8.8,x,2026-01-01\n"
+    d = _project(tmp_path, old)
+    srv, thread, port = _serve(api.create_app(tmp_path / "o", tmp_path / "v", etude_root=tmp_path))
+    try:
+        status, out = _post(port, "/api/etude/chaamba/nodes_xy", body)
+    finally:
+        srv.should_exit = True
+        thread.join(10)
+    assert (status, out["detail"]) == (422, messages)
+    assert (d / "nodes_xy.csv").read_text(encoding="utf-8") == old
+    assert sorted(p.name for p in d.iterdir()) == ["nodes.csv", "nodes_xy.csv", "pipes.csv"]
+
+
+def test_post_nodes_xy_other_refusals(tmp_path):
+    """Unknown project (404, nothing created), project without data (404), not JSON (415, a form of
+    another site), unreadable JSON (422). Never a file outside <root>/<project>/."""
+    ok = {"nodes": [{"node": "2", "lat": 35.9, "lon": 8.8}]}
+    srv, thread, port = _serve(api.create_app(tmp_path / "o", tmp_path / "v", etude_root=tmp_path))
+    try:
+        unknown = _post(port, "/api/etude/inconnu/nodes_xy", ok)
+        traversal = _post(port, "/api/etude/..%2Fchaamba/nodes_xy", ok)
+        missing = _post(port, "/api/etude/chaamba/nodes_xy", ok)
+        _project(tmp_path)
+        form = _post(port, "/api/etude/chaamba/nodes_xy", json.dumps(ok).encode(), "text/plain")
+        broken = _post(port, "/api/etude/chaamba/nodes_xy", b"{nodes:", "application/json")
+    finally:
+        srv.should_exit = True
+        thread.join(10)
+    assert unknown == (404, {"detail": [TEXTS_AEP["unknown_project"]], "commands": []})
+    assert traversal[0] in (404, 405)  # no route: the name never becomes a path
+    assert missing == (
+        404,
+        {"detail": [TEXTS_AEP["missing_data"].format(name="chaamba")], "commands": []},
+    )
+    assert form == (415, {"detail": [ERR["content_type"]], "commands": []})
+    assert broken == (422, {"detail": [ERR["body"]], "commands": []})
+    assert not (tmp_path / "chaamba" / "nodes_xy.csv").exists()
+    assert not (tmp_path / "inconnu").exists()
+
+
+def test_write_is_atomic(tmp_path, monkeypatch):
+    """A failure while replacing leaves the old file whole and no temporary file."""
+    import os
+
+    from hydra_etudes.m11_etude_aep import placement
+
+    path = tmp_path / "nodes_xy.csv"
+    path.write_text("old", encoding="utf-8")
+
+    def fail(*_):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(os, "replace", fail)
+    row = placement.Placed(node="1", lat=1.0, lon=2.0, placed_by="studio", date="2026-12-05")
+    with pytest.raises(PermissionError):
+        placement.write_coordinates(path, [row])
+    assert path.read_text(encoding="utf-8") == "old"
+    assert [p.name for p in tmp_path.iterdir()] == ["nodes_xy.csv"]
+
+
+def test_carte_placement_js_no_threshold_or_url():
+    """The view takes the threshold and the radius from meta.map.placement, the POST address is in
+    api.js only; texts from ui_fr.yaml (T.<key>)."""
+    text = CARTE.read_text(encoding="utf-8")
+    assert "P.length_diff_warn_pct" in text and "P.earth_radius_m" in text
+    assert not re.search(r"6371|/api/|\b30(\.0)? ?%", text)
+    assert re.search(r"warn: Math\.abs\(diff\) > P\.length_diff_warn_pct", text)
+    assert not re.search(r"Math\.abs\([^)]*\)\s*>\s*\d", text)
+    assert 'data-hook="place-nodes"' in text and "saveEtudeNodes(" in text
+    api_js = (JS / "api.js").read_text(encoding="utf-8")
+    assert "/nodes_xy`" in api_js and '"Content-Type": "application/json"' in api_js
+    css = (api.STUDIO_DIR / "css" / "app.css").read_text(encoding="utf-8")
+    assert re.search(
+        r"\.leaflet-control-layers input\.leaflet-control-layers-selector \{[^}]*width: 13px", css
+    )

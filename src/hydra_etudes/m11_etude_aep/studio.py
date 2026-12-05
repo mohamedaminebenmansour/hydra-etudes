@@ -12,7 +12,14 @@ from typing import Any
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.studio import NetworkError
 from hydra_etudes.m11_etude_aep.layout import tree_layout
-from hydra_etudes.m11_etude_aep.project import COORD_FILE, ProjectNetwork, run_network
+from hydra_etudes.m11_etude_aep.placement import (
+    check_placement,
+    drawn_lengths,
+    placed_rows,
+    read_placed,
+    write_coordinates,
+)
+from hydra_etudes.m11_etude_aep.project import COORD_FILE, ProjectNetwork, read_input, run_network
 from hydra_etudes.serialize import step_contract
 from hydra_etudes.trace import CalcStep
 from hydra_etudes.trace_links import input_links
@@ -52,7 +59,71 @@ def network_contract(name: str, etude_root: Path = ETUDE_ROOT) -> Json:
         raise NetworkError(422, [texts["invalid_data"].format(name=name, error=exc)]) from exc
     out = build(net, steps, cfg["projects"][name]["source"], cfg, texts["schema"])
     out["meta"]["map"] = map_contract(cfg, name, texts["carte"])
+    add_drawn_lengths(out, net, cfg["studio"]["map"]["placement"])
     return out
+
+
+def add_drawn_lengths(out: Json, net: ProjectNetwork, placement: Json) -> None:
+    """`pipes[].drawn` = haversine length between the placed ends vs the length of the study
+    (None when an end is not placed); its two steps join `steps` (no Check: display only)."""
+    drawn, steps = drawn_lengths(
+        net.input.pipes,
+        net.input.coords,
+        placement["earth_radius_m"],
+        placement["length_diff_warn_pct"],
+    )
+    for s in steps:
+        out["steps"][s.id] = step_contract(s, {}, s.title)
+    for p in out["pipes"]:
+        d = drawn.get(p["id"])
+        p["drawn"] = None if d is None else {
+            **d.model_dump(include={"length_m", "diff_pct", "warn"}),
+            "steps": [f"M11.MAP.L.P{p['id']}", f"M11.MAP.DIFF.P{p['id']}"],
+        }  # fmt: skip
+
+
+def save_coordinates(name: str, payload: Any, etude_root: Path, today: str) -> Json:
+    """POST /api/etude/<name>/nodes_xy: check the placed nodes, then write <etude_root>/<name>/
+    nodes_xy.csv atomically (only the nodes sent). `name` must be a project of the config: the
+    path is built here from it, nothing of the path comes from the client. NetworkError (French)."""
+    texts = load_config("ui_fr")["etude_aep"]
+    cfg = load_config("etude_aep")
+    if name not in cfg["projects"]:
+        raise NetworkError(404, [texts["unknown_project"]])
+    root = etude_root.resolve()
+    data_dir = (root / name).resolve()
+    if data_dir.parent != root:  # a project name is one folder below the root, nothing else
+        raise NetworkError(404, [texts["unknown_project"]])
+    try:
+        data = read_input(data_dir, cfg["projects"][name]["cases"])
+    except FileNotFoundError:
+        raise NetworkError(404, [texts["missing_data"].format(name=name)]) from None
+    except ValueError as exc:
+        raise NetworkError(422, [texts["invalid_data"].format(name=name, error=exc)]) from exc
+    placement = cfg["studio"]["map"]["placement"]
+    errors = texts["placement_errors"]
+    try:
+        rows, placed_by = check_placement(
+            payload,
+            [n.id for n in data.nodes],
+            errors,
+            placement["placed_by_default"],
+            placement["placed_by_max_chars"],
+        )
+    except ValueError as exc:
+        raise NetworkError(422, list(exc.args[0])) from None
+    path = data_dir / COORD_FILE
+    placed = placed_rows(rows, placed_by, today, read_placed(path))
+    try:
+        write_coordinates(path, placed)
+    except PermissionError:
+        raise NetworkError(409, [errors["locked"].format(file=COORD_FILE)]) from None
+    return {
+        "written": len(placed),
+        "total": len(data.nodes),
+        "file": COORD_FILE,
+        "message": errors["saved"].format(n=len(placed), total=len(data.nodes), file=COORD_FILE),
+    }
 
 
 def map_contract(cfg: Json, name: str, labels: Json) -> Json:
