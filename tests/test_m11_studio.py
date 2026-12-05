@@ -2,6 +2,7 @@
 and served. The API data of the view: tests/test_m11_network.py (test_api_schema_view_data)."""
 
 import http.client
+import json
 import re
 import threading
 import time
@@ -120,3 +121,121 @@ def test_view_registered_and_served(tmp_path):
     used = set(re.findall(r"\bT\.(\w+)", text))
     assert used and used <= set(labels), used - set(labels)
     assert set(labels["cases"]) == set(load_config("etude_aep")["projects"]["chaamba"]["cases"])
+
+
+# ---- M3: view « Réseau – Carte » (studio/js/views/aepcarte.js) ----
+CARTE = JS / "views" / "aepcarte.js"
+MAP = load_config("etude_aep")["studio"]["map"]
+SYNTH_NODES = (
+    "node,type,elev_m,demand_dyn_l_s,demand_stat_l_s\n"
+    "11,reservoir,770.00,,\n1,junction,760.00,0.000,0.000\n"
+    "2,junction,750.00,2.000,0.020\n3,junction,765.00,1.000,0.010\n"
+)
+SYNTH_PIPES = (
+    "pipe,from_node,to_node,length_m,diam_int_mm,hw_c\n"
+    "1,11,1,1000,90,120\n2,1,2,500,74,120\n3,1,3,200,51,120\n"
+)
+
+
+def _serve(app):
+    srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error"))
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    t0 = time.perf_counter()
+    while not srv.started:
+        assert thread.is_alive() and time.perf_counter() - t0 < 20
+        time.sleep(0.02)
+    return srv, thread, srv.servers[0].sockets[0].getsockname()[1]
+
+
+def _get(port, path):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+    c.request("GET", path, headers={"Host": f"127.0.0.1:{port}"})
+    r = c.getresponse()
+    out = r.status, r.getheader("content-type"), r.read()
+    c.close()
+    return out
+
+
+def test_map_config_pinned_and_hashed():
+    """Leaflet: pinned version in both URLs, SRI sha256 (base64 of 32 bytes = 44 characters);
+    OSM first with its attribution; every tile URL has the {z} {x} {y} placeholders."""
+    lf = MAP["leaflet"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", lf["version"])
+    for kind in ("js", "css"):
+        assert f"leaflet@{lf['version']}/" in lf[kind]["url"] and lf[kind]["url"].startswith("https://")
+        assert re.fullmatch(r"sha(256|384|512)-[A-Za-z0-9+/]+={0,2}", lf[kind]["integrity"])
+    assert len(lf["js"]["integrity"]) == len("sha256-") + 44
+    osm = MAP["layers"][0]
+    assert "openstreetmap" in osm["url"] and osm["attribution"] == "© contributeurs OpenStreetMap"
+    assert any("Esri" in layer["attribution"] for layer in MAP["layers"][1:])
+    for layer in MAP["layers"]:
+        assert all(k in layer["url"] for k in ("{z}", "{x}", "{y}")) and layer["attribution_url"]
+    assert MAP["pressure_classes_m"] == sorted(MAP["pressure_classes_m"])
+    area = load_config("etude_aep")["projects"]["chaamba"]["area"]
+    assert 30 < area["lat"] < 38 and 7 < area["lon"] < 12 and area["radius_m"] > 0  # Tunisia
+
+
+def test_carte_registered_served_no_url(tmp_path):
+    """Second entry of the « Étude Chaâmba » group; JS served; no address, tile server or library
+    name in the JS (they come from the config through the JSON); texts from ui_fr.yaml."""
+    app = (JS / "app.js").read_text(encoding="utf-8")
+    assert 'import * as aepCarte from "./views/aepcarte.js"' in app
+    routes = re.findall(r'path: "(etude-chaamba-[a-z]+)"', app)
+    assert routes == ["etude-chaamba-schema", "etude-chaamba-carte"]
+    assert re.search(r'path: "etude-chaamba-carte",.*view: aepCarte, etude: "chaamba" }', app)
+    srv, thread, port = _serve(api.create_app(tmp_path, tmp_path / "validation", etude_root=tmp_path))
+    try:
+        status, kind, body = _get(port, "/js/views/aepcarte.js")
+    finally:
+        srv.should_exit = True
+        thread.join(10)
+    assert status == 200 and "javascript" in kind and body == CARTE.read_bytes()
+    text = CARTE.read_text(encoding="utf-8")
+    assert not re.search(r"https?://|//[a-z0-9.-]+\.(org|com|net)|unpkg|openstreetmap|arcgis|sha256-", text, re.I)
+    # integrity and crossOrigin are set on the elements that load Leaflet
+    assert "integrity: cfg.js.integrity" in text and "integrity: cfg.css.integrity" in text
+    assert 'crossOrigin: "anonymous"' in text
+    # Leaflet is asked only inside the click handler of the button
+    assert text.count("loadLeaflet(cfg.leaflet)") == 1
+    click = text.index('show.addEventListener("click"')
+    assert click < text.index("loadLeaflet(cfg.leaflet)")
+    for value in re.findall(r"(?:inner|outer)HTML = (.{0,20})", text):
+        assert not (value.startswith("`") and "${" in value), value
+    labels = load_config("ui_fr")["etude_aep"]["carte"]
+    used = set(re.findall(r"\bT\.(\w+)", text))
+    assert used and used <= set(labels), used - set(labels)
+
+
+@pytest.mark.parametrize("with_xy", [False, True])
+def test_carte_json(tmp_path, with_xy):
+    """meta.map = config studio.map + project area + texts; nodes without nodes_xy.csv: lat/lon None."""
+    d = tmp_path / "chaamba"
+    d.mkdir()
+    (d / "nodes.csv").write_text(SYNTH_NODES, encoding="utf-8")
+    (d / "pipes.csv").write_text(SYNTH_PIPES, encoding="utf-8")
+    if with_xy:
+        (d / "nodes_xy.csv").write_text(
+            "node,lat,lon,placed_by,date\n11,35.95,8.80,test,2026-12-05\n2,35.94,8.82,test,2026-12-05\n",
+            encoding="utf-8",
+        )
+    srv, thread, port = _serve(api.create_app(tmp_path / "o", tmp_path / "v", etude_root=tmp_path))
+    try:
+        status, _, body = _get(port, "/api/etude/chaamba/network")
+    finally:
+        srv.should_exit = True
+        thread.join(10)
+
+    assert status == 200
+    data = json.loads(body)
+    meta = data["meta"]
+    cfg = load_config("etude_aep")
+    expected = {**MAP, "area": cfg["projects"]["chaamba"]["area"],
+                "labels": load_config("ui_fr")["etude_aep"]["carte"]}  # fmt: skip
+    assert meta["map"] == expected
+    assert meta["coordinates_available"] is with_xy and meta["coordinates_file"] == "nodes_xy.csv"
+    xy = {n["id"]: (n["lat"], n["lon"]) for n in data["nodes"]}
+    if with_xy:
+        assert xy == {"11": (35.95, 8.80), "1": (None, None), "2": (35.94, 8.82), "3": (None, None)}
+    else:
+        assert set(xy.values()) == {(None, None)}

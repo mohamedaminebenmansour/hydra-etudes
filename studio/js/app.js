@@ -4,6 +4,7 @@ import { getForm } from "./api.js";
 import { STATUS, duration, html, number } from "./format.js";
 import { initInspector } from "./inspector.js";
 import { onStudy, state } from "./state.js";
+import * as aepCarte from "./views/aepcarte.js";
 import * as aepSchema from "./views/aepschema.js";
 import * as checks from "./views/checks.js";
 import * as deliverables from "./views/deliverables.js";
@@ -51,6 +52,7 @@ const ROUTES = [
   { path: "carte", name: "Carte", view: netMap, network: [] },
   { path: "livrables-reseau", name: "Livrables réseau", view: netFiles, network: [] },
   { path: "etude-chaamba-schema", name: "Réseau – Schéma", view: aepSchema, etude: "chaamba", group: "Étude Chaâmba" },
+  { path: "etude-chaamba-carte", name: "Réseau – Carte", view: aepCarte, etude: "chaamba" },
 ];
 
 const $ = (id) => document.getElementById(id);

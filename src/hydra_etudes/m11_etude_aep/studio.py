@@ -50,7 +50,15 @@ def network_contract(name: str, etude_root: Path = ETUDE_ROOT) -> Json:
         raise NetworkError(404, [texts["missing_data"].format(name=name)]) from None
     except ValueError as exc:
         raise NetworkError(422, [texts["invalid_data"].format(name=name, error=exc)]) from exc
-    return build(net, steps, cfg["projects"][name]["source"], cfg, texts["schema"])
+    out = build(net, steps, cfg["projects"][name]["source"], cfg, texts["schema"])
+    out["meta"]["map"] = map_contract(cfg, name, texts["carte"])
+    return out
+
+
+def map_contract(cfg: Json, name: str, labels: Json) -> Json:
+    """Settings of the view « Réseau – Carte » (config etude_aep `studio.map`, project `area`):
+    Leaflet (pinned version + SRI), background layers, pressure classes, area of the project."""
+    return {**cfg["studio"]["map"], "area": cfg["projects"][name].get("area"), "labels": labels}
 
 
 def _cases(net: ProjectNetwork, get: Any) -> Json:

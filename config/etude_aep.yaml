@@ -35,6 +35,15 @@ projects:
     # internal diameter (mm) -> DE (mm): project.yaml distribution.internal_diameter_mapping_mm
     # (deduced in the study: the lengths per DE match exactly)
     de_from_internal_mm: {90: 110, 74: 90, 64: 75, 51: 63}
+    # Area of the project on the map « Réseau – Carte » while data/real/chaamba/nodes_xy.csv is missing.
+    # approximatif, à confirmer: centre of the délégation de Dahmani (gouvernorat du Kef), the secteur Zouarine
+    # itself is not located here; radius = a circle wide enough to contain the sector. Display only.
+    area:
+      label: "Secteur Zouarine, délégation Dahmani, gouvernorat du Kef, Tunisie"
+      lat: 35.94                   # approximatif, à confirmer
+      lon: 8.83                    # approximatif, à confirmer
+      radius_m: 8000.0             # approximatif, à confirmer
+      zoom: 11
     cases:
       dynamic:
         title: "Cas dynamique (bornes fontaines à 0,5 L/s simultanément, coefficient de pointe 1)"
@@ -50,3 +59,26 @@ studio:
   velocity_classes_m_s: [0.3, 0.6, 1.0, 1.5]   # upper bounds of the colour classes of the pipes (5 classes)
   line_width_px_per_mm_de: 0.07                # line width of a pipe = DE (mm) x this factor (110 -> 7.7 px)
   min_edge_share: 0.1                          # each pipe takes at least this share of the width (short pipes readable)
+  # Studio view « Réseau – Carte » (spec_M11 §4): nothing is asked to the internet before the click on the button
+  # (owner's rule, PROGRESS « Carte »). Leaflet from the CDN at a pinned version, checked by the browser (SRI:
+  # sha256 of the files, computed on 2026-12-05 from the downloaded files = the hashes published on leafletjs.com).
+  map:
+    leaflet:
+      version: "1.9.4"
+      js: {url: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", integrity: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="}
+      css: {url: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", integrity: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="}
+    # Background layers, the first one is shown at the opening. Tile policies: operations.osmfoundation.org/policies/tiles
+    # (attribution, light use, no bulk download); Esri World Imagery: viewing only, attribution required.
+    layers:
+      - name: "Plan (OpenStreetMap)"
+        url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        max_zoom: 19
+        attribution: "© contributeurs OpenStreetMap"
+        attribution_url: "https://www.openstreetmap.org/copyright"
+      - name: "Satellite (Esri World Imagery)"
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        max_zoom: 19
+        attribution: "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+        attribution_url: "https://www.esri.com/"
+    pressure_classes_m: [10.0, 30.0, 50.0, 80.0]   # upper bounds of the colour classes of the pipes (5 classes), pressure at the downstream node
+    fit_padding_px: 40                             # margin around the nodes when the map is fitted to them

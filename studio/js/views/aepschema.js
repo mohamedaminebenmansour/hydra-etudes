@@ -21,7 +21,7 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => values[k] ??
 const m2 = (x) => number(x, 2);
 
 /** Case shown and helpers of the data: the same rules as the checks of the engine. */
-function model(d, scase) {
+export function model(d, scase) {
   const T = d.meta.labels;
   const limits = d.meta.display.pressure_limits[scase];
   const nodes = new Map(d.nodes.map((n) => [n.id, n]));
@@ -131,7 +131,7 @@ function legends(d, m) {
 }
 
 /** Steps of a node or a pipe, for the case shown (the DE / PN of a pipe belong to no case). */
-function inspect(d, m, target) {
+export function inspect(d, m, target) {
   const { T, scase } = m;
   const node = target.dataset.node;
   const item = node ? m.nodes.get(node) : d.pipes.find((p) => p.id === target.dataset.pipe);
