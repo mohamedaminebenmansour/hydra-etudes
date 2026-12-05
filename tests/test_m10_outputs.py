@@ -13,7 +13,7 @@ import pytest
 from hydra_etudes.__main__ import main
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau import drawing
-from hydra_etudes.m10_reseau.bundle import number, substituted
+from hydra_etudes.m10_reseau.bundle import failures, number, substituted, verdict
 from hydra_etudes.m10_reseau.note import annex_groups
 from hydra_etudes.m10_reseau.outputs import folder_name, run_outputs
 from hydra_etudes.trace import step
@@ -69,6 +69,31 @@ def _texts(doc, sheet=None):
     pitch = w + DCFG["sheet_gap"]
     return [t for t in doc.modelspace().query("TEXT")
             if sheet is None or sheet * pitch <= t.dxf.insert.x <= sheet * pitch + w]  # fmt: skip
+
+
+def test_verdict_of_a_part_of_a_pipe_and_of_two_classes(tmp_path):
+    """Nothing fails on the part that was read: the verdict still says that a part is missing. Two
+    PN on the drawing: the failed checks of the envelope are named."""
+    path = tmp_path / "part.csv"
+    path.write_text(_csv(), encoding="utf-8")
+    meta = path.with_name("part.meta.json")
+    meta.write_text(json.dumps(META), encoding="utf-8")
+    b = run_outputs(path, tmp_path, {"H0_m_ngt": 150}).bundle
+    assert not b.failed
+    assert verdict(b).startswith("Toutes les vérifications") and "INCOMPLET" in verdict(b)
+
+    pipes = [{"DE_mm": 110.0, "PN_bar": 10.0}, {"DE_mm": 110.0, "PN_bar": 16.0}]
+    two = META | {"status": "ok", "DE_mm": None, "PN_bar": None, "pipes": pipes}
+    meta.write_text(json.dumps(two), encoding="utf-8")
+    # end at 118 m, H0 = 133 m, Q = 6 L/s, L = 900 m. dH = 6.42 m in PN 10 (Di 96.8 mm) -> 8.58 m;
+    # 9.13 m in PN 16 (Di 90.0 mm) -> 5.87 m, limit 10 m: both fail, each is named
+    out = run_outputs(path, tmp_path, {"H0_m_ngt": 133, "Q_l_s": 6})
+    texts = [t for t in failures(out.bundle) if t.startswith("Pression de service")]
+    assert "8.58" in texts[0] and "5.87" in texts[1]
+    assert len(texts) == 2 and "enveloppe" not in texts[0] and "enveloppe" in texts[1]
+    assert "INCOMPLET" not in verdict(out.bundle)
+    names = openpyxl.load_workbook(out.files["workbook"]).sheetnames
+    assert {"Profil_NOM", "Profil_NOM_ENV"} <= set(names)
 
 
 # Sheets and reference levels ------------------------------------------------------------

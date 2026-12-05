@@ -244,3 +244,14 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. `import-dxf` was tried on generated drawings only: layer and attribute names are guesses until a real Covadis DXF is read.
   2. EPSG 22391 (Nord Tunisie) is the onshore system; 22332 is registered for offshore Tunisia. Map accuracy is about 14 m.
   3. The map draws the route offline; OpenStreetmap tiles are requested only after a click. *.dxf and *.dwg are now gitignored.
+
+## R8: final review and report
+- Status: GREEN (0 fix attempts)
+- Tests: 657 passed; copy without private data: 641 passed, 16 skipped | Validation: PASS, 0 exact RED; ref_05 33/33, ref_06 12/12
+- Demo: 119 checks, 0 fail (unchanged) | reseau PL-07: 20 sheets, 1 check of 9 fails (cavitation) | reseau-batch: 30 calculated, 0 crashed
+- Files: docs/RUN_REPORT_RESEAU.md, src/hydra_etudes/m10_reseau/{scenarios,bundle,workbook}.py, config/network_outputs.yaml,
+  tests/test_m10_{hydraulics,outputs}.py, docs/PROGRESS.md
+- Summary:
+  1. Two defects fixed: pipes with two printed PN now also get an envelope calculation (3 profiles); an incomplete profile no longer reads as fully verified.
+  2. The sub-agent recalculated PL-07 with a separate script that does not use the engine: same values.
+  3. All H0, Q and closure times are DEMO. The questions for the owner are in RUN_REPORT_RESEAU.md section 8.

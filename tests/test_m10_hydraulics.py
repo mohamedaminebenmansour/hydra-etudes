@@ -289,6 +289,44 @@ def test_no_meta_several_pn_and_incomplete(scfg):
     assert r.warnings[0] == "Lecture du plan : 2 planches" and "INCOMPLET" in r.warnings[1]
 
 
+def test_several_pn_are_checked_with_the_thick_wall_too(tmp_path):
+    """DE 90, PN 10 and PN 16 printed, Q = 3 L/s, L = 1500 m. Where the PN 16 is laid, Di = 73.6 mm
+    and not 79.2 mm: the pressure at the end and the surge are worse than with the PN 10 alone."""
+    meta = META | {"DE_mm": None, "PN_bar": None, "status": "à vérifier",
+                   "pipes": [{"DE_mm": 90.0, "PN_bar": 10.0}, {"DE_mm": 90.0, "PN_bar": 16.0}]}
+    (tmp_path / "mixte.csv").write_text(VALLEY, encoding="utf-8")
+    (tmp_path / "mixte.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    # PN 10: V = 0.609 m/s, Re = 47750, f = 0.02154, J = 5.141 m/km, dH = 1.05 x 7.71 = 8.10 m
+    # PN 16: V = 0.705 m/s, Re = 51380, f = 0.02125, J = 7.318 m/km, dH = 1.05 x 10.98 = 11.53 m
+    # H0 = 100: end at 80 m -> 11.90 m (>= 10: passes) and 8.47 m (< 10: fails)
+    given = {"H0_m_ngt": 110, "Q_l_s": 3}
+    st, steps = scenarios.run_profile(tmp_path / "mixte.csv", given, inp_dir=tmp_path)
+    Trace().add(*steps)  # unique ids
+    thin, thick = st.results
+    assert (thin.scenario.id, thick.scenario.id) == ("NOM", "NOM_ENV")
+    assert (thin.Di_mm, thick.Di_mm) == (pytest.approx(79.2), pytest.approx(73.6))
+    assert thin.dH_total_m == pytest.approx(8.10, rel=0.01)
+    assert thick.dH_total_m == pytest.approx(11.53, rel=0.01)
+    assert thin.PN_limit_bar == thick.PN_limit_bar == 10  # the limit stays the one of the PN 10
+    # surge: a V / g with a = 269 m/s (e = 5.4 mm) and 341 m/s (e = 8.2 mm), limit 1.25 x 10 bar
+    a, b = st.water_hammer
+    assert a.dH_m == pytest.approx(269.3 * 0.609 / 9.81, rel=0.01)
+    assert b.dH_m == pytest.approx(340.7 * 0.705 / 9.81, rel=0.01)
+    assert next(c for c in b.classes if c.adopted).limit_bar == pytest.approx(12.5)
+    assert set(st.epanet) == {"NOM", "NOM_ENV"} and all(c.ok for c in st.epanet.values())
+    assert [p.name for p in tmp_path.glob("*.inp")] == ["mixte_NOM.inp"]
+    assert any("sous-estimés" in t for t in st.quantities.remarks)
+
+    st, _ = scenarios.run_profile(tmp_path / "mixte.csv", given | {"H0_m_ngt": 100}, epanet=False)
+    assert "M10.HYD.NOM.check_P_service.P4" not in st.results[0].failed
+    assert st.results[0].P_dyn_end_m == pytest.approx(11.90, rel=0.01)
+    assert "M10.HYD.NOM_ENV.check_P_service.P4" in st.results[1].failed
+    assert st.results[1].P_dyn_end_m == pytest.approx(8.47, rel=0.01)
+    # one PN, or a PN given by the user: no envelope
+    st, _ = scenarios.run_profile(tmp_path / "mixte.csv", given | {"PN_bar": 10}, epanet=False)
+    assert len(st.results) == 1 and st.resolved.envelopes == []
+
+
 def test_run_profile_file(tmp_path):
     (tmp_path / "essai.csv").write_text(VALLEY, encoding="utf-8")
     (tmp_path / "essai.meta.json").write_text(json.dumps(META), encoding="utf-8")

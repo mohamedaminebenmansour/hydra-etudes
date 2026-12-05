@@ -88,12 +88,14 @@ def _summary(b: NetworkBundle, wb: Workbook) -> None:
         ("Perte de charge totale", res.dH_total_m, "m", f"formule retenue : {res.method}"),
         ("Pression statique maximale", res.P_stat_max_bar, "bar", f"point {res.P_stat_max_point}"),
         ("Pression dynamique minimale", res.P_dyn_min_m, "m", f"point {res.P_dyn_min_point}"),
-        ("H0 minimal pour ce débit", res.H0_required_m, "m NGT", "pressions minimales"),
+        ("H0 minimal pour ce débit", max(r.H0_required_m for r in st.results), "m NGT",
+         "pressions minimales"),
         ("H0 maximal", res.H0_allowed_m, "m NGT", "PN du tube"),
         *(
             ("Temps de fermeture minimal de la vanne", w.T_min_s if w.T_min_s is not None
-             else "aucun ne suffit", "s", "Michaud, fermeture linéaire ; 0 = pas de minimum")
-            for w in st.water_hammer
+             else "aucun ne suffit", "s", "Michaud, fermeture linéaire ; 0 = pas de minimum"
+             + (f" ; {r.scenario.title}" if len(st.results) > 1 else ""))
+            for r, w in zip(st.results, st.water_hammer, strict=True)
         ),
         ("Ventouses proposées", q.n_ventouses, "u", st.equipment.comparison_text),
         ("Vidanges proposées", q.n_vidanges, "u", ""),

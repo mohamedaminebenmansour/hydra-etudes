@@ -133,6 +133,7 @@ drawing:
     incomplete: "PROFIL INCOMPLET : la suite de la conduite n'a pas été lue"
     all_ok: "Toutes les vérifications sont satisfaites"
     with_demo: " avec les valeurs DEMO, à confirmer"
+    read_part: " – sur la partie lue seulement (profil INCOMPLET)"
     failed: "{n} VÉRIFICATION(S) NON SATISFAITE(S)"
     see_note: "Voir la note de calcul."
   legend:                          # key of the symbol or of the line, label

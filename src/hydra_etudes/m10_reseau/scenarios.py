@@ -66,19 +66,21 @@ class ResolvedPipe(BaseModel):
     pipe: Pipe
     values: dict[str, Sourced]  # keys of UNITS (Hs_m_ngt, T_ferm_s only if given)
     scenarios: list[Scenario]
+    # Several PN printed on the drawing: `pipe` = the smallest one, and one envelope per higher PN
+    envelopes: list[Pipe] = []
     incomplete: bool  # the drawing was not read to its end
     rock_pk_m: list[tuple[float, float]] | None = None  # rocky stretches; None = not known
     warnings: list[str]
 
 
 class ProfileStudy(BaseModel):
-    """One profile file: geometry, hydraulics and water hammer (one result per scenario), slopes,
-    cover, equipment, quantities with DEMO prices."""
+    """One profile file: geometry, hydraulics and water hammer (one result per scenario, then one
+    per scenario and envelope pipe), slopes, cover, equipment, quantities with DEMO prices."""
 
     profile: Profile
     geometry: ProfileGeometry
     resolved: ResolvedPipe
-    results: list[HydraulicsResult]
+    results: list[HydraulicsResult]  # the first ones: `resolved.scenarios` with `resolved.pipe`
     epanet: dict[str, Any]  # scenario id -> epanet.CrossCheck; empty if not asked
     slopes: SlopeResult
     equipment: EquipmentResult  # compared with the equipment read on the drawing, if any
@@ -90,6 +92,14 @@ def is_open_structure(name: str, cfg: Mapping[str, Any]) -> bool:
     """'BC2' or 'RSE 50m3' -> True; 'OSS-12', 'P14' -> False."""
     first = re.match(r"\s*([A-Za-z]+)", name)
     return first is not None and first[1].upper() in cfg["open_structures"]
+
+
+def envelope(pipe: Pipe, thick: Pipe) -> Pipe:
+    """Worst case where the limit between two printed classes is not known: wall of the higher PN
+    (smaller Di: more head loss, higher velocity and celerity), limit of the lower PN."""
+    return thick.model_copy(update={
+        "PN_bar": pipe.PN_bar, "series": f"paroi {thick.series}, limite du PN {pipe.PN_bar:g}",
+    })  # fmt: skip
 
 
 def resolve(
@@ -135,6 +145,7 @@ def resolve(
             put(key, float(v["value"]), v["origin"])
 
     # DE and PN -------------------------------------------------------------------
+    higher: list[float] = []  # PN printed on the drawing above the one that is adopted
     for key, title in (("DE_mm", "Diamètre extérieur"), ("PN_bar", "Classe de pression")):
         printed = sorted({p[key] for p in meta.get("pipes", []) if p.get(key) is not None})
         if key in values:
@@ -142,15 +153,24 @@ def resolve(
         elif meta.get(key) is not None:
             put(key, float(meta[key]), "plan")
         elif printed:
-            # several pipes on the drawing: the smallest value is the safe one for the PN check
+            # several pipes on the drawing: the smallest value is safe for the PN check only,
+            # the thicker wall of a higher PN is the worst one for the other checks (`envelope`)
             detail = "valeurs imprimées : " + ", ".join(f"{v:g}" for v in printed)
             if len(printed) > 1:
                 detail += " ; la plus petite est appliquée à tout le tracé"
+                if key == "PN_bar":
+                    higher = printed[1:]
+                    detail += ", et un calcul enveloppe est ajouté avec la paroi de la plus grande"
             put(key, float(printed[0]), "plan", detail)
         else:
             put(key, float(defaults[key]), "demo", "absent du plan ou plan non lu")
         record(key, title)
     pipe, pipe_steps = pipes.select(values["DE_mm"].value, PN_bar=values["PN_bar"].value)
+    envelopes = []
+    for pn in higher[-1:]:  # the highest PN has the smallest Di: it covers the others
+        thick, s = pipes.select(values["DE_mm"].value, PN_bar=pn)
+        envelopes.append(envelope(pipe, thick))
+        pipe_steps = [*pipe_steps, *s]
 
     # Q, H0, Hs -------------------------------------------------------------------
     if "Q_l_s" in values:
@@ -218,8 +238,8 @@ def resolve(
             note=note,
         ))  # fmt: skip
     resolved = ResolvedPipe(
-        name=name, pipe=pipe, values=values, scenarios=scenarios, incomplete=incomplete,
-        rock_pk_m=rock, warnings=warnings,
+        name=name, pipe=pipe, values=values, scenarios=scenarios, envelopes=envelopes,
+        incomplete=incomplete, rock_pk_m=rock, warnings=warnings,
     )  # fmt: skip
     return resolved, rec.steps + pipe_steps
 
@@ -251,12 +271,21 @@ def run_profile(
     results: list[HydraulicsResult] = []
     surges: list[WaterHammerResult] = []
     checks: dict[str, Any] = {}
-    for scenario in resolved.scenarios:
-        res, s = hydraulics.run(profile, resolved.pipe, scenario)
+    cases = [(resolved.pipe, scenario) for scenario in resolved.scenarios]
+    cases += [
+        (p, scenario.model_copy(update={
+            "id": f"{scenario.id}_ENV", "title": f"{scenario.title}, enveloppe : {p.series}",
+            "note": f"{scenario.note} ; enveloppe : {p.designation}, la limite entre les classes "
+            "imprimées n'est pas lue sur le plan",
+        }))
+        for p in resolved.envelopes for scenario in resolved.scenarios
+    ]  # fmt: skip
+    for pipe, scenario in cases:
+        res, s = hydraulics.run(profile, pipe, scenario)
         results.append(res)
         steps += s
         wh, s = water_hammer.run(
-            profile, resolved.pipe, res,
+            profile, pipe, res,
             closure_time_s=closure.value if closure else None,
             closure_note=closure.text if closure else "", upstream_open=upstream_open,
         )  # fmt: skip
@@ -265,8 +294,8 @@ def run_profile(
         if epanet or inp_dir is not None:
             from hydra_etudes.m10_reseau import epanet as epa  # wntr is slow to import
 
-            wn = epa.build(res, resolved.pipe)
-            if inp_dir is not None:
+            wn = epa.build(res, pipe)
+            if inp_dir is not None and pipe is resolved.pipe:
                 epa.write_inp(wn, Path(inp_dir) / f"{path.stem}_{scenario.id}.inp")
             if epanet:
                 checks[scenario.id], s = epa.cross_check(wn, res)
@@ -278,6 +307,12 @@ def run_profile(
     warnings = []
     if resolved.incomplete:
         warnings.append("Profil INCOMPLET : quantités de la longueur lue seulement")
+    if resolved.envelopes:
+        warnings.append(
+            f"Plusieurs PN imprimés sur le plan : tout le tube est compté en PN "
+            f"{resolved.pipe.PN_bar:g}, la masse et le prix sont sous-estimés là où le PN est plus "
+            "élevé"
+        )
     failed = [i for r in (*results, *surges) for i in r.failed]
     if failed:
         warnings.append(

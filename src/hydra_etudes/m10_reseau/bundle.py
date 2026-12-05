@@ -149,8 +149,16 @@ def check_numbers(s: CalcStep) -> str:
 
 def failures(b: NetworkBundle) -> list[str]:
     """One sentence per failed check; the water hammer ones give the closure time."""
-    out = [f"{s.title} : NON VÉRIFIÉ. {check_numbers(s)}" for s in b.failed]
-    out += [closure_text(b, i) for i, w in enumerate(b.study.water_hammer) if not w.ok]
+    first = b.study.resolved.scenarios[0].id
+    titles = {f".{r.scenario.id}.": f" ({r.scenario.title})" for r in b.study.results
+              if r.scenario.id != first}  # fmt: skip
+
+    def case(step_id: str) -> str:
+        return next((t for key, t in titles.items() if key in step_id), "")
+
+    out = [f"{s.title}{case(s.id)} : NON VÉRIFIÉ. {check_numbers(s)}" for s in b.failed]
+    out += [closure_text(b, i) + case(f".{w.scenario_id}.")
+            for i, w in enumerate(b.study.water_hammer) if not w.ok]  # fmt: skip
     return out
 
 
@@ -172,11 +180,13 @@ def closure_text(b: NetworkBundle, i: int) -> str:
 
 
 def verdict(b: NetworkBundle) -> str:
+    """A pipe that is not read to its end is never announced as entirely satisfactory."""
     n, total = len(b.failed), len(b.trace.checks())
     texts = b.cfg["drawing"]["texts"]
+    part = texts["read_part"] if b.study.resolved.incomplete else ""
     if n:
-        return f"{texts['failed'].format(n=n)} sur {total}"
-    return f"{texts['all_ok']} ({total}){texts['with_demo'] if b.demo_head else ''}"
+        return f"{texts['failed'].format(n=n)} sur {total}{part}"
+    return f"{texts['all_ok']} ({total}){texts['with_demo'] if b.demo_head else ''}{part}"
 
 
 def input_rows(b: NetworkBundle) -> list[tuple[str, float, str, str, str]]:
