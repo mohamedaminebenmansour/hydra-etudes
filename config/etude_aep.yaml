@@ -44,3 +44,9 @@ projects:
         title: "Cas statique (coefficient 0,01 : niveau du réservoir partout)"
         demand_column: demand_stat_l_s
         reservoir_head_m: 776.49   # project.yaml / annex: HGL at the reservoir node 11, static case
+
+# Studio view « Réseau – Schéma » (spec_M11 §4): display only, no result depends on it
+studio:
+  velocity_classes_m_s: [0.3, 0.6, 1.0, 1.5]   # upper bounds of the colour classes of the pipes (5 classes)
+  line_width_px_per_mm_de: 0.07                # line width of a pipe = DE (mm) x this factor (110 -> 7.7 px)
+  min_edge_share: 0.1                          # each pipe takes at least this share of the width (short pipes readable)

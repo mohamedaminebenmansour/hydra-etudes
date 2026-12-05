@@ -4,6 +4,7 @@ import { getForm } from "./api.js";
 import { STATUS, duration, html, number } from "./format.js";
 import { initInspector } from "./inspector.js";
 import { onStudy, state } from "./state.js";
+import * as aepSchema from "./views/aepschema.js";
 import * as checks from "./views/checks.js";
 import * as deliverables from "./views/deliverables.js";
 import * as epanet from "./views/epanet.js";
@@ -27,7 +28,8 @@ import * as structure from "./views/structure.js";
 import * as validation from "./views/validation.js";
 
 // steps of the sidebar; `modules` = engine modules summed up by the status dot. `network` = a view of the pipe
-// profiles, independent of the study of the tank: step ids whose checks are summed up (empty: no check)
+// profiles, independent of the study of the tank: step ids whose checks are summed up (empty: no check).
+// `etude` = a view of an AEP study (config/etude_aep.yaml `projects`), independent of the tank too
 const ROUTES = [
   { path: "projet", name: "Projet", view: project },
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
@@ -48,6 +50,7 @@ const ROUTES = [
   { path: "coup-de-belier", name: "Coup de bélier", view: netHammer, network: ["M10.WH."] },
   { path: "carte", name: "Carte", view: netMap, network: [] },
   { path: "livrables-reseau", name: "Livrables réseau", view: netFiles, network: [] },
+  { path: "etude-chaamba-schema", name: "Réseau – Schéma", view: aepSchema, etude: "chaamba", group: "Étude Chaâmba" },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +59,12 @@ let leave = null; // cleanup of the current view
 let current = null;
 
 function stepStatus(route) {
+  if (route.etude) {
+    const checks = state.etude?.meta.project === route.etude ? Object.values(state.etude.steps).filter((s) => s.check) : [];
+    if (!checks.length) return null;
+    const ok = checks.filter((s) => s.check.ok).length;
+    return { status: ok < checks.length ? "error" : "ok", count: `${ok}/${checks.length}` };
+  }
   if (route.network) {
     const checks = (state.network?.steps ?? []).filter((s) => s.check && route.network.some((p) => s.id.startsWith(p)));
     if (!checks.length) return null;
@@ -110,7 +119,7 @@ function navigate() {
   document.title = `${route.title ?? route.name} – Hydra Studio`;
   drawStepper();
   main.className = `view-${route.path}`;
-  if (route.view !== project && !route.network && !state.study) {
+  if (route.view !== project && !route.network && !route.etude && !state.study) {
     main.innerHTML = html`
       <h1 tabindex="-1">${route.title ?? route.name}</h1>
       <div class="card empty">

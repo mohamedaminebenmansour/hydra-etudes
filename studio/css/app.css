@@ -828,3 +828,43 @@ body.presenting.inspecting { grid-template: 1fr / minmax(0, 1fr) 400px; grid-tem
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .run-bar::after { width: 100%; }
 }
+
+/* Étude AEP, réseau – schéma (views/aepschema.js) */
+:root { --demand: #0f766e; --node-none: #69727c; }
+.aep-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-bottom: var(--s2); }
+.aep-bar .label { font-weight: 600; }
+.aep-bar .hint { margin: 0; }
+.aep-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: var(--s2); }
+.aep-box { overflow-x: auto; margin: var(--s1) 0; }
+.aep-schema { display: block; }
+.aep-schema text { font: 11px var(--font); dominant-baseline: central; text-anchor: middle; }
+.aep-schema .pipe { fill: none; stroke: color-mix(in srgb, var(--velocity-high) var(--k), var(--velocity-low)); stroke-linejoin: round; }
+.aep-schema .hit { fill: none; stroke: transparent; stroke-width: 16px; pointer-events: stroke; }
+.aep-schema .pipe-label { font: 11px var(--mono); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.aep-schema [role="button"] { cursor: pointer; }
+.aep-schema [role="button"]:focus { outline: none; }
+.aep-schema .pipe-item:is(:hover, :focus-visible) .pipe { filter: drop-shadow(0 0 2px var(--accent)); }
+.aep-schema .node-box { fill: var(--node-none); }
+.aep-schema .demand .node-box { fill: var(--demand); }
+.aep-schema .reservoir .node-box { fill: var(--water); }
+.aep-schema .node-badge { fill: var(--surface); }
+.aep-schema .bad .node-badge { fill: var(--error); }
+.aep-schema .node-id { font-weight: 650; fill: #fff; }
+.aep-schema .node-p { font: 600 11px var(--mono); fill: var(--ink); }
+.aep-schema .bad .node-p { fill: #fff; }
+.aep-schema .node-item:is(:hover, :focus-visible) .node-box { stroke: var(--accent); stroke-width: 3px; }
+.aep-legends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
+.aep-legends .label { margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.aep-legends .legend { flex-direction: column; }
+.legend i.n-reservoir { background: var(--water); }
+.legend i.n-demand { background: var(--demand); }
+.legend i.n-none { background: var(--node-none); }
+.legend i.n-bad { background: var(--error); }
+.legend i.velocity { height: 5px; vertical-align: 2px; background: color-mix(in srgb, var(--velocity-high) var(--k), var(--velocity-low)); }
+.de-sample { margin-right: 6px; vertical-align: middle; stroke: var(--ink); }
+.aep-source { margin-top: var(--s1); }
+.step-list { padding: 0; list-style: none; }
+.step-list > li { padding: var(--s1) 0 var(--s2); border-bottom: 1px solid var(--line); }
+.step-list h3 { margin-top: var(--s1); color: var(--ink); }
+.step-list .result { font-size: 20px; line-height: 28px; }
+.step-list .formula { margin: 4px 0; }

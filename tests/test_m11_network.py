@@ -278,6 +278,37 @@ def test_api_network(ports, roots):
     assert s["check"]["ok"] and s["links"].get("H") == "M11.NET.dynamic.H.N2"
 
 
+def test_api_schema_view_data(ports):
+    """Data of the Studio view « Réseau – Schéma »: places (layout.py, by hand in
+    test_m11_studio.py), limits and classes from the config, texts from ui_fr.yaml.
+    Pipes 1000 / 500 / 200 m, 2 levels: k = 1 / 1500 -> x(1) = 2/3, x(2) = 1, x(3) = 0.8."""
+    _, d = ask(ports[0], "/api/etude/chaamba/network")
+    meta = d["meta"]
+    assert meta["labels"] == load_config("ui_fr")["etude_aep"]["schema"]
+    assert meta["display"] == {
+        "pressure_limits": {
+            "dynamic": {"min_m": CFG["pressure_checks"]["dynamic"]["min_m"], "max_m": None},
+            "static": {"min_m": None, "max_m": CFG["pressure_checks"]["static"]["max_m"]},
+        },
+        "velocity_classes_m_s": CFG["studio"]["velocity_classes_m_s"],
+        "line_width_px_per_mm_de": CFG["studio"]["line_width_px_per_mm_de"],
+    }
+    assert meta["case_titles"]["static"] == CFG["projects"]["chaamba"]["cases"]["static"]["title"]
+    assert meta["layout_rows"] == 2
+    lay = {n["id"]: n["layout"] for n in d["nodes"]}
+    assert lay["11"] == {"x": 0.0, "row": 0, "distance_m": 0.0}
+    assert lay["1"]["x"] == pytest.approx(2 / 3, rel=REL) and lay["1"]["row"] == 0
+    assert lay["2"]["x"] == pytest.approx(1.0, rel=REL) and lay["2"]["row"] == 0
+    assert lay["3"]["x"] == pytest.approx(0.8, rel=REL) and lay["3"]["row"] == 1
+    assert lay["3"]["distance_m"] == pytest.approx(1200.0)
+    pipes = {p["id"]: p["layout"] for p in d["pipes"]}
+    assert pipes == {
+        "1": {"upstream": "11", "downstream": "1"},
+        "2": {"upstream": "1", "downstream": "2"},
+        "3": {"upstream": "1", "downstream": "3"},
+    }
+
+
 def test_api_errors(ports):
     assert ask(ports[1], "/api/etude/chaamba/network") == (
         404,

@@ -62,6 +62,11 @@ export async function exportDecisions(name, choices) {
   throw new ApiError([data?.detail ?? "Le fichier n'a pas pu être préparé."].flat());
 }
 
+/* Étude AEP ----------------------------------------------------------------------------------- */
+
+/** Network of an AEP study (config etude_aep.yaml `projects`): nodes, pipes, both cases, steps. */
+export const getEtudeNetwork = (name) => request(`/api/etude/${encodeURIComponent(name)}/network`);
+
 /** Full study JSON for the given ProjectInput. */
 export const runStudy = (project) => request("/api/study", {
   method: "POST",
