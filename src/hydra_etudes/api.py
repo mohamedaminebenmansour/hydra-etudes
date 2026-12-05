@@ -27,6 +27,7 @@ from hydra_etudes import __version__, ai_layer, validation
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.studio import DEMO_DIR, PROFILES_DIR, NetworkData, NetworkError
+from hydra_etudes.m11_etude_aep.studio import ETUDE_ROOT, network_contract
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -101,6 +102,7 @@ def create_app(
     studio_dir: Path = STUDIO_DIR,
     profiles_dir: Path = PROFILES_DIR,
     network_demo_dir: Path = DEMO_DIR,
+    etude_root: Path = ETUDE_ROOT,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
     network = NetworkData(out_root, profiles_dir, network_demo_dir)
@@ -243,6 +245,11 @@ def create_app(
     @app.get("/api/reseau/preview/{file}")
     def get_network_preview(file: str, profile: str, sheet: int = 1) -> JSONResponse:
         return preview_of(lambda: network.preview(profile, file, sheet))
+
+    # AEP study (M11): `name` = a project of config/etude_aep.yaml, data in <etude_root>/<name>/
+    @app.get("/api/etude/{name}/network")
+    def get_etude_network(name: str) -> JSONResponse:
+        return JSONResponse(network_contract(name, etude_root))
 
     # only pages of this computer: a web site cannot reach the API through its own domain name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

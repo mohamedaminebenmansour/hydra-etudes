@@ -10,7 +10,10 @@ def _fresh_cache():
     config.clear_cache()
 
 
-@pytest.mark.parametrize("name", config.CONFIG_NAMES + config.NETWORK_CONFIG_NAMES)
+ALL_NAMES = config.CONFIG_NAMES + config.NETWORK_CONFIG_NAMES + config.AEP_CONFIG_NAMES
+
+
+@pytest.mark.parametrize("name", ALL_NAMES)
 def test_all_configs_load_and_are_flagged_demo(name):
     data = config.load_config(name)
     assert data["meta"]["status"] == "DEMO"

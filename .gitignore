@@ -20,3 +20,4 @@ tests/reference/ref_06_pehd_pv.yaml
 *.dxf
 outputs/reseau-*/
 _pack_v5/
+-pack-v6/

@@ -297,3 +297,7 @@ network:
     pending: "à décider"
     notice: "Choix faits à l'écran dans le Studio, à valider par l'ingénieur. Les résultats du calcul ne changent pas."
     columns: ["Type", "Point", "PK [m]", "Z conduite [m NGT]", "Motif", "PK du plan [m]", "Comparaison", "Décision"]
+etude_aep:                       # M11 Étude AEP (spec_M11), routes /api/etude/<projet>/...
+  unknown_project: "Ce projet n'est pas dans la liste des études AEP (config/etude_aep.yaml)."
+  missing_data: "Données du projet {name} absentes : placer nodes.csv et pipes.csv dans data/real/{name}/ (données privées, hors du dépôt)."
+  invalid_data: "Données du réseau {name} illisibles : {error}"

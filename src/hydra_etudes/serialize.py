@@ -19,6 +19,7 @@ from hydra_etudes.config import CONFIG_NAMES, demo_values, load_config
 from hydra_etudes.m9_report import check_text, group_steps, step_lines
 from hydra_etudes.models import SoilClass, StudyResult
 from hydra_etudes.previews import PREVIEWS
+from hydra_etudes.trace import CalcStep
 from hydra_etudes.trace_links import input_links
 from hydra_etudes.ui_data import translate
 
@@ -107,14 +108,15 @@ def _trace(study: StudyResult) -> list[Json]:
     out = []
     for s in study.trace.steps:
         title = translate(s.title, "check_titles") if s.check else s.title
-        out.append(
-            {
-                **s.model_dump(mode="json"),
-                "title_fr": title if title != s.title else None,
-                "links": links[s.id],
-            }
-        )
+        out.append(step_contract(s, links[s.id], title if title != s.title else None))
     return out
+
+
+def step_contract(
+    s: CalcStep, links: Mapping[str, str] | None = None, title_fr: str | None = None
+) -> Json:
+    """One CalcStep as JSON: its fields + `title_fr` + `links` {symbol: source step id}."""
+    return {**s.model_dump(mode="json"), "title_fr": title_fr, "links": dict(links or {})}
 
 
 def _meta(study: StudyResult) -> Json:

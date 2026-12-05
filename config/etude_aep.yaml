@@ -1,0 +1,46 @@
+# =====================================================================
+# etude_aep.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m11_etude_aep (spec_M11): rural drinking-water study (APD), network calculation.
+# Kept apart from the tank study (config.AEP_CONFIG_NAMES).
+# =====================================================================
+meta:
+  status: DEMO
+
+# Hazen-Williams, SI: J = k Q^n / (C^n D^n_d)   (J in m/m, Q in m3/s, D in m)
+hazen_williams:
+  k: 10.67                         # coefficient of the Hazen-Williams formula in SI units (same as hydraulics.yaml)
+  n_d: 4.87                        # exponent of the diameter
+  exponent_default: 1.852          # exponent of Q used by EPANET (default of a new study)
+  exponent_legacy: 1.85            # exponent of the legacy Tunisian network software (reproduces the 2001 annexes)
+
+# Pressure checks of the network (spec_M11 §2.4). Pressures in m of water above the ground node.
+# min_m: checked at the delivery points only (nodes with a demand > 0); max_m: at every junction.
+pressure_checks:
+  dynamic: {min_m: 10.0}           # DEMO – to confirm: minimum dynamic pressure at the standpipes
+  static: {max_m: 100.0}           # DEMO – to confirm: static pressure above which PN10 is not enough (flag)
+
+# PN of each pipe from the static pressure at its downstream node (spec_M11 §2.4; project.yaml distribution.pn_rule)
+pn_rule:
+  case: static
+  threshold_m: 100.0               # P_stat > threshold -> pn_above, else pn_default
+  pn_above: 16
+  pn_default: 10
+
+# Projects with their own data folder data/real/<name>/ (private: read at run time only)
+projects:
+  chaamba:
+    title: "AEP Chaâmba (Le Kef, Dahmani, secteur Zouarine)"
+    source: "Étude JICA / DGGREE, avant-projet détaillé 2001, annexes (calcul hydraulique) : https://openjicareport.jica.go.jp/pdf/11645686_02.PDF ; données extraites dans data/real/chaamba/project.yaml"
+    hw_exponent: legacy            # exponent_legacy: the study was calculated with 1.85
+    # internal diameter (mm) -> DE (mm): project.yaml distribution.internal_diameter_mapping_mm
+    # (deduced in the study: the lengths per DE match exactly)
+    de_from_internal_mm: {90: 110, 74: 90, 64: 75, 51: 63}
+    cases:
+      dynamic:
+        title: "Cas dynamique (bornes fontaines à 0,5 L/s simultanément, coefficient de pointe 1)"
+        demand_column: demand_dyn_l_s
+        reservoir_head_m: 774.79   # project.yaml / annex: HGL at the reservoir node 11, dynamic case
+      static:
+        title: "Cas statique (coefficient 0,01 : niveau du réservoir partout)"
+        demand_column: demand_stat_l_s
+        reservoir_head_m: 776.49   # project.yaml / annex: HGL at the reservoir node 11, static case

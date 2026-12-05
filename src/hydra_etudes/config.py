@@ -43,6 +43,8 @@ NETWORK_CONFIG_NAMES = (
     "network_outputs",
     "network_dxf",
 )
+# Drinking-water study (M11): apart too, for the same reason.
+AEP_CONFIG_NAMES = ("etude_aep",)
 
 
 def config_dir() -> Path:
