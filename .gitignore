@@ -11,7 +11,8 @@ dist/
 .env.*
 outputs/
 # private client data (never on GitHub)
-data/real/
+data/real/*
+!data/real/chaamba/
 tests/reference/ref_05_zaghdoud_pl07.yaml
 tests/reference/ref_06_pehd_pv.yaml
 *.pdf

@@ -1,0 +1,87 @@
+# Chaâmba rural AEP sub-project: real public study (JICA / DGGREE, detailed design 2001)
+# Main report: https://openjicareport.jica.go.jp/pdf/11645686_01.PDF
+# Annexes (hydraulic calc, reservoir behaviour, water hammer): https://openjicareport.jica.go.jp/pdf/11645686_02.PDF
+# Public document: OK to keep in the repo (still cite the source).
+# Values extracted by Hydra (Dec 2026). Inconsistencies of the report are flagged, never silently fixed.
+
+project:
+  name: "AEP Chaâmba"
+  governorate: Le Kef
+  delegation: Dahmani
+  secteur: Zouarine
+  groups: [Jraa, Gnatria, Khleifia, "Ouled Assel", Hmaidia]
+  horizon: {start: 2002, end: 2017}
+  coordinates: null   # not in the text; see NEXT_STEPS_V6 §6 (place nodes on the map)
+
+source:
+  type: borehole
+  name: "Oued Aïn Zallez (IRH 6957/3, 1997)"
+  aquifer: "calcaires El Ksour"
+  ground_level_m: 676.4
+  static_level_depth_m: 80.3
+  dynamic_level_depth_m: 115.95
+  drawdown_m: 35.65
+  proposed_yield_l_s: 2.5
+  depth_m: 197
+  pump_setting_depth_m: 125
+
+population:
+  survey: "May 2000"
+  households: 127
+  total: 661
+  agglomerated: 485
+  dispersed: 176
+  per_group: {Jraa: 166, Gnatria: 129, Khleifia: 127, "Ouled Assel": 131, Hmaidia: 108}
+  growth_rate: 0.0
+  livestock_heads: 3698
+
+demand:
+  dotation_grouped_l_d: {2002: 25, 2017: 36}
+  dotation_dispersed_l_d: 20
+  peak_day_m3_d: {2002: 34.6, 2017: 42.4}
+  peak_day_2017_l_s: 0.49
+  annual_m3: {2002: 10106.9, 2017: 12388.1}
+  mean_daily_m3: {2002: 27.7, 2017: 33.9}
+  monthly_distribution_pct: [6, 7, 7, 8, 9, 10, 11, 11, 10, 9, 7, 5]
+  hourly_distribution: consumption_hourly_distribution.csv   # 6h 10 %, 7h 20 %, 8-9h 10 %, 16h 10 %, 17h 20 %, 18-19h 10 %
+
+reservoir:
+  type: "semi-enterré existant (réhabilitation)"
+  volume_nominal_m3: 50
+  volume_useful_m3: 20            # INCONSISTENT in report (50 vs 20); annex 4 behaviour uses 20 m3
+  base_level_m: 774.09
+  suction_level_m: 774.34
+  overflow_level_m: 776.34
+  inlet_level_m: 776.54
+  node_id: 11
+  node_level_in_network_calc_m: 774.04
+  transfer_tank_m3: 10           # bâche de reprise
+
+pumping:
+  design_q_l_s: 1.0
+  design_q_m3_h: 3.6
+  design_hmt_m: 132
+  configuration: "2 pumps in series: submersible in borehole + surface pump at wellhead (2.2 kW each, indicative ERTC/41 + MK43M)"
+  start_hour: 23
+  steg_peak_avoidance: "19:00-23:00"
+  hours_per_day: {2002: 8.0, 2017: 9.4}
+  power_supply: "single-phase, 10 kVA transformer, 45 A"
+
+rising_main:
+  length_m: 3124                  # INCONSISTENT: 2783 m in §5.5
+  material: PEHD
+  diameter: "DE75 (600 m PN16 + 2524 m PN10) OR DE110 PN10"   # INCONSISTENT in report: check
+  water_hammer_nodes: 17
+  downstream_head_m: 777.19
+  air_vessel: {node: 1, min_abs_pressure_mce: {start: 107.49, stop: 105.03}, max_air_volume_l: {start: 101.61, stop: 114.02}}  # stop values faintly printed
+
+distribution:
+  total_length_m: 8512.93         # sum of annex pipes; report: 8514 (and 8415 in §2.1)
+  by_DE_PN_m: {DE110_PN10: 2567, DE90_PN10: 920, DE75_PN10: 1469, DE63_PN10: 2556, DE63_PN16: 1002}
+  internal_diameter_mapping_mm: {90: DE110, 74: DE90, 64: DE75, 51: DE63}   # deduced: lengths per DE match exactly
+  hw_c: 120
+  design_rules: {max_head_loss_m_per_km: 10, peak_coef_dynamic: 1, peak_coef_static: 0.01, standpipe_flow_l_s: 0.5}
+  appurtenances: {bornes_fontaines: 5, potence: 1, branchements_prives: 2, ventouses: 8, vidanges: 13, vannes_sectionnement: 4}
+  pipes: pipes.csv
+  nodes: nodes.csv
+  pn_rule: "static pressure > 100 m -> PN16 (pipe 10, 2->24, 1001.76 m, node 24 static 101.71 m)"

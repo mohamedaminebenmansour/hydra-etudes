@@ -283,3 +283,11 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
 ## M6: Presentation chapter « Étude Chaâmba »
 - Status: GREEN (0 fix attempts) | Tests: 714 passed | Validation: PASS | Demo: raft 8.45 m (unchanged)
 - 4 scenes × 15 s (Presentation 22 scenes, 300 s); never clicks the map consent; degrades to a message without the data.
+
+# V6 « Étude AEP de A à Z » (docs/NEXT_STEPS_V6.md), validated on the real Chaâmba study
+
+## PHASE 0: setup
+- Status: GREEN (0 fix attempts) | Tests: 714 passed | Validation: PASS, 0 exact RED; ref_07 0/19 (all NOT IMPLEMENTED) | Demo: raft 8.45 m
+- The pack folder is `-pack-v6/` (not `_pack_v6`), gitignored. Docs and data were already copied by the map run; ref_07 copied to tests/reference/.
+- .gitignore: `data/real/` -> `data/real/*` + `!data/real/chaamba/` (git cannot re-include a folder under an excluded folder). Checked: only the 7 Chaâmba files appear; PL PDFs, profiles and zaghdoud stay hidden.
+- tests/test_references.py: PENDING_REFS = {ref_07_chaamba} (grey only, as in V5 phase 0). STEP E6 MUST EMPTY IT.

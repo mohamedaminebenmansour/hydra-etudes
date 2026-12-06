@@ -1,0 +1,70 @@
+# Reference 07: REAL public study "AEP Chaâmba" (Le Kef), JICA/DGGREE detailed design 2001
+# Data folder: data/real/chaamba/ (public document, cite source in project.yaml)
+# All expected values below were reproduced independently by Hydra (Dec 2026):
+#  - network: Hazen-Williams with exponent 1.85 (legacy software convention) -> HGL within 0.10 m on all nodes
+#  - reservoir behaviour: 4 cases reproduced to 0.004 m3
+# Never modify this file to make a test pass.
+
+id: ref_07_chaamba
+source: "JICA/DGGREE, Chaâmba APD 2001, annexes 3 and 4 (11645686_02.PDF)"
+
+network_dynamic:
+  module: m11_etude_aep.network
+  inputs: {pipes: data/real/chaamba/pipes.csv, nodes: data/real/chaamba/nodes.csv, case: dynamic,
+           reservoir_node: "11", reservoir_head_m: 774.79, hw_c: 120, hw_exponent: 1.85}
+  expected:
+    flows_l_s:          {source: "pipes.csv Q_dyn_l_s", tol_abs: 0.01, status: exact}
+    velocities_m_s:     {source: "pipes.csv V_dyn_m_s", tol_abs: 0.01, status: exact}
+    headloss_m_per_km:  {source: "pipes.csv J_dyn_m_km", tol: 0.005, status: exact, note: "max 0.42 % with exponent 1.85"}
+    hgl_m:              {source: "nodes.csv hgl_dyn_m", tol_abs: 0.15, status: exact}
+    pressure_m:         {source: "nodes.csv p_dyn_m", tol_abs: 0.15, status: exact}
+    min_pressure_node:  {value: "11", status: info, note: "reservoir node 0.75 m; first junction 19 at 2.14 m"}
+  also_check:
+    standard_hw_1852: {status: info, note: "with exponent 1.852 head losses are ~1.9 % lower: report both, default engine = 1.852"}
+    epanet_cross_check: {status: exact, note: "WNTR EpanetSimulator with same data (HW, exponent 1.852) vs study: HGL within 1.0 m (largest gap ~0.8 m at node 29, explained by the exponent)"}
+
+network_static:
+  module: m11_etude_aep.network
+  inputs: {case: static, reservoir_head_m: 776.49, demand_column: demand_stat_l_s}
+  expected:
+    pressure_m: {source: "nodes.csv p_stat_m", tol_abs: 0.05, status: exact}
+    pn_choice:
+      status: exact
+      expected: {pipe_10: PN16, others: PN10}
+      rule: "PN16 where static pressure > 100 m (node 24 = 101.71 m)"
+
+quantities:
+  module: m11_etude_aep.quantities
+  expected:
+    total_length_m:  {value: 8512.93, tol: 0.0001, status: exact}
+    by_DE_PN_m:      {value: {DE110_PN10: 2566.84, DE90_PN10: 919.64, DE75_PN10: 1468.93, DE63_PN10: 2555.76, DE63_PN16: 1001.76}, tol: 0.001, status: exact,
+                      note: "matches report table (2567 / 920 / 1469 / 2556 / 1002); requires internal->DE mapping {90:110, 74:90, 64:75, 51:63} and the PN rule"}
+
+reservoir_behaviour:
+  module: m11_etude_aep.reservoir_behaviour
+  inputs: {file: data/real/chaamba/reservoir_behaviour.csv, hourly_distribution: data/real/chaamba/consumption_hourly_distribution.csv}
+  expected:
+    hourly_volumes_m3: {source: "reservoir_behaviour.csv expected_v_m3", tol_abs: 0.01, status: exact}
+    never_empty:       {value: true, status: exact}
+    min_volume_ete_2017_m3: {value: 2.78, tol_abs: 0.01, status: exact}
+
+monthly_pumping:
+  module: m11_etude_aep.demand
+  inputs: {file: data/real/chaamba/monthly.csv}
+  expected:
+    daily_m3:    {source: "monthly.csv expected_daily_m3", tol: 0.01, status: exact, note: "annual * pct / days_in_month (Feb = 28)"}
+    pump_hours:  {source: "monthly.csv expected_pump_hours", tol: 0.01, status: exact, note: "daily / (Q_l_s * 3.6)"}
+
+pumping_hmt:
+  module: m11_etude_aep.pumping
+  expected:
+    static_lift_surface_pump_m: {value: 100.14, tol: 0.001, status: exact, note: "inlet 776.54 - wellhead 676.4"}
+    hmt_consistency: {value: 132, tol: 0.25, status: approx, note: "HMT 132 m = static + losses + margin; rising main diameter uncertain (DE75/DE110)"}
+
+water_hammer:
+  module: m11_etude_aep.water_hammer
+  inputs: {file: data/real/chaamba/water_hammer_envelopes.csv, q_l_s: 1.0}
+  expected:
+    surge_without_protection_m: {value: 13.77, tol: 0.35, status: approx,
+      note: "790.96 - 777.19 at pump node; compare with Joukowsky a*V/g for DE75 PN16 and DE110 PN10, report both (diameter uncertain)"}
+    protection_effect: {status: exact, note: "with air vessel: start envelope 775.51-778.48 m (< 3 m band). Engine must flag 'protection required' when surge > criterion in config"}
