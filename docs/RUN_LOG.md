@@ -299,3 +299,11 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
   1. Monthly table from the study's annual volume: 24 rows within 0.11 %.
   2. Needs NOT reproduced (−19 % in 2002, −11 % in 2017): the report gives no livestock dotation and no loss rate; DEMO values kept, not tuned.
   3. 5 INCONSISTENT notes: reservoir 50/20 m3, rising main 3124/2783 m, DE75 or DE110, network length 8512.93/8514/8415, pump hours 2002 8.0 h vs 7.69 h.
+
+## E2: reservoir behaviour
+- Status: GREEN (0 fix attempts) | Tests: 742 passed | Validation: PASS, 0 exact RED; ref_01-06 unchanged; ref_07 146 OK, 14 grey | Demo: raft 8.45 m
+- Files: m11_etude_aep/reservoir_behaviour.py, validation.py (`tol_abs` now applied: it was ignored = tolerance 0), validation_registry.py (m11_reservoir_adapter), config/etude_aep.yaml (`reservoir_behaviour`), tests/test_m11_reservoir.py
+- Summary:
+  1. 96 hourly volumes of the 4 cases reproduced (max 0.004 m3, study rounding); never empty; min 2.78 m3 (été 2017).
+  2. The study pumps at 19 h in 3 cases, inside the STEG peak 19-23 h (or at 23 h in hiver 2002 with the other hour convention): check `pointe_STEG` fails, remark, not changed.
+  3. Auto schedule: same hours, never empty, no pumping in the peak, min volume higher in all 4 cases.

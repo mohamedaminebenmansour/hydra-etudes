@@ -425,22 +425,30 @@ def _m11_rows(file: str) -> list[dict[str, str]]:
         return [{k: (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(f)]
 
 
-def m11_demand_sources(key: str, spec: Mapping[str, Any], inputs: Mapping[str, Any]) -> dict:
-    """`{source: "monthly.csv <column>"}` -> one item per row: `<key>.<year>.<month>`.
+def _m11_sources(module: str, key_columns: tuple[str, ...]) -> SourceReader:
+    """`{source: "<file> <column>"}` -> one item per row: `<key>.<row[c] for c in key_columns>`.
 
     The data file is the block's `file` input; absent -> the entry is kept as it is (grey).
     """
-    name, _, column = str(spec["source"]).partition(" ")
-    file = str(inputs["file"])
-    if Path(file).name != name:
-        raise ValueError(f"m11_etude_aep.demand: source {name!r} is not the block file {file!r}")
-    if not (_ROOT / file).is_file():
-        return {key: dict(spec)}
-    base = {k: v for k, v in spec.items() if k != "source"}
-    return {
-        f"{key}.{r['year']}.{r['month']}": base | {"value": float(r[column])}
-        for r in _m11_rows(file)
-    }
+
+    def read(key: str, spec: Mapping[str, Any], inputs: Mapping[str, Any]) -> dict:
+        name, _, column = str(spec["source"]).partition(" ")
+        file = str(inputs["file"])
+        if Path(file).name != name:
+            raise ValueError(f"{module}: source {name!r} is not the block file {file!r}")
+        if not (_ROOT / file).is_file():
+            return {key: dict(spec)}
+        base = {k: v for k, v in spec.items() if k != "source"}
+        return {
+            ".".join([key, *(r[c] for c in key_columns)]): base | {"value": float(r[column])}
+            for r in _m11_rows(file)
+        }
+
+    return read
+
+
+m11_demand_sources = _m11_sources("m11_etude_aep.demand", ("year", "month"))
+m11_reservoir_sources = _m11_sources("m11_etude_aep.reservoir_behaviour", ("case", "hour"))
 
 
 def m11_demand_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
@@ -469,6 +477,31 @@ def m11_demand_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def m11_reservoir_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Hourly volumes of the study's 4 cases, with their own pumping hours, from the input columns
+    of reservoir_behaviour.csv only (case, cons_m3_day, pump_q_m3_h, v_init_m3, capacity_m3,
+    pump_hours, hour; expected_v_m3 is never read) and consumption_hourly_distribution.csv."""
+    _reject_unknown(inputs, {"file", "hourly_distribution"}, "m11_etude_aep.reservoir_behaviour")
+    from hydra_etudes.m11_etude_aep import reservoir_behaviour as rb
+
+    cfg = load_config("etude_aep")
+    pct = rb.read_hourly_distribution(_ROOT / str(inputs["hourly_distribution"]))
+    cases = rb.read_cases(_ROOT / str(inputs["file"]))
+    out: dict[str, Any] = {}
+    never_empty = True
+    for c in cases:
+        res, _ = rb.simulate(
+            c.case, c.daily_m3, pct, c.q_m3_h, c.capacity_m3, c.v_init_m3, cfg, c.pump_hours
+        )
+        by_hour = {r.hour: r.volume_m3 for r in res.rows}
+        for h in c.hours:
+            out[f"hourly_volumes_m3.{c.case}.{h}"] = by_hour[h]
+        out[f"min_volume_{c.case}_m3"] = res.v_min_m3
+        never_empty = never_empty and res.never_empty
+    out["never_empty"] = never_empty
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -492,6 +525,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m10_reseau.equipment": m10_equipment_adapter,
     "m10_reseau.water_hammer": m10_water_hammer_adapter,
     "m11_etude_aep.demand": m11_demand_adapter,
+    "m11_etude_aep.reservoir_behaviour": m11_reservoir_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)
@@ -506,6 +540,7 @@ BLOCK_READERS: dict[str, BlockReader] = {
 SourceReader = Callable[[str, Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]
 SOURCE_READERS: dict[str, SourceReader] = {
     "m11_etude_aep.demand": m11_demand_sources,
+    "m11_etude_aep.reservoir_behaviour": m11_reservoir_sources,
 }
 
 

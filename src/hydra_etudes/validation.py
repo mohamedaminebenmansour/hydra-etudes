@@ -12,7 +12,8 @@ A top-level `data_file` (path from the repo root) is given to every adapter of t
 inputs["data_file"]. If that file is absent (private client data, never on GitHub) the whole
 reference is SKIPPED: shown in the summary, no item, never a failure.
 
-Expected entry: {value, tol}, {max} or {min}, optional status (default "exact") and note.
+Expected entry: {value, tol}, {value, tol_abs}, {max} or {min}, optional status (default "exact")
+and note. tol is relative, tol_abs absolute (same unit as the value); tol_abs given = it is used.
 {source: "<file> <column>", tol}: values in a data file, expanded into one item per row by the
 registry's `source_reader(module)` (ref_07); not expanded = GREY, never compared with None.
 Results: GREEN / RED (exact, approx), ORANGE (inconsistent), INFO (info),
@@ -69,6 +70,7 @@ class Item:
     result: str = GREY
     note: str = ""
     min: float | None = None
+    tol_abs: float | None = None
 
 
 @dataclass
@@ -218,6 +220,8 @@ def compare(item: Item, computed: Any) -> Item:
     elif _is_number(item.expected) and _is_number(computed):
         if not math.isfinite(computed):
             ok = False
+        elif item.tol_abs is not None:
+            ok = abs(computed - item.expected) <= item.tol_abs + _EPS
         else:
             tol = item.tol or 0.0
             ref = abs(item.expected) if item.expected != 0 else 1.0
@@ -247,6 +251,7 @@ def evaluate_block(block: Block, adapter: Adapter | None) -> list[Item]:
                 max=spec.get("max"),
                 min=spec.get("min"),
                 tol=spec.get("tol"),
+                tol_abs=spec.get("tol_abs"),
                 note=str(spec.get("note", "")),
             )
         )
@@ -355,6 +360,8 @@ def _diff_text(i: Item) -> str:
 
 
 def _tol_text(i: Item) -> str:
+    if i.tol_abs is not None:
+        return f"± {i.tol_abs:g}"
     return "" if i.tol is None else f"{i.tol * 100:g} %"
 
 

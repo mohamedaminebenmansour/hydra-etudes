@@ -66,6 +66,31 @@ demand:
     approx_pct: 5.0                # DEMO – limit of an « approché » value
     reason_not_reproduced: "Le rapport ne donne ni la dotation du cheptel ni le taux de pertes : les besoins de l'étude ne se déduisent pas des seules données (valeurs DEMO de la config utilisées, non ajustées)."
 
+# Reservoir behaviour over one day (spec_M11 §2.2), m11_etude_aep.reservoir_behaviour.
+# Hour h = the interval [h, h+1) h; the volume of hour h is the volume at the end of that hour:
+#   V(h) = min(V_u, max(0, V(h-1) + p(h) - c(h))),  c(h) = Q_j x pct(h) / 100,  p(h) = Q_pompe x dt
+# The part above V_u is the « excédent » (overflow or pump stopped by the float valve), the part
+# below 0 the « déficit » (demand not served): both recorded, never hidden.
+reservoir_behaviour:
+  time_step_h: 1.0                 # one row per hour (the study's annex 4 table)
+  hours_per_day: 24
+  first_hour: 6                    # the study's table starts at 6 h (first hour of consumption, tank full after the night pumping)
+  hourly_distribution_file: "consumption_hourly_distribution.csv"   # columns hour, pct_of_daily; hours absent = 0 %
+  cases_file: "reservoir_behaviour.csv"   # the study's cases: case, cons_m3_day, pump_q_m3_h, v_init_m3, capacity_m3, pump_hours (h;h;...), hour (+ expected_v_m3, never read by the engine)
+  volume_eps_m3: 1.0e-9            # numerical zero of a volume (tank full: V >= V_u - eps; empty: V <= eps)
+  pct_sum_tol: 0.001               # sum of the hourly % = 100 within this absolute tolerance (%)
+  checks:
+    min_volume_pct_of_useful: 10.0 # DEMO – to confirm: minimum reserve kept in the tank, % of the useful volume (V_min >= 10 % V_u)
+    min_full_hours: 1.0            # DEMO – to confirm: the tank must be full at least this many hours a day (sign that the pumping refills it)
+  # Proposed pumping schedule (« mode automatique »): rules, not tuned on the study.
+  auto_schedule:
+    start_hour: 23                 # night window starts here (project.yaml pumping.start_hour)
+    steg_peak_h: [19, 23]          # STEG peak hours [start, end): no pumping (project.yaml pumping.steg_peak_avoidance « 19:00-23:00 »)
+    stop_when_full: true           # the pump stops (float valve) when the tank is full: p = min(Q dt, V_u - V(h-1) + c(h))
+    day_top_up: true               # DEMO – to confirm: outside the night window, pump in off-peak hours whenever the tank is not full (false = night window only, from start_hour until full)
+  # Day volume of each case of the study divided by its mean day (annual / days_per_year): shown, never used to compute.
+  case_year_pattern: "_(\\d{4})$"  # year of a case from its name (hiver_2002 -> 2002)
+
 # Projects with their own data folder data/real/<name>/ (private: read at run time only)
 projects:
   chaamba:
