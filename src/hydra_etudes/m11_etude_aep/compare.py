@@ -26,6 +26,7 @@ OK, APPROX, INCONSISTENT, NOT_REPRODUCED, TO_DECIDE = (
 EPS = 1e-9  # numerical zero of a difference (a value exactly at the tolerance is OK)
 Value = float | int | str | bool | None
 _CLASS = re.compile(r"^DE(\d+)_PN(\d+)$")
+QTY_RES = "M11.QTY.RES"  # step ids of the distribution network in quantities.py
 
 
 class Row(BaseModel):
@@ -39,6 +40,7 @@ class Row(BaseModel):
     unit: str
     status: str
     note: str = ""
+    steps: list[str] = []  # ids of the CalcSteps of our value (Studio inspector; [] = none)
 
 
 class Comparison(BaseModel):
@@ -83,7 +85,7 @@ class _Table:
 
     def add(
         self, key: str, item: str, ours: Value, study: Value, unit: str, *, note: str = "",
-        status: str | None = None, kind: str | None = None,
+        status: str | None = None, kind: str | None = None, steps: list[str] | None = None,
     ) -> Row:  # fmt: skip
         spec = self.cfg["items"].get(key, {})
         if status is None:
@@ -95,6 +97,7 @@ class _Table:
             table=self.title, item=item, key=key,
             kind=spec.get("kind", "") if kind is None else kind,
             ours=ours, study=study, diff=diff, unit=unit, status=status, note=note,
+            steps=steps or [],
         )  # fmt: skip
         self.out.append(row)
         return row
@@ -147,7 +150,8 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
     t = table("Besoins")
     for c in st.demand.comparisons:
         t.add(f"demand.{c.key}", f"{c.label} {c.year}", c.ours, c.study, "",
-              status=cfg["module_status"][c.status], note=c.note)  # fmt: skip
+              status=cfg["module_status"][c.status], note=c.note,
+              steps=[f"M11.DEM.CMP.{c.key}.{c.year}"])  # fmt: skip
 
     # Consommation mensuelle (monthly.csv expected columns), basis = annual volume of the study
     t = table("Consommation mensuelle")
@@ -157,10 +161,13 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
     for r in _csv(data_dir / "monthly.csv"):
         o = ours_m.get((int(r["year"]), r["month"]))
         label = f"{r['month']} {r['year']}"
+        sid = f"M11.DEM.MOIS.ETUDE.{r['year']}.{r['month']}"
         t.add("monthly_pumping.daily_m3", f"Volume journalier {label}",
-              o.daily_m3 if o else None, float(r["expected_daily_m3"]), "m3/j")  # fmt: skip
+              o.daily_m3 if o else None, float(r["expected_daily_m3"]), "m3/j",
+              steps=[f"{sid}.Q"])  # fmt: skip
         t.add("monthly_pumping.pump_hours", f"Heures de pompage {label}",
-              o.pump_hours if o else None, float(r["expected_pump_hours"]), "h")  # fmt: skip
+              o.pump_hours if o else None, float(r["expected_pump_hours"]), "h",
+              steps=[f"{sid}.H"])  # fmt: skip
 
     # Comportement du réservoir (reservoir_behaviour.csv expected_v_m3)
     t = table("Comportement du réservoir")
@@ -173,11 +180,14 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
         by_hour = {h.hour: h.volume_m3 for h in c.rows} if c else {}
         for hour, v in values:
             t.add("reservoir_behaviour.hourly_volumes_m3", f"{case} : volume à {hour} h",
-                  by_hour.get(hour), v, "m3")  # fmt: skip
+                  by_hour.get(hour), v, "m3",
+                  steps=[f"M11.RES.{case}.{hour:02d}h.V"])  # fmt: skip
         t.add("reservoir_behaviour.min_volume_m3", f"{case} : volume minimal",
-              c.v_min_m3 if c else None, min(v for _, v in values), "m3")  # fmt: skip
+              c.v_min_m3 if c else None, min(v for _, v in values), "m3",
+              steps=[f"M11.RES.{case}.V_min"])  # fmt: skip
         t.add("reservoir_behaviour.never_empty", f"{case} : jamais vide",
-              c.never_empty if c else None, min(v for _, v in values) > 0, "")  # fmt: skip
+              c.never_empty if c else None, min(v for _, v in values) > 0, "",
+              steps=[f"M11.RES.{case}.jamais_vide"])  # fmt: skip
 
     # Pompage (project.yaml levels and design HMT)
     t = table("Pompage")
@@ -186,7 +196,7 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
     t.add("pumping_hmt.static_lift_surface_pump_m", "Hauteur géométrique de la pompe de surface",
           p.H_surface_m, lift, "m",
           note="étude : cote d'arrivée au réservoir - cote de la tête de forage "
-               "(project.yaml)")  # fmt: skip
+               "(project.yaml)", steps=["M11.PMP.H_surface"])  # fmt: skip
     hmt_study = raw["pumping"].get("design_hmt_m")
     key_v = acfg["projects"][st.name]["pumping"]["validation_variant"]
     for v in p.variants.values():
@@ -197,6 +207,7 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
               note=(f"verdict du module à {acfg['pumping']['compare']['approx_pct']:g} % : "
                     f"{v.status[m]} ; marge implicite de l'étude "
                     f"{v.implied_margin_m[m]:.2f} m ({v.implied_margin_pct[m]:.1f} %)"),
+              steps=[f"M11.PMP.{v.key}.HMT_{m}", f"M11.PMP.{v.key}.ecart_{m}"],
               )  # fmt: skip
 
     # Coup de bélier (water_hammer_envelopes.csv + project.yaml)
@@ -212,6 +223,7 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
               f"Surpression à la pompe sans protection, {v.label}", v.dH_m, surge_study, "m",
               kind=None if v.key == key_v else "",
               note=f"étude : h_max au nœud 1 - {H_down:.2f} m ; Joukowsky, arrêt instantané",
+              steps=[f"M11.WH.{v.key}.dH", f"M11.WH.{v.key}.ecart_etude"],
               )  # fmt: skip
     start = env.get(w["envelope_cases"]["start_with"], [])
     band = max((hi - lo for _, hi, lo in start), default=None)
@@ -223,7 +235,9 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
     study_text = ("réservoir d'air" if vessel else "pas de protection") + (
         f", bande de {band:.2f} m au démarrage" if band is not None else "")  # fmt: skip
     t.add("water_hammer.protection_effect", "Protection anti-bélier", flags, study_text, "",
-          status=TO_DECIDE)  # fmt: skip
+          status=TO_DECIDE,
+          steps=[*(f"M11.WH.{k}.protection" for k in st.water_hammer.variants),
+                 "M11.WH.ETUDE.protection"])  # fmt: skip
 
     # Réseau, cas dynamique et statique (pipes.csv / nodes.csv expected columns)
     net = st.network
@@ -233,26 +247,32 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
     t = table("Réseau : cas dynamique")
     for r in pipes_csv:
         o = dyn.pipes.get(r["pipe"])
-        for key, label, col, val, unit in (
-            ("flows_l_s", "débit", "Q_dyn_l_s", o and o.Q_m3_s * 1000.0, "l/s"),
-            ("velocities_m_s", "vitesse", "V_dyn_m_s", o and o.V_m_s, "m/s"),
-            ("headloss_m_per_km", "perte de charge", "J_dyn_m_km", o and o.J_m_m * 1000.0, "m/km"),
+        for key, label, col, val, unit, sym in (
+            ("flows_l_s", "débit", "Q_dyn_l_s", o and o.Q_m3_s * 1000.0, "l/s", "Q"),
+            ("velocities_m_s", "vitesse", "V_dyn_m_s", o and o.V_m_s, "m/s", "V"),
+            ("headloss_m_per_km", "perte de charge", "J_dyn_m_km", o and o.J_m_m * 1000.0, "m/km",
+             "J"),
         ):
             t.add(f"network_dynamic.{key}", f"Conduite {r['pipe']} : {label}", val,
-                  float(r[col]), unit)  # fmt: skip
+                  float(r[col]), unit,
+                  steps=[f"M11.NET.dynamic.{sym}.P{r['pipe']}"])  # fmt: skip
     for r in nodes_csv:
         o = dyn.nodes.get(r["node"])
         t.add("network_dynamic.hgl_m", f"Nœud {r['node']} : cote piézométrique",
-              o and o.H_m, float(r["hgl_dyn_m"]), "m")  # fmt: skip
+              o and o.H_m, float(r["hgl_dyn_m"]), "m",
+              steps=[f"M11.NET.dynamic.H.N{r['node']}"])  # fmt: skip
         t.add("network_dynamic.pressure_m", f"Nœud {r['node']} : pression",
-              o and o.P_m, float(r["p_dyn_m"]), "m")  # fmt: skip
+              o and o.P_m, float(r["p_dyn_m"]), "m",
+              steps=[f"M11.NET.dynamic.P.N{r['node']}"])  # fmt: skip
     t = table("Réseau : cas statique")
     for r in nodes_csv:
         o = sta.nodes.get(r["node"])
         t.add("network_static.hgl_m", f"Nœud {r['node']} : cote piézométrique",
-              o and o.H_m, float(r["hgl_stat_m"]), "m")  # fmt: skip
+              o and o.H_m, float(r["hgl_stat_m"]), "m",
+              steps=[f"M11.NET.static.H.N{r['node']}"])  # fmt: skip
         t.add("network_static.pressure_m", f"Nœud {r['node']} : pression",
-              o and o.P_m, float(r["p_stat_m"]), "m")  # fmt: skip
+              o and o.P_m, float(r["p_stat_m"]), "m",
+              steps=[f"M11.NET.static.P.N{r['node']}"])  # fmt: skip
 
     # PN per pipe and quantities (project.yaml distribution)
     dist = raw.get("distribution") or {}
@@ -267,13 +287,15 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
         t.add("network_static.pn_choice", f"Conduite {pid} (DE{c.de_mm}) : PN",
               f"PN{c.pn}", None if pn_study.get(pid) is None else f"PN{pn_study[pid]}", "",
               note=(f"P_stat au nœud {down} : {sta.nodes[down].P_m:.2f} m ; PN de l'étude déduit "
-                    "de son tableau des longueurs par DE / PN"))  # fmt: skip
+                    "de son tableau des longueurs par DE / PN"),
+              steps=[f"M11.NET.PN.P{pid}", f"M11.NET.static.P.N{down}"])  # fmt: skip
 
     t = table("Quantités")
     q = st.quantities
     total_study = dist.get("total_length_m")
     t.add("quantities.total_length_m", "Longueur totale du réseau", q.total_length_m,
-          None if total_study is None else float(total_study), "m")  # fmt: skip
+          None if total_study is None else float(total_study), "m",
+          steps=[f"{QTY_RES}.L"])  # fmt: skip
     info_ok = all(
         judge(q.by_DE_PN_study_pn_m.get(k), v, cfg["items"]["quantities.by_DE_PN_m"], 0.0) == OK
         for k, v in study_table.items()
@@ -281,7 +303,8 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
     info = ", ".join(f"{k} {v:.2f} m" for k, v in q.by_DE_PN_study_pn_m.items())
     for key in dict.fromkeys([*q.by_DE_PN_m, *study_table]):
         t.add("quantities.by_DE_PN_m", f"Longueur {key.replace('_', ' ')}",
-              q.by_DE_PN_m.get(key), study_table.get(key), "m")  # fmt: skip
+              q.by_DE_PN_m.get(key), study_table.get(key), "m",
+              steps=[f"{QTY_RES}.{key}.L", f"M11.QTY.CMP.{key}"])  # fmt: skip
 
     # Incohérences relevées dans l'étude (project.yaml + config)
     t = table("Incohérences de l'étude")

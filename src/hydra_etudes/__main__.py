@@ -308,6 +308,11 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("project", type=Path, help="e.g. data/real/chaamba/project.yaml")
     e.add_argument("--out", type=Path, default=None, help="output root folder")
     args = parser.parse_args(argv)
+    # A Windows console or a redirected output is often cp1252: a « ≤ » in a check title must
+    # not stop the run after the files are written. Unencodable characters are replaced.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
 
     if args.command == "validate":
         from hydra_etudes import validation

@@ -7,13 +7,15 @@ export const state = {
   network: null, // profile shown by the section Réseau
   etude: null, // network of the AEP study shown (GET /api/etude/<name>/network)
   etudeCase: null, // case of that network on screen (static | dynamic), kept from one visit to the next
+  etudeStudy: null, // whole AEP study (GET /api/etude/<name>/study): demand, reservoir, pumping, ..., comparison
+  etudeReservoirCase: null, // case of the reservoir on screen, kept from one visit to the next
   steps: new Map(), // step id -> CalcStep of the study, of the profile (ids M10.*) and of the AEP study (M11.*)
 };
 
 const listeners = new Set();
 const indexSteps = () => {
   state.steps = new Map([...(state.study?.trace ?? []), ...(state.network?.steps ?? []),
-    ...Object.values(state.etude?.steps ?? {})].map((s) => [s.id, s]));
+    ...Object.values(state.etude?.steps ?? {}), ...Object.values(state.etudeStudy?.steps ?? {})].map((s) => [s.id, s]));
 };
 export const onStudy = (listener) => listeners.add(listener);
 
@@ -37,6 +39,13 @@ export function setEtude(etude) {
   listeners.forEach((listener) => listener(state.study));
 }
 
+/** Whole AEP study (sections Besoins … Comparaison): its steps join the others (same ids as the network for M11.NET.*). */
+export function setEtudeStudy(study) {
+  state.etudeStudy = study;
+  indexSteps();
+  listeners.forEach((listener) => listener(state.study));
+}
+
 /** Validation made after the study: the sidebar shows its result. */
 export function setValidation(validation) {
   state.study.validation = validation;
@@ -45,5 +54,5 @@ export function setValidation(validation) {
 
 export const moduleOf = (stepId) => stepId.split(".", 1)[0];
 /** M8 and LOOP have steps too: the module list of the study gives the French names. */
-export const moduleName = (id) => (id === "M10" ? "Réseau" : id === "M11" ? state.etude?.meta.labels.module ?? id
+export const moduleName = (id) => (id === "M10" ? "Réseau" : id === "M11" ? state.etude?.meta.labels.module ?? state.etudeStudy?.meta.module ?? id
   : state.study.modules.find((m) => m.id === id)?.name ?? "Boucle de dimensionnement");

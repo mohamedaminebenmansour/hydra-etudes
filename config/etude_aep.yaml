@@ -334,6 +334,17 @@ studio:
       attribution: "Copernicus GLO-30 : © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre de COPERNICUS par l'Union européenne et l'ESA ; tous droits réservés. European Space Agency (2024), Copernicus Global Digital Elevation Model, distribué par OpenTopography."
       attribution_url: "https://doi.org/10.5069/G9028PQB"
 
+  # Studio views « Besoins », « Réservoir », « Pompage », « Coup de bélier », « Quantités », « Comparaison avec l'étude »
+  # (GET /api/etude/<projet>/study). Display only: no result depends on it; texts in ui_fr.yaml etude_aep.study.
+  study:
+    hours_per_second: 2.0          # animation of the reservoir: 24 h in 12 s (real-time ratio shown under the player)
+    speeds: [1, 4]                 # speeds offered by the player
+    # CSS class of the badge of each status of the comparison (colour language of the Studio, spec_studio §3):
+    # ok = green, approx = light orange, inconsistent = orange, error = red, decide = accent (waiting for the owner)
+    status_kinds: {"OK": ok, "APPROX": approx, "INCONSISTENT": inconsistent, "NON REPRODUIT": error, "À DÉCIDER": decide}
+    # basis of a row of pumping.hours -> part of the id of its step (M11.PMP.H.<part>.<year>)
+    pumping_hours_steps: {"étude": etude, "calcul jour moyen": moy, "calcul jour de pointe": jmax}
+
 # Comparison with the study (spec_M11 §2.7), m11_etude_aep.compare. The study's values are read there only (expected
 # columns of the CSV files, project.yaml), never in a calculation. Status of a row:
 #   |ours - study| <= tol -> OK ; <= approx (approx_abs / approx_rel, else approx_factor x tol) -> APPROX ;

@@ -224,3 +224,18 @@ def test_cli_errors(tmp_path):
     other.mkdir()
     shutil.copy(PROJECT, other / "project.yaml")
     assert main(["etude-aep", str(other / "project.yaml"), "--out", str(tmp_path)]) == 1
+
+
+def test_cli_cp1252_output_does_not_crash(tmp_path):
+    """A cp1252 console or redirected output (Windows) must not stop the run on « ≤ »."""
+    import os
+    import subprocess
+    import sys
+
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
+    run = subprocess.run(
+        [sys.executable, "-m", "hydra_etudes", "etude-aep", str(PROJECT), "--out", str(tmp_path)],
+        capture_output=True, env=env, timeout=300,
+    )  # fmt: skip
+    assert run.returncode == 0, run.stderr.decode("cp1252", "replace")
+    assert b"Traceback" not in run.stderr

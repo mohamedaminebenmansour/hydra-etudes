@@ -4,7 +4,13 @@ import { getForm } from "./api.js";
 import { STATUS, duration, html, number } from "./format.js";
 import { initInspector } from "./inspector.js";
 import { onStudy, state } from "./state.js";
+import * as aepBelier from "./views/aepbelier.js";
+import * as aepBesoins from "./views/aepbesoins.js";
 import * as aepCarte from "./views/aepcarte.js";
+import * as aepComparaison from "./views/aepcomparaison.js";
+import * as aepPompage from "./views/aeppompage.js";
+import * as aepQuantites from "./views/aepquantites.js";
+import * as aepReservoir from "./views/aepreservoir.js";
 import * as aepSchema from "./views/aepschema.js";
 import * as checks from "./views/checks.js";
 import * as deliverables from "./views/deliverables.js";
@@ -30,7 +36,8 @@ import * as validation from "./views/validation.js";
 
 // steps of the sidebar; `modules` = engine modules summed up by the status dot. `network` = a view of the pipe
 // profiles, independent of the study of the tank: step ids whose checks are summed up (empty: no check).
-// `etude` = a view of an AEP study (config/etude_aep.yaml `projects`), independent of the tank too
+// `etude` = a view of an AEP study (config/etude_aep.yaml `projects`), independent of the tank too; `study` = step ids
+// of the whole study (GET /api/etude/<name>/study) whose checks are summed up (empty: no check), else the network's
 const ROUTES = [
   { path: "projet", name: "Projet", view: project },
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
@@ -51,8 +58,14 @@ const ROUTES = [
   { path: "coup-de-belier", name: "Coup de bélier", view: netHammer, network: ["M10.WH."] },
   { path: "carte", name: "Carte", view: netMap, network: [] },
   { path: "livrables-reseau", name: "Livrables réseau", view: netFiles, network: [] },
-  { path: "etude-chaamba-schema", name: "Réseau – Schéma", view: aepSchema, etude: "chaamba", group: "Étude Chaâmba" },
+  { path: "etude-chaamba-besoins", name: "Besoins", view: aepBesoins, etude: "chaamba", study: ["M11.DEM.", "M11.PRJ.DEM.", "M11.PRJ.POP."], group: "Étude Chaâmba" },
+  { path: "etude-chaamba-reservoir", name: "Réservoir", view: aepReservoir, etude: "chaamba", study: ["M11.RES."] },
+  { path: "etude-chaamba-pompage", name: "Pompage", view: aepPompage, etude: "chaamba", study: ["M11.PMP.", "M11.PRJ.POMPE.", "M11.PRJ.SOURCE."] },
+  { path: "etude-chaamba-schema", name: "Réseau – Schéma", view: aepSchema, etude: "chaamba" },
   { path: "etude-chaamba-carte", name: "Réseau – Carte", view: aepCarte, etude: "chaamba" },
+  { path: "etude-chaamba-belier", name: "Coup de bélier", title: "Coup de bélier du refoulement", view: aepBelier, etude: "chaamba", study: ["M11.WH."] },
+  { path: "etude-chaamba-quantites", name: "Quantités", view: aepQuantites, etude: "chaamba", study: ["M11.QTY.", "M11.PRJ.RESEAU."] },
+  { path: "etude-chaamba-comparaison", name: "Comparaison avec l'étude", title: "Comparaison avec l'étude réelle", view: aepComparaison, etude: "chaamba", study: [] },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -61,6 +74,13 @@ let leave = null; // cleanup of the current view
 let current = null;
 
 function stepStatus(route) {
+  if (route.study) {
+    const checks = state.etudeStudy?.meta.project === route.etude
+      ? Object.values(state.etudeStudy.steps).filter((s) => s.check && route.study.some((p) => s.id.startsWith(p))) : [];
+    if (!checks.length) return null;
+    const ok = checks.filter((s) => s.check.ok).length;
+    return { status: ok < checks.length ? "error" : "ok", count: `${ok}/${checks.length}` };
+  }
   if (route.etude) {
     const checks = state.etude?.meta.project === route.etude ? Object.values(state.etude.steps).filter((s) => s.check) : [];
     if (!checks.length) return null;

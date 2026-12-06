@@ -35,6 +35,7 @@ from hydra_etudes.m11_etude_aep.studio import (
     network_contract,
     save_coordinates,
 )
+from hydra_etudes.m11_etude_aep.studio_study import study_contract
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -256,6 +257,12 @@ def create_app(
     @app.get("/api/etude/{name}/network")
     def get_etude_network(name: str) -> JSONResponse:
         return JSONResponse(network_contract(name, etude_root))
+
+    @app.get("/api/etude/{name}/study")
+    def get_etude_study(name: str) -> JSONResponse:
+        """Whole study (every module + comparison with the real study), computed on the first
+        request and kept until a file of the project folder changes."""
+        return JSONResponse(study_contract(name, etude_root))
 
     coord_lock = threading.Lock()
 

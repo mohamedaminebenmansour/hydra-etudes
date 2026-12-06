@@ -338,3 +338,8 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
 - Files: m11_etude_aep/{study,compare,bundle,note,workbook,drawing,outputs}.py, __main__.py, config/etude_aep.yaml (`compare`, `outputs`), tests/test_m11_outputs.py, tests/test_references.py
 - Comparison: 283 values, 10 tables: 260 OK, 4 APPROX, 6 INCONSISTENT, 9 NON REPRODUIT (8 demand rows: no livestock / loss data; DE110 surge), 4 À DÉCIDER.
 - PENDING_REFS (whole ref_07) replaced by PENDING_ITEMS = exactly 3 items (pn_choice, by_DE_PN_m, protection_effect): stricter. OWNER DECISION NEEDED: ref_07 status of these 3 items, or confirm the PN of pipe 9.
+
+## E7: Studio « Étude Chaâmba » views + Presentation
+- Status: GREEN (1 fix attempt) | Tests: 807 passed | Validation: PASS, 0 exact RED; ref_07 225 OK, 3 grey (owner), 1 info | Demo: raft 8.45 m | etude-aep: exit 0
+- Map part was already done (M1-M6). New: GET /api/etude/{name}/study (studio_study.py, cached until a data file changes), views Besoins, Réservoir (24 h animation, study vs auto schedule, STEG band), Pompage, Coup de bélier (study envelopes vs ±ΔH), Quantités, Comparaison (filters, 3 « À DÉCIDER »). Presentation chapter: 5 scenes, 60 s (whole: 23 scenes, 300 s); map consent never clicked.
+- Fix 1: `etude-aep` crashed (exit 1, UnicodeEncodeError) when its output is a cp1252 console or redirected, on « ≤ » in a check title; files were written before. __main__.py now replaces unencodable characters on stdout / stderr (all commands); test_cli_cp1252_output_does_not_crash (fails without the fix).

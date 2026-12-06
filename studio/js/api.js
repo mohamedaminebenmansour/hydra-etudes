@@ -67,6 +67,10 @@ export async function exportDecisions(name, choices) {
 /** Network of an AEP study (config etude_aep.yaml `projects`): nodes, pipes, both cases, steps. */
 export const getEtudeNetwork = (name) => request(`/api/etude/${encodeURIComponent(name)}/network`);
 
+/** Whole AEP study: every module once + comparison with the real study, steps for the inspector (computed by the
+ * server on the first call, then kept until a file of the project changes). */
+export const getEtudeStudy = (name) => request(`/api/etude/${encodeURIComponent(name)}/study`);
+
 /** Nodes placed on the map -> nodes_xy.csv of the project (only the nodes sent). Body:
  * {nodes: [{node, lat, lon}], placed_by}. Returns {written, total, file, message}. */
 export const saveEtudeNodes = (name, body) => request(`/api/etude/${encodeURIComponent(name)}/nodes_xy`, {

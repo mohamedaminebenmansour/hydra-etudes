@@ -1,10 +1,12 @@
 // Presentation mode (spec_studio 6): a 3-minute story that opens the real views, one after the other, and
-// starts their own animations, then 1 minute on the pipe profile of the section Réseau and 1 minute on the network of
-// the Étude Chaâmba. Every number of the captions comes from the study, the profile or the network.
+// starts their own animations, then 1 minute on the pipe profile of the section Réseau and 1 minute on the Étude
+// Chaâmba (comparison with the real study, reservoir over 24 h, network, map). Every number of the captions comes from
+// the study, the profile or the AEP study.
 
 import { html, number, reducedMotion } from "../format.js";
 import { state } from "../state.js";
 import { status as coordinates } from "./aepcarte.js";
+import { caseName } from "./aepreservoir.js";
 import { model } from "./aepschema.js";
 import { loadGrid, loadIndex, loadProfile, net } from "./netparts.js";
 import { comboName } from "./parts.js";
@@ -113,22 +115,32 @@ const SCENES = [
     run: (stage) => stage.at(5, () => stage.main.querySelector(".closure-slider") && slowClosure(stage.main)) },
   { title: "Le réseau : les planches", path: "livrables-reseau", seconds: 8, frame: ".files-grid", network: true,
     caption: () => profile((d) => `Le moteur dessine ${number(d.n_sheets)} planche${d.n_sheets > 1 ? "s" : ""} de profil en long, avec la note, les tableaux et le modèle EPANET.`) },
-  // Étude Chaâmba: captions from ui_fr.yaml etude_aep.presentation (meta.presentation of the network). The map is never
-  // loaded here: only a click of the user on its button asks the internet (owner's rule).
-  { title: "Chaâmba : les bornes-fontaines", path: "etude-chaamba-schema", seconds: 15, frame: "section:has(> #aep-schema-title)",
+  // Étude Chaâmba: captions from ui_fr.yaml etude_aep.presentation (meta.presentation of the network and of the study).
+  // The map is never loaded here: only a click of the user on its button asks the internet (owner's rule).
+  { title: "Chaâmba : comparaison avec l'étude réelle", path: "etude-chaamba-comparaison", seconds: 12, frame: ".aep-status-chips",
+    etude: true, study: true, caption: () => etudeStudy(comparisonCaption),
+    run: (stage) => stage.at(6, () => stage.frame(".aep-decide")) },
+  { title: "Chaâmba : le réservoir en 24 h", path: "etude-chaamba-reservoir", seconds: 15, frame: ".aep-res-sim",
+    etude: true, study: true, caption: () => etudeStudy(reservoirCaption),
+    run(stage) {
+      stage.radio("aep-res-case", reservoirCase(state.etudeStudy).case);
+      stage.play(".player");
+    } },
+  { title: "Chaâmba : les bornes-fontaines", path: "etude-chaamba-schema", seconds: 9, frame: "section:has(> #aep-schema-title)",
     etude: true, caption: () => etude(dynamicCaption), run: (stage) => stage.etudeCase(DYNAMIC) },
-  { title: "Chaâmba : la pression statique", path: "etude-chaamba-schema", seconds: 15, frame: "section:has(> #aep-schema-title)",
-    etude: true, caption: () => etude(staticCaption), run: (stage) => stage.etudeCase(STATIC) },
-  { title: "Chaâmba : la classe PN", path: "etude-chaamba-schema", seconds: 15, frame: "section:has(> #aep-schema-title)",
-    etude: true, caption: () => etude(pnCaption),
+  { title: "Chaâmba : pression statique et classe PN", path: "etude-chaamba-schema", seconds: 14, frame: "section:has(> #aep-schema-title)",
+    etude: true, caption: () => etude((d, P) => (clock?.phase ? pnCaption(d, P) : staticCaption(d, P))),
     run(stage) {
       stage.etudeCase(STATIC);
       const pipe = pnPipe(state.etude);
-      stage.at(1, () => stage.main.querySelector(`[data-pipe="${CSS.escape(pipe.id)}"]`)
-        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }))); // the list of its calculations
-      stage.at(6, () => document.querySelector(`#inspector [data-step-id="${CSS.escape(pnStep(state.etude, pipe)?.id ?? "")}"]`)?.click());
+      stage.at(5, () => {
+        stage.main.querySelector(`[data-pipe="${CSS.escape(pipe.id)}"]`)
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true })); // the list of its calculations
+        stage.phase(1);
+      });
+      stage.at(9, () => document.querySelector(`#inspector [data-step-id="${CSS.escape(pnStep(state.etude, pipe)?.id ?? "")}"]`)?.click());
     } },
-  { title: "Chaâmba : la carte", path: "etude-chaamba-carte", seconds: 15, frame: ".aep-body", etude: true,
+  { title: "Chaâmba : la carte", path: "etude-chaamba-carte", seconds: 10, frame: ".aep-body", etude: true,
     caption: () => etude(carteCaption) },
   { title: "La validation", path: "validation", seconds: 12, frame: "h1",
     caption: ({ validation: v }) => `${v ? `Le moteur refait ${v.summary.length} calculs de référence connus, ${v.ok ? "sans écart bloquant"
@@ -151,7 +163,27 @@ const etudeState = { missing: false, message: "" };
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 const etude = (write) => (state.etude?.meta.project === ETUDE ? write(state.etude, state.etude.meta.presentation)
   : etudeState.missing ? etudeState.message : "Lecture de l'étude Chaâmba…");
+const etudeStudy = (write) => (state.etudeStudy?.meta.project === ETUDE ? write(state.etudeStudy, state.etudeStudy.meta.presentation)
+  : etudeState.missing ? etudeState.message : "Lecture de l'étude Chaâmba…");
 const list = (ids, P) => (ids.length > 1 ? `${ids.slice(0, -1).join(", ")}${P.and}${ids.at(-1)}` : ids.join(""));
+
+function comparisonCaption(d, P) {
+  const kinds = d.meta.display.status_kinds;
+  const n = (kind) => d.meta.display.statuses.filter((s) => kinds[s] === kind).reduce((a, s) => a + (d.comparison.counts[s] ?? 0), 0);
+  return fill(P.comparaison, { n: d.comparison.rows.length, ok: n("ok"), approx: n("approx"), ko: n("error"), inc: n("inconsistent"),
+    decide: Object.keys(d.comparison.to_decide).length });
+}
+
+/** Case of the reservoir shown: the first one where the study's schedule pumps during the STEG peak, else the first. */
+const reservoirCase = (d) => d.reservoir.cases.find((c) => c.peak_hours_on > 0) ?? d.reservoir.cases[0];
+
+function reservoirCaption(d, P) {
+  const c = reservoirCase(d);
+  const a = d.reservoir.auto.find((x) => x.case === c.case);
+  return fill(P.reservoir, { case: caseName(d.meta.labels.reservoir, c.case), vmin: number(c.v_min_m3, 2), hour: c.hour_min,
+    crit: number(c.v_crit_m3, 2), peak: c.peak_hours_on, peak_auto: a?.peak_hours_on ?? "–", a: d.meta.display.steg_peak_h[0],
+    b: d.meta.display.steg_peak_h[1] });
+}
 
 function dynamicCaption(d, P) {
   const m = model(d, DYNAMIC);
@@ -198,12 +230,13 @@ function carteCaption(d, P) {
     : fill(P.carte_placed, { banner: st.title });
 }
 
-/** Waits until the view has read the network; false if it could not (the view says why, the caption repeats it). */
-async function etudeReady(mine) {
+/** Waits until the view has read the network or the study; false if it could not (the view says why, the caption
+ *  repeats it). */
+async function etudeReady(mine, scene) {
   while (stillHere(mine) && document.querySelector("#view .aep-body .loading")) {
     await new Promise((resolve) => { setTimeout(resolve, TICK_MS); });
   }
-  etudeState.missing = state.etude?.meta.project !== ETUDE;
+  etudeState.missing = (scene.study ? state.etudeStudy : state.etude)?.meta.project !== ETUDE;
   etudeState.message = document.querySelector("#view .aep-body .errors")?.textContent.trim().replace(/\s+/g, " ") ?? "";
   return !etudeState.missing;
 }
@@ -274,6 +307,14 @@ const stageOf = (scene) => ({
     const input = $(`#view input[name="aep-case"][value="${name}"]`);
     if (input && !input.checked) input.click();
   },
+  radio(group, name) { // same as a click on a choice of the view
+    const input = $(`#view input[name="${group}"][value="${CSS.escape(name)}"]`);
+    if (input && !input.checked) input.click();
+  },
+  phase(n) { // second part of the caption of the scene
+    scene.phase = n;
+    drawCaption();
+  },
   combo(name) {
     const select = $("#combo");
     select.value = name;
@@ -304,7 +345,7 @@ const canLeave = () => state.study !== null || index === 0;
 async function show(next) {
   index = next;
   const scene = SCENES[index];
-  const mine = { elapsed: 0, ready: false, cues: [] };
+  const mine = { elapsed: 0, ready: false, cues: [], phase: 0 };
   clock = mine;
   if (!$("#inspector").hidden) $("#inspector [data-action=close]").click(); // opened by a scene or by a click
   bar.querySelectorAll(".scene-steps i").forEach((step) => step.style.removeProperty("--share"));
@@ -318,7 +359,7 @@ async function show(next) {
     drawCaption();
   }
   if (scene.etude) {
-    const ready = await etudeReady(mine);
+    const ready = await etudeReady(mine, scene);
     if (!stillHere(mine)) return;
     frame(ready ? scene.frame : ".aep-body");
     drawCaption();

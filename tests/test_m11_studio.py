@@ -179,13 +179,16 @@ def test_map_config_pinned_and_hashed():
     assert 30 < area["lat"] < 38 and 7 < area["lon"] < 12 and area["radius_m"] > 0  # Tunisia
 
 
+STUDY_ROUTES = ["besoins", "reservoir", "pompage", "schema", "carte", "belier", "quantites", "comparaison"]
+
+
 def test_carte_registered_served_no_url(tmp_path):
-    """Second entry of the « Étude Chaâmba » group; JS served; no address, tile server or library
+    """Entry of the « Étude Chaâmba » group; JS served; no address, tile server or library
     name in the JS (they come from the config through the JSON); texts from ui_fr.yaml."""
     app = (JS / "app.js").read_text(encoding="utf-8")
     assert 'import * as aepCarte from "./views/aepcarte.js"' in app
     routes = re.findall(r'path: "(etude-chaamba-[a-z]+)"', app)
-    assert routes == ["etude-chaamba-schema", "etude-chaamba-carte"]
+    assert routes == [f"etude-chaamba-{v}" for v in STUDY_ROUTES]  # the group, in the order of the sidebar
     assert re.search(r'path: "etude-chaamba-carte",.*view: aepCarte, etude: "chaamba" }', app)
     srv, thread, port = _serve(
         api.create_app(tmp_path, tmp_path / "validation", etude_root=tmp_path)
@@ -484,20 +487,33 @@ def _scenes():
 
 
 def test_presentation_chaamba_chapter_scenes():
-    """4 scenes of 15 s = 60 s, after the M10 chapter and before « La validation »: the schema in the
-    dynamic then static case, the PN class of a pipe in the inspector, the map as it is."""
+    """1 minute on the study, after the M10 chapter and before « La validation »: comparison with the
+    real study 12 s, reservoir over 24 h 15 s (the animation runs 24 h / 2 h/s = 12 s), standpipes
+    (dynamic) 9 s, static pressure then PN class 14 s, map 10 s = 60 s."""
     scenes = _scenes()
-    assert len(scenes) == 22 and scenes[0][0] == "Le projet" and scenes[-1][0] == "La validation"
+    assert len(scenes) == 23 and scenes[0][0] == "Le projet" and scenes[-1][0] == "La validation"
     chapter = [s for s in scenes if s[3]]
-    assert [p for _, p, _, _ in chapter] == ["etude-chaamba-schema"] * 3 + ["etude-chaamba-carte"]
-    assert [s for _, _, s, _ in chapter] == [15, 15, 15, 15]
+    assert [p for _, p, _, _ in chapter] == [
+        "etude-chaamba-comparaison", "etude-chaamba-reservoir", "etude-chaamba-schema",
+        "etude-chaamba-schema", "etude-chaamba-carte",
+    ]  # fmt: skip
+    assert [s for _, _, s, _ in chapter] == [12, 15, 9, 14, 10]
     assert sum(s for _, _, s, _ in chapter) == 60
     first = scenes.index(chapter[0])
-    assert scenes[first - 1][1] == "livrables-reseau" and scenes[first + 4][0] == "La validation"
+    assert scenes[first - 1][1] == "livrables-reseau" and scenes[first + 5][0] == "La validation"
     assert all(t.startswith("Chaâmba : ") for t, *_ in chapter)
     assert sum(s for _, _, s, _ in scenes) == 180 + 60 + 60  # tank story, M10 chapter, this one
     app = (JS / "app.js").read_text(encoding="utf-8")
     assert {p for _, p, _, _ in scenes} <= set(re.findall(r'path: "([a-z-]+)"', app))
+    # the reservoir animation fits in its scene: 24 h at the configured rate
+    rate = load_config("etude_aep")["studio"]["study"]["hours_per_second"]
+    assert 24 / rate <= chapter[1][2]
+    text = PRESENTATION.read_text(encoding="utf-8")
+    block = text[text.index('{ title: "Chaâmba : le réservoir'):]
+    assert 'stage.play(".player")' in block[: block.index("\n  { title")]
+    # the study scenes wait for the study, the network ones for the network
+    assert text.count("etude: true, study: true") == 2
+    assert "(scene.study ? state.etudeStudy : state.etude)?.meta.project !== ETUDE" in text
 
 
 def test_presentation_chaamba_captions_from_config(tmp_path):
