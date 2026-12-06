@@ -13,6 +13,8 @@ inputs["data_file"]. If that file is absent (private client data, never on GitHu
 reference is SKIPPED: shown in the summary, no item, never a failure.
 
 Expected entry: {value, tol}, {max} or {min}, optional status (default "exact") and note.
+{source: "<file> <column>", tol}: values in a data file, expanded into one item per row by the
+registry's `source_reader(module)` (ref_07); not expanded = GREY, never compared with None.
 Results: GREEN / RED (exact, approx), ORANGE (inconsistent), INFO (info),
 GREY = NOT IMPLEMENTED (no adapter, adapter raises NotImplementedError, or key
 not returned). Only an `exact` RED item is a failure.
@@ -30,7 +32,7 @@ from typing import Any
 
 import yaml
 
-from hydra_etudes.validation_registry import Adapter, block_reader, get_adapter
+from hydra_etudes.validation_registry import Adapter, block_reader, get_adapter, source_reader
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE_DIR = ROOT / "tests" / "reference"
@@ -113,10 +115,24 @@ def _is_block(v: Any) -> bool:
     return isinstance(v, dict) and "module" in v and "expected" in v
 
 
+def _expand_sources(module: str, expected: dict[str, Any], inputs: dict[str, Any]) -> dict:
+    """Entries `{source: ...}` without value -> one entry per row of the data file (registry)."""
+    reader = source_reader(module)
+    out: dict[str, Any] = {}
+    for key, raw in expected.items():
+        if reader is not None and isinstance(raw, dict) and "source" in raw and "value" not in raw:
+            out |= reader(key, raw, inputs)
+        else:
+            out[key] = raw
+    return out
+
+
 def _read_block(ref_id: str, name: str, v: dict[str, Any]) -> Block:
     """Named block of layout C, with `expected` or with a reader of its own layout."""
     if "expected" in v:
-        return Block(ref_id, name, v["module"], dict(v.get("inputs") or {}), v["expected"])
+        inputs = dict(v.get("inputs") or {})
+        expected = _expand_sources(v["module"], dict(v["expected"]), inputs)
+        return Block(ref_id, name, v["module"], inputs, expected)
     reader = block_reader(v["module"])
     if reader is None:
         raise ValueError(f"{ref_id} / {name}: no `expected` and no reader for {v['module']!r}")
@@ -212,6 +228,10 @@ def compare(item: Item, computed: Any) -> Item:
     return item
 
 
+def _is_unread_source(raw: Any) -> bool:
+    return isinstance(raw, dict) and "source" in raw and "value" not in raw
+
+
 def evaluate_block(block: Block, adapter: Adapter | None) -> list[Item]:
     items: list[Item] = []
     for key, raw in block.expected.items():
@@ -230,18 +250,24 @@ def evaluate_block(block: Block, adapter: Adapter | None) -> list[Item]:
                 note=str(spec.get("note", "")),
             )
         )
-    if adapter is None:
-        return items  # all GREY
+    # values in a data file that was not read: GREY, never compared with None
+    unread = {k for k, raw in block.expected.items() if _is_unread_source(raw)}
+    for it in items:
+        if it.key in unread:
+            it.note = "source not read" + (f" | {it.note}" if it.note else "")
+    items_out, items = items, [it for it in items if it.key not in unread]
+    if adapter is None or not items:
+        return items_out  # all GREY
     try:
         computed = adapter(block.inputs)
     except NotImplementedError:
-        return items
+        return items_out
     except Exception as exc:  # adapter bug: shown in the report, never silent
         error_result = {"exact": RED, "approx": RED, "inconsistent": ORANGE, "info": INFO}
         for it in items:
             it.note = f"ADAPTER ERROR: {exc!r}" + (f" | {it.note}" if it.note else "")
             it.result = error_result[it.status]
-        return items
+        return items_out
     notes = computed.get("_notes", {})
     alternatives = computed.get("_alternatives", {})
     for it in items:
@@ -254,7 +280,7 @@ def evaluate_block(block: Block, adapter: Adapter | None) -> list[Item]:
             extra.append(_alternatives_note(alternatives[it.key], it.expected))
         if extra:
             it.note = " | ".join([*extra, it.note] if it.note else extra)
-    return items
+    return items_out
 
 
 def _alternatives_note(alts: dict[str, Any], expected: Any) -> str:

@@ -26,6 +26,46 @@ pn_rule:
   pn_above: 16
   pn_default: 10
 
+# Description of a project (spec_M11 §1): data/real/<name>/project.yaml, read by m11_etude_aep.study_input.
+# Consistency of the values the file gives twice (e.g. annual and mean daily volume): a relative difference above
+# this tolerance is an INCONSISTENT note (never corrected). Printed values are rounded to 0.1: 0.5 % covers it.
+project_file:
+  name: "project.yaml"
+  consistency_tol_rel: 0.005       # DEMO – rounding of the printed values of the study (0.1 on ~30)
+
+# Demand (spec_M11 §2.1). Production of a day = (domestic + livestock) x (1 + losses); peak day = Kj x mean day.
+demand:
+  days_per_year: 365               # calendar (the study: annual = 365 x mean daily, 10106.9 / 365 = 27.69 m3/d)
+  # Months of the monthly distribution: code (= column month of monthly.csv), French label, days.
+  # February = 28 days: the study's annex (ref_07 monthly_pumping, « Feb = 28 »).
+  months:
+    - {code: Jan, label: "janvier", days: 31}
+    - {code: Feb, label: "février", days: 28}
+    - {code: Mar, label: "mars", days: 31}
+    - {code: Apr, label: "avril", days: 30}
+    - {code: May, label: "mai", days: 31}
+    - {code: Jun, label: "juin", days: 30}
+    - {code: Jul, label: "juillet", days: 31}
+    - {code: Aug, label: "août", days: 31}
+    - {code: Sep, label: "septembre", days: 30}
+    - {code: Oct, label: "octobre", days: 31}
+    - {code: Nov, label: "novembre", days: 30}
+    - {code: Dec, label: "décembre", days: 31}
+  livestock:
+    # The study counts 3698 heads (project.yaml population.livestock_heads) but its report gives no dotation per head
+    # and no share of the domestic need: both values below are ours, not the study's.
+    dotation_l_head_d: 5.0         # DEMO – to confirm: small livestock (sheep, goats), litres per head and per day
+    cap_pct_of_domestic: 25.0      # DEMO – to confirm: livestock need limited to this % of the domestic need (rural AEP: watering is not the network's role)
+    projected: false               # the herd is kept constant over the horizon (no growth rate given for it)
+  losses_pct: 15.0                 # DEMO – to confirm: network losses, % added to the consumption (Q_moy = Q_cons x (1 + pertes))
+  peak_day_coef: 1.25              # DEMO – to confirm: Kj = peak day / mean day (usual value of rural AEP studies, not read in the report)
+  # Comparison of our values with the study's (project.yaml demand / pumping): |écart| <= tol_pct -> « reproduit »,
+  # <= approx_pct -> « approché », else « non reproduit » with the reason below.
+  compare:
+    tol_pct: 1.0                   # same tolerance as the hand-calculated tests (CLAUDE.md)
+    approx_pct: 5.0                # DEMO – limit of an « approché » value
+    reason_not_reproduced: "Le rapport ne donne ni la dotation du cheptel ni le taux de pertes : les besoins de l'étude ne se déduisent pas des seules données (valeurs DEMO de la config utilisées, non ajustées)."
+
 # Projects with their own data folder data/real/<name>/ (private: read at run time only)
 projects:
   chaamba:
@@ -35,6 +75,31 @@ projects:
     # internal diameter (mm) -> DE (mm): project.yaml distribution.internal_diameter_mapping_mm
     # (deduced in the study: the lengths per DE match exactly)
     de_from_internal_mm: {90: 110, 74: 90, 64: 75, 51: 63}
+    # Inconsistencies of the study's report. project.yaml carries them as comments only (one value per key), so the
+    # list lives here, with the line of project.yaml that flags it. The loader checks that the value of `key` in
+    # project.yaml is still `used` (else error: the note is out of date). Nothing is corrected: `used` is the value of
+    # project.yaml, the others are shown next to it in the report.
+    inconsistencies:
+      - key: reservoir.volume_useful_m3
+        values: {"volume nominal (rapport, reservoir.volume_nominal_m3)": 50, "volume utile (annexe 4, comportement du réservoir)": 20}
+        used: 20
+        why: "Le comportement du réservoir de l'annexe 4 est calculé avec 20 m3 ; le rapport annonce un réservoir de 50 m3."
+        source: "project.yaml ligne 51 (commentaire « INCONSISTENT in report (50 vs 20) »)"
+      - key: rising_main.length_m
+        values: {"project.yaml (données extraites)": 3124, "rapport §5.5": 2783}
+        used: 3124
+        why: "3124 m = 600 m PN16 + 2524 m PN10 de la variante DE75 (rising_main.diameter) ; 2783 m du §5.5 non expliqué. À confirmer."
+        source: "project.yaml ligne 71 (commentaire « INCONSISTENT: 2783 m in §5.5 »)"
+      - key: rising_main.diameter
+        values: {"variante 1": "DE75 (600 m PN16 + 2524 m PN10)", "variante 2": "DE110 PN10"}
+        used: "DE75 (600 m PN16 + 2524 m PN10) OR DE110 PN10"
+        why: "Le rapport donne deux diamètres pour la conduite de refoulement : les calculs dépendant du diamètre seront faits pour les deux variantes, sans choisir."
+        source: "project.yaml ligne 73 (commentaire « INCONSISTENT in report: check »)"
+      - key: distribution.total_length_m
+        values: {"somme des conduites de l'annexe (pipes.csv)": 8512.93, "rapport (tableau par DE / PN, longueurs arrondies)": 8514, "rapport §2.1": 8415}
+        used: 8512.93
+        why: "8512.93 m = somme des longueurs de l'annexe ; 8514 m = somme des longueurs arrondies par DE / PN ; 8415 m (§2.1) non expliqué."
+        source: "project.yaml ligne 79 (commentaire « report: 8514 (and 8415 in §2.1) »)"
     # Area of the project on the map « Réseau – Carte » while data/real/chaamba/nodes_xy.csv is missing.
     # approximatif, à confirmer: centre of the délégation de Dahmani (gouvernorat du Kef), the secteur Zouarine
     # itself is not located here; radius = a circle wide enough to contain the sector. Display only.

@@ -291,3 +291,11 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
 - The pack folder is `-pack-v6/` (not `_pack_v6`), gitignored. Docs and data were already copied by the map run; ref_07 copied to tests/reference/.
 - .gitignore: `data/real/` -> `data/real/*` + `!data/real/chaamba/` (git cannot re-include a folder under an excluded folder). Checked: only the 7 Chaâmba files appear; PL PDFs, profiles and zaghdoud stay hidden.
 - tests/test_references.py: PENDING_REFS = {ref_07_chaamba} (grey only, as in V5 phase 0). STEP E6 MUST EMPTY IT.
+
+## E1: project + demand
+- Status: GREEN (0 fix attempts) | Tests: 728 passed | Validation: PASS, 0 exact RED; ref_01-06 unchanged; ref_07 48 OK (monthly_pumping 24 × 2), 17 grey | Demo: raft 8.45 m
+- Files: m11_etude_aep/{study_input,demand}.py, validation.py (`source: "<file> <column>"` expected = one item per CSV row; missing file = grey), validation_registry.py (m11_demand_adapter), config/etude_aep.yaml, tests/test_m11_demand.py
+- Summary:
+  1. Monthly table from the study's annual volume: 24 rows within 0.11 %.
+  2. Needs NOT reproduced (−19 % in 2002, −11 % in 2017): the report gives no livestock dotation and no loss rate; DEMO values kept, not tuned.
+  3. 5 INCONSISTENT notes: reservoir 50/20 m3, rising main 3124/2783 m, DE75 or DE110, network length 8512.93/8514/8415, pump hours 2002 8.0 h vs 7.69 h.

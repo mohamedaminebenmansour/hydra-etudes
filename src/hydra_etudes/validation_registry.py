@@ -5,12 +5,17 @@ whose keys match the block's `expected` keys. A module mapped to `None` (or
 absent) is reported as NOT IMPLEMENTED (grey). An adapter may also raise
 NotImplementedError, with the same effect. A key the adapter does not return is
 also NOT IMPLEMENTED for that key.
+
+An expected entry `{source: "<file> <column>", tol, status}` (values in a data file, ref_07) is
+expanded into one item per row by `source_reader(module)`; without reader it stays grey.
 """
 
 from __future__ import annotations
 
 import copy
+import csv
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
 from hydra_etudes import m1_hydraulics
@@ -409,6 +414,62 @@ def m10_water_hammer_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M11 AEP study (ref_07 Chaâmba: public study, data/real/chaamba/)
+# --------------------------------------------------------------------------- #
+
+_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _m11_rows(file: str) -> list[dict[str, str]]:
+    with open(_ROOT / file, encoding="utf-8-sig", newline="") as f:
+        return [{k: (v or "").strip() for k, v in r.items() if k} for r in csv.DictReader(f)]
+
+
+def m11_demand_sources(key: str, spec: Mapping[str, Any], inputs: Mapping[str, Any]) -> dict:
+    """`{source: "monthly.csv <column>"}` -> one item per row: `<key>.<year>.<month>`.
+
+    The data file is the block's `file` input; absent -> the entry is kept as it is (grey).
+    """
+    name, _, column = str(spec["source"]).partition(" ")
+    file = str(inputs["file"])
+    if Path(file).name != name:
+        raise ValueError(f"m11_etude_aep.demand: source {name!r} is not the block file {file!r}")
+    if not (_ROOT / file).is_file():
+        return {key: dict(spec)}
+    base = {k: v for k, v in spec.items() if k != "source"}
+    return {
+        f"{key}.{r['year']}.{r['month']}": base | {"value": float(r[column])}
+        for r in _m11_rows(file)
+    }
+
+
+def m11_demand_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Monthly daily volume and pumping hours from the inputs columns of monthly.csv only
+    (year, annual_m3, pump_q_l_s, month, pct_annual); months and days from etude_aep.yaml."""
+    _reject_unknown(inputs, {"file"}, "m11_etude_aep.demand")
+    from hydra_etudes.m11_etude_aep import demand
+
+    months = load_config("etude_aep")["demand"]["months"]
+    by_year: dict[int, list[dict[str, str]]] = {}
+    for r in _m11_rows(str(inputs["file"])):
+        by_year.setdefault(int(r["year"]), []).append(r)
+    out: dict[str, Any] = {}
+    for year, rows in by_year.items():
+        annual = {float(r["annual_m3"]) for r in rows}
+        q = {float(r["pump_q_l_s"]) for r in rows}
+        if len(annual) != 1 or len(q) != 1:
+            raise ValueError(f"monthly.csv {year}: annual_m3 or pump_q_l_s differs between months")
+        res, _ = demand.monthly_pumping(
+            year, annual.pop(), {r["month"]: float(r["pct_annual"]) for r in rows}, q.pop(),
+            months, "ETUDE", str(inputs["file"]),
+        )  # fmt: skip
+        for m in res.months:
+            out[f"daily_m3.{year}.{m.code}"] = m.daily_m3
+            out[f"pump_hours.{year}.{m.code}"] = m.pump_hours
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
@@ -430,6 +491,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m10_reseau.slope_blocks": m10_slope_adapter,
     "m10_reseau.equipment": m10_equipment_adapter,
     "m10_reseau.water_hammer": m10_water_hammer_adapter,
+    "m11_etude_aep.demand": m11_demand_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)
@@ -440,9 +502,20 @@ BLOCK_READERS: dict[str, BlockReader] = {
 }
 
 
+# Expected entries `{source: ...}` (values in a data file): module -> (key, spec, inputs) -> items
+SourceReader = Callable[[str, Mapping[str, Any], Mapping[str, Any]], dict[str, Any]]
+SOURCE_READERS: dict[str, SourceReader] = {
+    "m11_etude_aep.demand": m11_demand_sources,
+}
+
+
 def get_adapter(module: str) -> Adapter | None:
     return REGISTRY.get(module)
 
 
 def block_reader(module: str) -> BlockReader | None:
     return BLOCK_READERS.get(module)
+
+
+def source_reader(module: str) -> SourceReader | None:
+    return SOURCE_READERS.get(module)
