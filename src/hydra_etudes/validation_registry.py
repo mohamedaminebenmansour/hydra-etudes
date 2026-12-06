@@ -681,6 +681,101 @@ def m11_network_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return out | {"_alternatives": alts, "_notes": notes}
 
 
+_M11_WH_PROJECT = "chaamba"  # ref_07 water_hammer: project of the envelopes file's folder
+
+
+def m11_water_hammer_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Surge of the rising main at the pump (Joukowsky, celerity calculated as in M10) from
+    project.yaml of the envelopes' folder (levels, rising main) and the variants of
+    etude_aep.yaml; q_l_s of the block = pumping flow. The envelopes file (the study's results) is
+    only read for the comparison notes, never in the surge. surge_without_protection_m = variant
+    `pumping.validation_variant` (as pumping_hmt); the other variant and the usual celerity are
+    alternatives (ref_07: « report both »). protection_effect is NOT returned: see `_WH_NOTE`."""
+    _reject_unknown(inputs, {"file", "q_l_s", "project"}, "m11_etude_aep.water_hammer")
+    from hydra_etudes.m11_etude_aep import water_hammer as wh
+
+    file = _ROOT / str(inputs["file"])
+    name = str(inputs.get("project", _M11_WH_PROJECT))
+    q = float(inputs["q_l_s"]) if "q_l_s" in inputs else None
+    res, _ = wh.run_water_hammer(name, file.parent, q_l_s=q, envelopes_path=file)
+    key = load_config("etude_aep")["projects"][name]["pumping"]["validation_variant"]
+    k = wh.constants()
+    alts: dict[str, float] = {}
+    for v in res.variants.values():
+        if v.key != key:
+            alts[f"{v.key} (célérité calculée)"] = v.dH_m
+        alts[f"{v.key} (célérité {k.a_ref:g} m/s)"] = v.dH_reference_m
+        for i, s in enumerate(v.sections[1:], 2):
+            label = f"{v.key} T{i} DE{s.DE_mm:g} PN{s.PN_bar:g} (Joukowsky du tronçon)"
+            alts[label] = s.dH_joukowsky_m
+    v = res.variants[key]
+    flags = " ; ".join(
+        f"{x.key} : dH {x.dH_m:.2f} m, admissible {x.dH_allowed_m:.2f} m -> "
+        + ("PROTECTION NÉCESSAIRE" if x.protection_required else "pas de protection")
+        for x in res.variants.values()
+    )
+    study = res.study
+    band = (
+        f"étude avec réservoir d'air : bande {study.start_band_m:.2f} m au démarrage, dépression "
+        f"{study.stop_down_with_m:.2f} m à l'arrêt (sans : {study.surge_down_m:.2f} m)"
+        if study is not None else "enveloppes de l'étude non lues"
+    )  # fmt: skip
+    return {
+        "surge_without_protection_m": v.dH_m,
+        "_alternatives": {"surge_without_protection_m": alts},
+        "_notes": {
+            "surge_without_protection_m": (
+                f"{key}, célérité calculée {v.sections[0].celerity_m_s:.0f} m/s (E PE100 DEMO), "
+                f"arrêt instantané ; {res.conclusion}"
+            ),
+            "protection_effect": _WH_NOTE.format(flags=flags, band=band),
+        },
+    }
+
+
+_WH_NOTE = (
+    "Non comparé (pas de valeur attendue dans ref_07 : un item « exact » sans valeur ne peut être "
+    "que vrai si le moteur rend None) ; drapeau du moteur : {flags} ; {band}. Critère de la "
+    "config : dH <= dH_adm = min(100 (k PN - P_stat) / gamma_w ; P_dyn_haut - P_cav)."
+)
+
+
+_M11_QTY_PROJECT = "chaamba"  # ref_07 quantities gives no inputs: the study of ref_07
+
+
+def m11_quantities_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Lengths of the distribution network from the INPUT columns of pipes.csv / nodes.csv (via
+    run_network: DE mapping and PN rule of etude_aep.yaml). by_DE_PN_m is NOT returned: see
+    `_QTY_NOTE` (PN of pipe 9, INCONSISTENT in the study, same reason as pn_choice)."""
+    _reject_unknown(inputs, {"project"}, "m11_etude_aep.quantities")
+    from hydra_etudes.m11_etude_aep import quantities as qty
+
+    name = str(inputs.get("project", _M11_QTY_PROJECT))
+    res, _ = qty.run_quantities(name, _ROOT / "data" / "real" / name)
+    ok = [c.key for c in res.comparison if c.status == "conforme"]
+    bad = [f"{c.key} {c.note}".strip() for c in res.comparison if c.status != "conforme"]
+    return {
+        "total_length_m": res.total_length_m,
+        "_notes": {
+            "total_length_m": f"somme des {len(res.distribution.classes)} classes DE / PN",
+            "by_DE_PN_m": _QTY_NOTE.format(
+                ours=", ".join(f"{k} {v:.2f}" for k, v in res.by_DE_PN_m.items()),
+                ok=", ".join(ok) or "aucune",
+                bad=" ; ".join(bad) or "aucune",
+                info=", ".join(f"{k} {v:.2f}" for k, v in res.by_DE_PN_study_pn_m.items()),
+            ),
+        },
+    }
+
+
+_QTY_NOTE = (
+    "Non comparé (INCONSISTENT dans l'étude, comme pn_choice) : moteur (règle PN écrite) {ours} ; "
+    "égales au tableau de l'étude (arrondi 1 m) : {ok} ; différentes : {bad}. Information "
+    "seulement, avec le PN du tableau de l'étude (config study_pn_info) : {info}. Un seul dict "
+    "comparé en entier : le comparer mettrait en échec tout l'item sur la contradiction de l'étude."
+)
+
+
 _PN_NOTE = (
     "Non comparé (INCONSISTENT dans l'étude, à arbitrer) : la règle « PN{above} si P_stat > "
     "{lim:g} m » donne PN{above} à : {high}. {why} ref_07 classe cet item « exact » : le montrer "
@@ -715,6 +810,8 @@ REGISTRY: dict[str, Adapter | None] = {
     "m11_etude_aep.reservoir_behaviour": m11_reservoir_adapter,
     "m11_etude_aep.pumping": m11_pumping_adapter,
     "m11_etude_aep.network": m11_network_adapter,
+    "m11_etude_aep.water_hammer": m11_water_hammer_adapter,
+    "m11_etude_aep.quantities": m11_quantities_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

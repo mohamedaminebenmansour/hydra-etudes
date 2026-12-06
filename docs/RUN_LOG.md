@@ -323,3 +323,11 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
   1. Dynamic: flows exact, V 0.005 m/s, J 0.42 %, HGL / pressure 0.101 m; static pressure 0.004 m (exponent 1.85). WNTR (1.852) vs our 1.852: 0.096 m; vs study: within 1.0 m (max 0.70 m).
   2. J > 10 m/km ("HI") on pipes 1, 3, 9, 11: exactly the study's set.
   3. pn_choice left GREY (not compared): the study's rule > 100 m also gives pipe 9 PN16 (node 2 = 100.99 m), the study keeps PN10; INCONSISTENT note added. ref_07 says `exact`, so the item cannot be green without tuning. BLOCKS E6 (PENDING_REFS must be emptied): owner decision needed (ref_07 `pn_choice` status -> inconsistent, or confirm pipe 9).
+
+## E5: water hammer + quantities
+- Status: GREEN (0 fix attempts) | Tests: 778 passed | Validation: PASS, 0 exact RED; ref_01-06 unchanged; ref_07 225 OK, 3 grey, 1 info | Demo: raft 8.45 m
+- Files: m11_etude_aep/{water_hammer,quantities}.py (reuse M10 celerity, Joukowsky, Michaud, masses, prices), validation_registry.py, config/etude_aep.yaml (`water_hammer`, `quantities`), tests/test_m11_{water_hammer,quantities}.py
+- Summary:
+  1. Surge at the pump: DE75 PN16 11.70 m (a = 340 m/s, calculated) vs study 13.77 m (approx green); with a = 400 m/s exactly 13.77 m: the study likely used 400 m/s and DE75. DE110: 3.73 m. Protection required for DE75 (agrees with the study's air vessel).
+  2. Total length 8512.93 m exact. Per DE/PN: 4 of 6 keys equal; DE90 differs only by pipe 9 (PN conflict). With pipe 9 in PN10 (info only) all equal the study.
+  3. Still grey (exact items that cannot be green without editing ref_07 or tuning): pn_choice, by_DE_PN_m (pipe 9), protection_effect (status exact but no expected value in ref_07).
