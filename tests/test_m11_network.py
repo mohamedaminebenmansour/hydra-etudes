@@ -12,19 +12,22 @@ import time
 import pytest
 import uvicorn
 
-from hydra_etudes import api
+from hydra_etudes import api, validation
 from hydra_etudes.config import load_config
+from hydra_etudes.m11_etude_aep import epanet
 from hydra_etudes.m11_etude_aep.network import (
+    FlowCriteria,
     HazenWilliams,
     Node,
     Pipe,
     PnRule,
     PressureCriteria,
+    flow_checks,
     orient,
     pipe_classes,
     solve_tree,
 )
-from hydra_etudes.m11_etude_aep.project import hazen_williams, run_network
+from hydra_etudes.m11_etude_aep.project import exponent_variants, hazen_williams, run_network
 from hydra_etudes.m11_etude_aep.studio import ETUDE_ROOT
 
 REL = 0.01
@@ -145,6 +148,95 @@ def test_config_exponents():
     assert CFG["projects"]["chaamba"]["hw_exponent"] == "legacy"
 
 
+def test_flow_checks_by_hand(tree):
+    """J (m/km): P1 3.325, P2 4.652, P3 12.71; V (m/s): 0.382, 0.398, 0.509.
+    J max 4 m/km -> P2 and P3 flagged « HI »; V max 0.45 -> P3 fails; V min 0.39 -> remark P1."""
+    res, _ = tree
+    crit = FlowCriteria(j_max_m_km=4.0, v_max_m_s=0.45, v_min_m_s=0.39, flag="HI")
+    flags, ids, steps = flow_checks(res, crit)
+    assert flags == {"1": "", "2": "HI", "3": "HI"}
+    by = {s.id: s for s in steps}
+    j3 = by["M11.NET.dyn.JMAX.P3"]
+    assert j3.value == pytest.approx(12.71, rel=REL) and not j3.check.ok and "HI" in j3.note
+    assert by["M11.NET.dyn.JMAX.P1"].check.ok and by["M11.NET.dyn.JMAX.P1"].note == ""
+    assert not by["M11.NET.dyn.VMAX.P3"].check.ok and by["M11.NET.dyn.VMAX.P2"].check.ok
+    assert by["M11.NET.dyn.VMAX.P3"].check.lhs == pytest.approx(0.5093, rel=REL)
+    assert "lent" in by["M11.NET.dyn.VMAX.P1"].note and by["M11.NET.dyn.VMAX.P3"].note == ""
+    assert ids["2"] == ["M11.NET.dyn.JMAX.P2", "M11.NET.dyn.VMAX.P2"]
+
+
+def test_flow_checks_config():
+    f = CFG["flow_checks"]
+    assert f["case"] == "dynamic" and f["j_max_m_per_km"] == 10.0 and f["flag"] == "HI"
+    assert f["velocity_min_m_s"] < f["velocity_max_m_s"]
+
+
+def test_exponent_variants():
+    """Adopted 1.85 -> the other one is 1.852 (and the reverse); a free value -> both."""
+    assert list(exponent_variants(CFG, hazen_williams(CFG, "legacy"))) == ["1.852"]
+    assert list(exponent_variants(CFG, hazen_williams(CFG, "default"))) == ["1.85"]
+    assert list(exponent_variants(CFG, hazen_williams(CFG, 1.9))) == ["1.852", "1.85"]
+
+
+def test_epanet_cross_check_by_hand(tree):
+    """Invented EPANET heads: A +0.02 m, B -0.05 m, C 0, R 0 vs the solver (same exponent).
+    dH total = 150 - H_C = 150 - 144.133 = 5.867 m; allowed = max(1 % x 5.867, 0.001) = 0.0587 m
+    -> |-0.05| ok. Against an adopted result 0.3 m higher everywhere: B -0.35 m (shown only)."""
+    res, _ = tree
+    heads = {n: res.nodes[n].H_m for n in "RABC"}
+    heads["A"] += 0.02
+    heads["B"] -= 0.05
+    shifted = res.model_copy(
+        update={
+            "nodes": {k: v.model_copy(update={"H_m": v.H_m + 0.3}) for k, v in res.nodes.items()}
+        }
+    )
+    ecfg = {"max_diff_pct": 1.0, "head_resolution_m": 0.001}
+    chk, steps = epanet.cross_check(heads, res, shifted, 1.852, 1.85, ecfg)
+    assert chk.worst_node == "B" and chk.max_diff_m == pytest.approx(0.05, rel=REL)
+    assert chk.allowed_m == pytest.approx(0.05867, rel=REL) and chk.ok
+    assert chk.diff_adopted_m["B"] == pytest.approx(-0.35, rel=REL)
+    by = {s.id: s for s in steps}
+    assert by["M11.NET.dyn.EPA.check_ecart"].check.ok
+    assert "exposants différents" in by["M11.NET.dyn.EPA.DIFF_ADOPTE.NB"].note
+    assert chk.steps["A"] == [f"M11.NET.dyn.EPA.{k}.NA" for k in ("H", "DIFF", "DIFF_ADOPTE")]
+    chk, _ = epanet.cross_check(heads, res, res, 1.852, 1.852, ecfg | {"max_diff_pct": 0.5})
+    assert not chk.ok  # 0.05 > 0.5 % x 5.867 = 0.0293 m
+
+
+def test_epanet_runs_the_tiny_tree(tree):
+    """WNTR EpanetSimulator on the same data, exponent 1.852: heads of the hand calculation
+    within 1 % of the losses (EPANET has its own Hazen-Williams constants)."""
+    res, _ = tree
+    nodes = NODES
+    wn = epanet.build(nodes, PIPES, "R", 150.0, CFG["epanet"])
+    heads = epanet.run_heads(wn)
+    assert heads["R"] == pytest.approx(150.0)
+    for n, h in {"A": 146.675, "B": 144.349, "C": 144.133}.items():
+        assert abs(heads[n] - h) <= 0.01 * (150.0 - 144.133)
+
+
+def test_run_network_variants_epanet_flags(roots):
+    """Synthetic folder (no project.yaml): adopted 1.85, variant 1.852 without checks, EPANET in
+    both cases, flow checks on the dynamic case only, no INCONSISTENT note."""
+    net, steps = run_network("chaamba", roots[0] / "chaamba")
+    assert list(net.variants) == ["1.852"] and set(net.variants["1.852"]) == {"dynamic", "static"}
+    v = net.variants["1.852"]["dynamic"]
+    assert v.case == "dynamic.HW1852"
+    assert v.pipes["1"].J_m_m < net.cases["dynamic"].pipes["1"].J_m_m  # Q < 1 m3/s: n larger
+    assert set(net.epanet) == {"dynamic", "static"} and all(c.ok for c in net.epanet.values())
+    assert net.epanet["dynamic"].exponent_epanet == pytest.approx(1.852)
+    assert net.notes == []
+    ids = {s.id for s in steps}
+    assert len(ids) == len(steps)
+    assert not any(s.check for s in steps if ".HW1852." in s.id)
+    assert "M11.NET.dynamic.JMAX.P1" in ids and "M11.NET.static.JMAX.P1" not in ids
+    assert "M11.NET.dynamic.JMAX.P1" in net.cases["dynamic"].pipes["1"].steps
+    assert "M11.NET.static.EPA.DIFF.N2" in net.cases["static"].nodes["2"].steps
+    net2, steps2 = run_network("chaamba", roots[0] / "chaamba", run_epanet=False)
+    assert net2.epanet == {} and not any(".EPA." in s.id for s in steps2)
+
+
 # Chaâmba (private data) ------------------------------------------------------------------------
 
 
@@ -170,6 +262,50 @@ def test_chaamba_reproduces_the_study():
         q = net.cases["dynamic"].pipes[r["pipe"]].Q_m3_s * 1000
         assert q == pytest.approx(float(r["Q_dyn_l_s"]), abs=0.01)
     assert len({s.id for s in steps}) == len(steps)
+
+
+@private
+def test_chaamba_both_exponents_epanet_and_hi():
+    """Exponent 1.852: J about 2 % lower than with 1.85 (ref_07 standard_hw_1852); EPANET
+    (exponent 1.852) vs the study's HGL within 1.0 m (ref_07 epanet_cross_check), vs our solver
+    1.852 within the allowed difference. « HI » = pipes whose J in the annex is above 10 m/km."""
+    net, _ = run_network("chaamba", CHAAMBA)
+    dyn, v = net.cases["dynamic"], net.variants["1.852"]["dynamic"]
+    for pid, r in dyn.pipes.items():
+        assert v.pipes[pid].J_m_m / r.J_m_m - 1 == pytest.approx(-0.02, abs=0.005)
+    chk = net.epanet["dynamic"]
+    assert chk.ok and chk.max_diff_m <= chk.allowed_m
+    study = {r["node"]: float(r["hgl_dyn_m"]) for r in _csv("nodes.csv")}
+    gaps = {n: abs(h - study[n]) for n, h in chk.heads_m.items()}
+    assert max(gaps.values()) <= 1.0
+    assert max(abs(d) for d in chk.diff_adopted_m.values()) == pytest.approx(0.79, abs=0.05)
+    hi = {r["pipe"] for r in _csv("pipes.csv") if float(r["J_dyn_m_km"]) > 10.0}
+    assert {k for k, r in dyn.pipes.items() if r.flag == "HI"} == hi == {"1", "3", "9", "11"}
+    assert all(not r.flag for r in net.cases["static"].pipes.values())
+    assert [n.key for n in net.notes] == ["distribution.total_length_m", "distribution.pn_rule"]
+
+
+@private
+def test_ref_07_network_items():
+    """All network items green, except pn_choice: not compared (INCONSISTENT in the study,
+    `exact` in ref_07), its note gives the rule and both pipes above 100 m."""
+    report = validation.run()
+    items = [i for i in report.items if i.module == "m11_etude_aep.network"]
+    by_block = {
+        b: [i for i in items if i.block == b] for b in ("network_dynamic", "network_static")
+    }
+    assert len(by_block["network_dynamic"]) == 3 * 12 + 2 * 13 + 1
+    assert len(by_block["network_static"]) == 13 + 1
+    pn = next(i for i in items if i.key == "pn_choice")
+    assert pn.result == validation.GREY
+    assert "INCONSISTENT" in pn.note and "conduite 9 (nœud 2 : 100.99 m)" in pn.note
+    others = [i for i in items if i.key != "pn_choice"]
+    assert all(
+        i.result == (validation.INFO if i.status == "info" else validation.GREEN) for i in others
+    ), validation.summary_text(report)
+    assert next(i for i in items if i.key == "min_pressure_node").computed == "11"
+    h29 = next(i for i in items if i.key == "hgl_m.29")
+    assert "EPANET (WNTR, exposant 1.852)" in h29.note and "exposant 1.852 " in h29.note
 
 
 @private

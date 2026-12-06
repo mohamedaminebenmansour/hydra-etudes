@@ -3,7 +3,9 @@
 Pure functions. Units: SI (m, m3/s, m/m). The flow of a pipe is the sum of the demands downstream
 of it (tree walked from the reservoir); the hydraulic grade line (HGL) goes down from the reservoir
 head, the pressure is HGL - ground level. Each value is a CalcStep:
-`M11.NET.<case>.Q|V|J|DH.P<pipe>`, `M11.NET.<case>.H|P.N<node>`, `M11.NET.DE|PN.P<pipe>`.
+`M11.NET.<case>.Q|V|J|DH.P<pipe>`, `M11.NET.<case>.H|P.N<node>`, `M11.NET.DE|PN.P<pipe>`;
+flow checks of the design case `M11.NET.<case>.JMAX|VMAX.P<pipe>` (J above J max = flag « HI »,
+like the study's annex).
 """
 
 from __future__ import annotations
@@ -76,6 +78,7 @@ class PipeResult(BaseModel):
     J_m_m: float
     dH_m: float
     steps: list[str]
+    flag: str = ""  # « HI » when J > J max (flow_checks), as printed in the study's annex
 
 
 class TreeResult(BaseModel):
@@ -383,3 +386,70 @@ def pipe_classes(
         ids.append(s.id)
         out[p.id] = PipeClass(id=p.id, de_mm=de, pn=int(s.value), steps=ids)
     return out, steps
+
+
+class FlowCriteria(BaseModel):
+    """J <= j_max_m_km (failed: pipe flagged `flag`), V <= v_max_m_s; V < v_min_m_s: remark."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    j_max_m_km: float
+    v_max_m_s: float
+    v_min_m_s: float
+    flag: str
+    reference: str = "etude_aep.flow_checks"
+
+
+def flow_checks(
+    res: TreeResult, crit: FlowCriteria
+) -> tuple[dict[str, str], dict[str, list[str]], list[CalcStep]]:
+    """Head-loss and velocity checks of every pipe of one solved case.
+
+    Returns (flag per pipe: crit.flag or "", step ids per pipe, steps).
+    """
+    pre = f"{PREFIX}.{res.case}"
+    steps: list[CalcStep] = []
+    flags: dict[str, str] = {}
+    ids: dict[str, list[str]] = {}
+    for pid, r in res.pipes.items():
+        s = step(
+            f"{pre}.JMAX.P{pid}",
+            f"Perte de charge unitaire du tronçon {pid} comparée à J max",
+            "J_km = 1000 * J",
+            {"J": r.J_m_m},
+            lambda J: 1000.0 * J,
+            "m/km",
+            crit.reference,
+            section=SECTION,
+        )
+        c = check(
+            s.id, s.title, "J_km <= J_max", float(s.value), crit.j_max_m_km, "m/km",
+            crit.reference, sense="<=", lhs_symbol="J_km", rhs_symbol="J_max",
+        )  # fmt: skip
+        flags[pid] = "" if c.check.ok else crit.flag
+        note = "" if c.check.ok else (
+            f"Tronçon signalé « {crit.flag} » (J > J max), comme dans l'annexe de l'étude."
+        )  # fmt: skip
+        s = s.model_copy(update={"check": c.check, "note": note})
+        v = check(
+            f"{pre}.VMAX.P{pid}",
+            f"Vitesse maximale du tronçon {pid}",
+            "V <= V_max",
+            abs(r.V_m_s),
+            crit.v_max_m_s,
+            "m/s",
+            crit.reference,
+            sense="<=",
+            lhs_symbol="V",
+            rhs_symbol="V_max",
+            section=SECTION,
+            note=(
+                f"V < V_min = {crit.v_min_m_s:g} m/s : écoulement lent (remarque, pas une "
+                "vérification : débit imposé par la demande d'une borne fontaine)."
+                if abs(r.V_m_s) < crit.v_min_m_s
+                else ""
+            ),
+        )
+        steps += [s, v]
+        ids[pid] = [s.id, v.id]
+    return flags, ids, steps

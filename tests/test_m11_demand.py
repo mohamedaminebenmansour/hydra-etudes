@@ -156,7 +156,7 @@ def test_chaamba_inconsistent_notes(chaamba):
     notes = {n.key: n for n in res.notes}
     assert set(notes) == {
         "reservoir.volume_useful_m3", "rising_main.length_m", "rising_main.diameter",
-        "distribution.total_length_m", "pumping.hours_per_day.2002",
+        "distribution.total_length_m", "pumping.hours_per_day.2002", "distribution.pn_rule",
     }  # fmt: skip
     assert notes["reservoir.volume_useful_m3"].used == 20
     assert 2783 in notes["rising_main.length_m"].values.values()

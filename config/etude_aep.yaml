@@ -26,6 +26,26 @@ pn_rule:
   pn_above: 16
   pn_default: 10
 
+# Head loss and velocity of each pipe (spec_M11 §2.4), checked on the design case `case` only.
+flow_checks:
+  case: dynamic
+  j_max_m_per_km: 10.0             # J max of the study (project.yaml distribution.design_rules.max_head_loss_m_per_km)
+  flag: "HI"                       # mark of a pipe above J max, as printed in the study's annex (« HI »)
+  velocity_max_m_s: 1.2            # DEMO – to confirm (same value as network_criteria.yaml hydraulics.velocity_max_m_s)
+  velocity_min_m_s: 0.4            # DEMO – remark only, never a failed check: the flow of a standpipe branch is set by the
+                                   # demand (same value as network_criteria.yaml hydraulics.velocity_min_m_s)
+
+# Cross-check of the tree solver by EPANET (WNTR EpanetSimulator), every case. EPANET always uses the Hazen-Williams
+# exponent 1.852: its heads are checked against our solver run with exponent_default, the difference with the
+# adopted exponent of the project (1.85 for Chaâmba) is recorded per node, not checked.
+epanet:
+  exponent: default                # key of hazen_williams: exponent_<key> = the one EPANET uses
+  accuracy: 1.0e-6                 # EPANET convergence (same as network_criteria.yaml hydraulics.epanet.accuracy)
+  inp_units: LPS                   # flow unit of a written .inp file
+  max_diff_pct: 1.0                # |H_EPANET - H| <= this % of the total head loss of the case (same criterion as M10, spec_M10 §3.9)
+  head_resolution_m: 0.001         # floor of the allowed difference: EPANET stores heads in float32 (6e-5 m at 776 m);
+                                   # needed by the static case, whose total head loss is about 0.01 m
+
 # Description of a project (spec_M11 §1): data/real/<name>/project.yaml, read by m11_etude_aep.study_input.
 # Consistency of the values the file gives twice (e.g. annual and mean daily volume): a relative difference above
 # this tolerance is an INCONSISTENT note (never corrected). Printed values are rounded to 0.1: 0.5 % covers it.
@@ -149,6 +169,14 @@ projects:
         used: 8512.93
         why: "8512.93 m = somme des longueurs de l'annexe ; 8514 m = somme des longueurs arrondies par DE / PN ; 8415 m (§2.1) non expliqué."
         source: "project.yaml ligne 79 (commentaire « report: 8514 (and 8415 in §2.1) »)"
+      - key: distribution.pn_rule
+        values:
+          "règle écrite (project.yaml distribution.pn_rule)": "PN16 si pression statique > 100 m"
+          "pression statique au nœud 2, aval de la conduite 9 (3 -> 2), annexe nodes.csv p_stat_m": 100.99
+          "PN de la conduite 9 dans les quantités de l'étude (DE90 PN10 = 920 m = conduites 4 + 5 + 9)": "PN10"
+        used: "static pressure > 100 m -> PN16 (pipe 10, 2->24, 1001.76 m, node 24 static 101.71 m)"
+        why: "La règle écrite donne PN16 aux conduites 9 (nœud 2 : 100,99 m) et 10 (nœud 24 : 101,71 m) ; l'étude ne passe en PN16 que la conduite 10. Le moteur applique la règle écrite (conduites 9 et 10 en PN16), sans changer le seuil de 100 m. PN de la conduite 9 : à confirmer par le maître d'ouvrage."
+        source: "project.yaml ligne 87 (distribution.pn_rule) et distribution.by_DE_PN_m (DE90_PN10: 920)"
     # Pumping (spec_M11 §2.3). project.yaml gives the rising main as one text (« DE75 (600 m PN16 + 2524 m PN10)
     # OR DE110 PN10 », INCONSISTENT note above): the two variants are written here as sections; both are computed,
     # none is chosen. length_m null = rising_main.length_m of project.yaml (3124 m, the used value).

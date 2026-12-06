@@ -3,6 +3,10 @@
 Reads nodes.csv (demands per case), pipes.csv and the optional nodes_xy.csv (lat, lon).
 Only the inputs of the study are read; HGL, pressures, flows, velocities and losses are computed
 by network.py, the columns of the study's results in the CSV are never used here.
+Per case: the adopted Hazen-Williams exponent (checked), the other exponents of the config
+(`variants`, no check: « report both »), the EPANET cross-check (epanet.py); on the design case
+the J max / velocity checks. The INCONSISTENT notes of project.yaml about the network
+(keys `distribution.*`) are attached when the file exists.
 """
 
 from __future__ import annotations
@@ -14,7 +18,10 @@ from typing import Any
 from pydantic import BaseModel
 
 from hydra_etudes.config import load_config
+from hydra_etudes.m11_etude_aep import epanet
+from hydra_etudes.m11_etude_aep.epanet import EpanetCheck
 from hydra_etudes.m11_etude_aep.network import (
+    FlowCriteria,
     HazenWilliams,
     Node,
     Pipe,
@@ -22,9 +29,11 @@ from hydra_etudes.m11_etude_aep.network import (
     PnRule,
     PressureCriteria,
     TreeResult,
+    flow_checks,
     pipe_classes,
     solve_tree,
 )
+from hydra_etudes.m11_etude_aep.study_input import Inconsistency, read_project
 from hydra_etudes.trace import CalcStep
 
 NODE_COLUMNS = ("node", "type", "elev_m")
@@ -48,6 +57,10 @@ class ProjectNetwork(BaseModel):
     input: NetworkInput
     cases: dict[str, TreeResult]
     classes: dict[str, PipeClass]
+    # other exponents of the config: label (e.g. "1.852") -> case -> result (no check)
+    variants: dict[str, dict[str, TreeResult]] = {}
+    epanet: dict[str, EpanetCheck] = {}  # case -> cross-check (empty: not run)
+    notes: list[Inconsistency] = []  # INCONSISTENT notes of project.yaml, keys distribution.*
 
 
 def _rows(path: Path, columns: tuple[str, ...]) -> list[dict[str, str]]:
@@ -116,22 +129,65 @@ def hazen_williams(cfg: dict[str, Any], exponent: str | float) -> HazenWilliams:
     return HazenWilliams(k=hw["k"], n=n, n_d=hw["n_d"])
 
 
+def exponent_variants(cfg: dict[str, Any], adopted: HazenWilliams) -> dict[str, HazenWilliams]:
+    """The exponents of the config other than the adopted one, labelled by their value."""
+    out: dict[str, HazenWilliams] = {}
+    for key in ("default", "legacy"):
+        hw = hazen_williams(cfg, key)
+        if hw.n != adopted.n:
+            out[f"{hw.n:g}"] = hw
+    return out
+
+
+def variant_case(case: str, label: str) -> str:
+    """Case id of a variant (step ids M11.NET.<case>.HW1852.*: still found by the case filter)."""
+    return f"{case}.HW{label.replace('.', '')}"
+
+
+def flow_criteria(cfg: dict[str, Any]) -> FlowCriteria:
+    f = cfg["flow_checks"]
+    return FlowCriteria(
+        j_max_m_km=f["j_max_m_per_km"],
+        v_max_m_s=f["velocity_max_m_s"],
+        v_min_m_s=f["velocity_min_m_s"],
+        flag=f["flag"],
+    )
+
+
+def network_notes(name: str, data_dir: Path, cfg: dict[str, Any]) -> list[Inconsistency]:
+    """INCONSISTENT notes about the network (keys distribution.*); none without project.yaml."""
+    if not (data_dir / cfg["project_file"]["name"]).is_file():
+        return []
+    project, _ = read_project(name, data_dir, cfg)
+    return [n for n in project.notes if n.key.startswith("distribution.")]
+
+
 def run_network(
-    name: str, data_dir: Path, exponent: str | float | None = None
+    name: str,
+    data_dir: Path,
+    exponent: str | float | None = None,
+    *,
+    run_epanet: bool = True,
 ) -> tuple[ProjectNetwork, list[CalcStep]]:
-    """Both cases of config `projects.<name>` and the DE / PN of each pipe."""
+    """Both cases of config `projects.<name>`, the DE / PN of each pipe, the flow checks of the
+    design case, the other exponents and (run_epanet) the EPANET cross-check of each case."""
     cfg = load_config("etude_aep")
     project = cfg["projects"][name]
     data = read_input(data_dir, project["cases"])
     hw = hazen_williams(cfg, project["hw_exponent"] if exponent is None else exponent)
+    variants_hw = exponent_variants(cfg, hw)
+    hw_epa = hazen_williams(cfg, cfg["epanet"]["exponent"])
     steps: list[CalcStep] = []
     results: dict[str, TreeResult] = {}
+    variants: dict[str, dict[str, TreeResult]] = {label: {} for label in variants_hw}
+    checks: dict[str, EpanetCheck] = {}
     for case, c in project["cases"].items():
         crit = cfg["pressure_checks"].get(case, {})
         nodes = [
             n.model_copy(update={"demand_m3_s": data.demands_l_s[case][n.id] / 1000.0})
             for n in data.nodes
         ]
+        head_ref = f"etude_aep.projects.{name}.cases.{case}.reservoir_head_m"
         res, s = solve_tree(
             nodes,
             data.pipes,
@@ -145,10 +201,36 @@ def run_network(
                 reference=f"etude_aep.pressure_checks.{case}",
             ),  # fmt: skip
             case_title=c["title"],
-            head_reference=f"etude_aep.projects.{name}.cases.{case}.reservoir_head_m",
+            head_reference=head_ref,
         )
         results[case] = res
         steps += s
+        if case == cfg["flow_checks"]["case"]:
+            flags, ids, s = flow_checks(res, flow_criteria(cfg))
+            for pid, r in res.pipes.items():
+                r.flag = flags[pid]
+                r.steps.extend(ids[pid])
+            steps += s
+        for label, vhw in variants_hw.items():
+            vres, s = solve_tree(
+                nodes, data.pipes, data.reservoir, c["reservoir_head_m"], vhw,
+                variant_case(case, label),
+                case_title=f"{c['title']}, exposant {label}", head_reference=head_ref,
+            )  # fmt: skip
+            variants[label][case] = vres
+            steps += s
+        if run_epanet:
+            same = res if hw_epa.n == hw.n else variants[f"{hw_epa.n:g}"][case]
+            heads = epanet.run_heads(
+                epanet.build(
+                    nodes, data.pipes, data.reservoir, c["reservoir_head_m"], cfg["epanet"]
+                )
+            )
+            chk, s = epanet.cross_check(heads, same, res, hw_epa.n, hw.n, cfg["epanet"])
+            for nid, ids_ in chk.steps.items():
+                res.nodes[nid].steps.extend(ids_)
+            checks[case] = chk
+            steps += s
     rule = cfg["pn_rule"]
     classes, s = pipe_classes(
         data.pipes,
@@ -162,4 +244,8 @@ def run_network(
         de_reference=f"etude_aep.projects.{name}.de_from_internal_mm",
     )
     steps += s
-    return ProjectNetwork(name=name, hw=hw, input=data, cases=results, classes=classes), steps
+    net = ProjectNetwork(
+        name=name, hw=hw, input=data, cases=results, classes=classes, variants=variants,
+        epanet=checks, notes=network_notes(name, data_dir, cfg),
+    )  # fmt: skip
+    return net, steps

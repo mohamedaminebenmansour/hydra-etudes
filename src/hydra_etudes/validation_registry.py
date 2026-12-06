@@ -535,6 +535,160 @@ def m11_pumping_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+_M11_NETWORK_PROJECT = "chaamba"  # ref_07 network_static gives no files: the study of ref_07
+_M11_NETWORK_FILES = {"nodes.csv": ("nodes", "node"), "pipes.csv": ("pipes", "pipe")}
+
+
+def _m11_network_file(name: str, inputs: Mapping[str, Any]) -> str:
+    """Path (from the repo root) of nodes.csv / pipes.csv: the block's input, else the project's."""
+    if name not in _M11_NETWORK_FILES:
+        raise ValueError(f"m11_etude_aep.network: unknown source file {name!r}")
+    key = _M11_NETWORK_FILES[name][0]
+    project = str(inputs.get("project", _M11_NETWORK_PROJECT))
+    file = str(inputs.get(key, f"data/real/{project}/{name}"))
+    if Path(file).name != name:
+        raise ValueError(f"m11_etude_aep.network: source {name!r} is not the block file {file!r}")
+    return file
+
+
+def m11_network_sources(key: str, spec: Mapping[str, Any], inputs: Mapping[str, Any]) -> dict:
+    """`{source: "nodes.csv p_dyn_m"}` -> items `<key>.<node>`; pipes.csv -> `<key>.<pipe>`."""
+    name, _, column = str(spec["source"]).partition(" ")
+    file = _m11_network_file(name, inputs)
+    if not (_ROOT / file).is_file():
+        return {key: dict(spec)}
+    id_column = _M11_NETWORK_FILES[name][1]
+    base = {k: v for k, v in spec.items() if k != "source"}
+    return {f"{key}.{r[id_column]}": base | {"value": float(r[column])} for r in _m11_rows(file)}
+
+
+_M11_NETWORK_KEYS = {"pipes", "nodes", "case", "reservoir_node", "reservoir_head_m", "hw_c",
+                     "hw_exponent", "demand_column", "project"}  # fmt: skip
+
+
+def m11_network_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """One case of the network from the INPUT columns of nodes.csv / pipes.csv only (node, type,
+    elev_m, demand column; pipe, ends, length, internal diameter, C): never the study's results.
+    Inputs of the block override the config (head, demand column, exponent); a C or a reservoir
+    node given by the block must be the one of the files (never replaced silently).
+
+    Returned with each value: the other exponent of the config and EPANET (WNTR, exponent 1.852)
+    as alternatives (ref_07 also_check: « report both », EPANET cross-check per node).
+    pn_choice is NOT returned: see `_PN_NOTE` (INCONSISTENT in the study, status exact in ref_07).
+    """
+    _reject_unknown(inputs, _M11_NETWORK_KEYS, "m11_etude_aep.network")
+    from hydra_etudes.m11_etude_aep import epanet
+    from hydra_etudes.m11_etude_aep import project as prj
+    from hydra_etudes.m11_etude_aep.network import pipe_classes, solve_tree
+
+    cfg = load_config("etude_aep")
+    name = str(inputs.get("project", _M11_NETWORK_PROJECT))
+    pcfg = cfg["projects"][name]
+    case = str(inputs["case"])
+    c = pcfg["cases"][case]
+    column = str(inputs.get("demand_column", c["demand_column"]))
+    H0 = float(inputs.get("reservoir_head_m", c["reservoir_head_m"]))
+    nodes_file = _ROOT / _m11_network_file("nodes.csv", inputs)
+    pipes_file = _ROOT / _m11_network_file("pipes.csv", inputs)
+    if nodes_file.parent != pipes_file.parent:
+        raise ValueError("m11_etude_aep.network: nodes.csv and pipes.csv in different folders")
+    data = prj.read_input(nodes_file.parent, {case: {"demand_column": column}})
+    if "reservoir_node" in inputs and str(inputs["reservoir_node"]) != data.reservoir:
+        raise ValueError(f"reservoir node {inputs['reservoir_node']} != nodes.csv {data.reservoir}")
+    if "hw_c" in inputs and any(p.hw_c != float(inputs["hw_c"]) for p in data.pipes):
+        raise ValueError(f"hw_c {inputs['hw_c']} differs from pipes.csv hw_c")
+    exponent = inputs.get("hw_exponent", pcfg["hw_exponent"])
+    hw = prj.hazen_williams(cfg, exponent if isinstance(exponent, str) else float(exponent))
+    nodes = [
+        n.model_copy(update={"demand_m3_s": data.demands_l_s[case][n.id] / 1000.0})
+        for n in data.nodes
+    ]
+    res, _ = solve_tree(nodes, data.pipes, data.reservoir, H0, hw, case)
+    others = {
+        label: solve_tree(
+            nodes, data.pipes, data.reservoir, H0, vhw, prj.variant_case(case, label)
+        )[0]
+        for label, vhw in prj.exponent_variants(cfg, hw).items()
+    }
+    hw_epa = prj.hazen_williams(cfg, cfg["epanet"]["exponent"])
+    heads = epanet.run_heads(epanet.build(nodes, data.pipes, data.reservoir, H0, cfg["epanet"]))
+    same = res if hw_epa.n == hw.n else others[f"{hw_epa.n:g}"]
+    chk, _ = epanet.cross_check(heads, same, res, hw_epa.n, hw.n, cfg["epanet"])
+    epa = f"EPANET (WNTR, exposant {hw_epa.n:g})"
+
+    out: dict[str, Any] = {}
+    alts: dict[str, dict[str, float]] = {}
+    notes: dict[str, str] = {}
+    for pid, r in res.pipes.items():
+        out[f"flows_l_s.{pid}"] = r.Q_m3_s * 1000.0
+        out[f"velocities_m_s.{pid}"] = r.V_m_s
+        out[f"headloss_m_per_km.{pid}"] = r.J_m_m * 1000.0
+        alts[f"headloss_m_per_km.{pid}"] = {
+            f"exposant {label}": o.pipes[pid].J_m_m * 1000.0 for label, o in others.items()
+        }
+    for nid, n in res.nodes.items():
+        out[f"hgl_m.{nid}"] = n.H_m
+        out[f"pressure_m.{nid}"] = n.P_m
+        z = n.H_m - n.P_m
+        for key, shift in (("hgl_m", 0.0), ("pressure_m", z)):
+            alts[f"{key}.{nid}"] = {
+                **{f"exposant {label}": o.nodes[nid].H_m - shift for label, o in others.items()},
+                epa: heads[nid] - shift,
+            }
+        notes[f"hgl_m.{nid}"] = (
+            f"exposant {hw.n:g} ; EPANET - solveur (exposant {hw_epa.n:g}) "
+            f"{chk.diff_same_m[nid]:+.3f} m"
+        )
+    low = min(res.nodes.values(), key=lambda n: n.P_m)
+    junction = min((n for n in res.nodes.values() if n.id != data.reservoir), key=lambda n: n.P_m)
+    out["min_pressure_node"] = low.id
+    notes["min_pressure_node"] = (
+        f"nœud {low.id} : {low.P_m:.2f} m ; nœud de distribution le plus bas en pression "
+        f"{junction.id} : {junction.P_m:.2f} m"
+    )
+    rule = cfg["pn_rule"]
+    if case == rule["case"]:
+        classes, _ = pipe_classes(
+            data.pipes, res, {int(k): int(v) for k, v in pcfg["de_from_internal_mm"].items()},
+            prj.PnRule(threshold_m=rule["threshold_m"], pn_above=rule["pn_above"],
+                       pn_default=rule["pn_default"]),
+        )  # fmt: skip
+        high = [
+            f"conduite {pid} (nœud {res.pipes[pid].downstream} : "
+            f"{res.nodes[res.pipes[pid].downstream].P_m:.2f} m)"
+            for pid, k in classes.items()
+            if k.pn == rule["pn_above"]
+        ]
+        why = next(
+            (
+                n["why"]
+                for n in pcfg.get("inconsistencies") or []
+                if n["key"] == "distribution.pn_rule"
+            ),
+            "",
+        )
+        notes["pn_choice"] = _PN_NOTE.format(
+            lim=rule["threshold_m"],
+            above=rule["pn_above"],
+            high=", ".join(high) or "aucune",
+            why=why,
+        )
+    notes["min_pressure_node"] += (
+        f" | EPANET vs solveur (exposant {hw_epa.n:g}) : écart max {chk.max_diff_m:.3f} m au nœud "
+        f"{chk.worst_node} (admissible {chk.allowed_m:.3f} m) ; EPANET vs exposant adopté "
+        f"{hw.n:g} : max {max(abs(v) for v in chk.diff_adopted_m.values()):.3f} m"
+    )
+    return out | {"_alternatives": alts, "_notes": notes}
+
+
+_PN_NOTE = (
+    "Non comparé (INCONSISTENT dans l'étude, à arbitrer) : la règle « PN{above} si P_stat > "
+    "{lim:g} m » donne PN{above} à : {high}. {why} ref_07 classe cet item « exact » : le montrer "
+    "INCONSISTENT demande de modifier ref_07, le comparer le mettrait en échec sur une "
+    "contradiction de l'étude elle-même ; laissé non implémenté jusqu'à l'arbitrage."
+)
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -560,6 +714,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m11_etude_aep.demand": m11_demand_adapter,
     "m11_etude_aep.reservoir_behaviour": m11_reservoir_adapter,
     "m11_etude_aep.pumping": m11_pumping_adapter,
+    "m11_etude_aep.network": m11_network_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)
@@ -575,6 +730,7 @@ SourceReader = Callable[[str, Mapping[str, Any], Mapping[str, Any]], dict[str, A
 SOURCE_READERS: dict[str, SourceReader] = {
     "m11_etude_aep.demand": m11_demand_sources,
     "m11_etude_aep.reservoir_behaviour": m11_reservoir_sources,
+    "m11_etude_aep.network": m11_network_sources,
 }
 
 

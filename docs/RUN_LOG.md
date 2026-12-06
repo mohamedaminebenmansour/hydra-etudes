@@ -315,3 +315,11 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
   1. Static lift of the surface pump 100.14 m (exact). Submersible 115.95 m; total 216.09 m.
   2. HMT of the surface pump with DEMO margin 10 %: DE75 117.0 m (Colebrook) / 119.5 m (HW), DE110 111.2 / 111.5 m: none explains 132 m (approx item green at 25 %). The submersible HMT 129.7 m is within 1.7 % of 132 m: 132 m may be the submersible's HMT, to confirm.
   3. One check fails: submersible absorbed power 2.31 kW > 2.2 kW installed, with DEMO efficiency 0.55 (not tuned).
+
+## E4: network
+- Status: GREEN (0 fix attempts) | Tests: 762 passed | Validation: PASS, 0 exact RED; ref_01-06 unchanged; ref_07 223 OK, 5 grey, 1 info | Demo: raft 8.45 m
+- Files: m11_etude_aep/{epanet (new), network, project}.py, validation_registry.py (m11_network_adapter), config/etude_aep.yaml (`flow_checks`, `epanet`, note `distribution.pn_rule`), tests/test_m11_{network,demand}.py
+- Summary:
+  1. Dynamic: flows exact, V 0.005 m/s, J 0.42 %, HGL / pressure 0.101 m; static pressure 0.004 m (exponent 1.85). WNTR (1.852) vs our 1.852: 0.096 m; vs study: within 1.0 m (max 0.70 m).
+  2. J > 10 m/km ("HI") on pipes 1, 3, 9, 11: exactly the study's set.
+  3. pn_choice left GREY (not compared): the study's rule > 100 m also gives pipe 9 PN16 (node 2 = 100.99 m), the study keeps PN10; INCONSISTENT note added. ref_07 says `exact`, so the item cannot be green without tuning. BLOCKS E6 (PENDING_REFS must be emptied): owner decision needed (ref_07 `pn_choice` status -> inconsistent, or confirm pipe 9).
