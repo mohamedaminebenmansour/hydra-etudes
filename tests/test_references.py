@@ -7,9 +7,16 @@ import pytest
 
 from hydra_etudes import validation
 
-
-# V6 reference not implemented yet: grey allowed here only. STEP E6 MUST EMPTY THIS SET.
-PENDING_REFS = {"ref_07_chaamba"}
+# Grey allowed ONLY for these items (ref id, block, item), « en attente de la décision du
+# propriétaire, voir docs/RUN_LOG.md E4-E6 »: pn_choice and by_DE_PN_m (PN of pipe 9: the study's
+# own PN rule gives PN16 at node 2 = 100.99 m, the study keeps PN10; INCONSISTENT note
+# distribution.pn_rule), protection_effect (status exact but no expected value in ref_07).
+# Every other exact / approx item of every reference must be GREEN.
+PENDING_ITEMS = {
+    ("ref_07_chaamba", "network_static", "pn_choice"),
+    ("ref_07_chaamba", "quantities", "by_DE_PN_m"),
+    ("ref_07_chaamba", "water_hammer", "protection_effect"),
+}
 
 
 @pytest.fixture(scope="module")
@@ -51,7 +58,7 @@ def test_all_implemented_exact_and_approx_items_green(report):
         i
         for i in report.items
         if i.status in ("exact", "approx")
-        and not (i.ref_id in PENDING_REFS and i.result == validation.GREY)
+        and not ((i.ref_id, i.block, i.key) in PENDING_ITEMS and i.result == validation.GREY)
     ]
     assert all(i.result == validation.GREEN for i in tested), validation.summary_text(report)
     for ref in ("ref_01_bael_materials", "ref_02_sidi_khouiled_1000m3", "ref_03_demo_100m3_hand",

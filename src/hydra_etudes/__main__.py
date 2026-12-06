@@ -212,6 +212,57 @@ def _reseau_batch(folder: Path, out_root: Path | None) -> int:
     return 1 if res.count("error") else 0
 
 
+ETUDE_HELP = """Whole AEP study of a project (spec_M11): needs, reservoir, pumping, network,
+water hammer, quantities, and the comparison with the real study. Files in
+outputs/etude-<folder of project.yaml>/: note APD (docx), Excel annexes, EPANET .inp of each
+case, synoptic DXF, figure, trace and results.
+
+Exit code:
+  0  study calculated (checks that are not satisfied are results, not errors: they are listed)
+  1  data not valid, project not in config/etude_aep.yaml `projects`, or a file of the output
+     folder is open in another program (nothing written then)
+  2  project.yaml not found"""
+
+
+def _etude_aep(project_yaml: Path, out_root: Path | None) -> int:
+    """Run the AEP study of a project and print a summary (no engineering here). See ETUDE_HELP."""
+    from hydra_etudes.m11_etude_aep.bundle import comparison_text, failures, verdict
+    from hydra_etudes.m11_etude_aep.outputs import run_outputs
+
+    if not project_yaml.is_file():
+        print(f"Fichier introuvable : {project_yaml}", file=sys.stderr)
+        return 2
+    try:
+        r = run_outputs(project_yaml, *([out_root] if out_root else []))
+    except KeyError as exc:
+        print(f"Projet {exc.args[0]!r} absent de config/etude_aep.yaml (projects)", file=sys.stderr)
+        return 1
+    except (FileNotFoundError, ValueError) as exc:
+        print("Données du projet non valides :", exc, sep="\n  ", file=sys.stderr)
+        return 1
+    except PermissionError as exc:  # e.g. the workbook is open in Excel
+        from hydra_etudes.ui_data import run_error
+
+        print(*run_error(exc)[1], sep="\n", file=sys.stderr)
+        return 1
+    b = r.bundle
+    print(b.cfg["notice"])
+    print(f"Étude         : {b.study.title}")
+    print(f"Source        : {b.study.source}")
+    print(f"Étapes        : {len(b.trace)}")
+    print(f"Vérifications : {verdict(b)}")
+    for text in failures(b):
+        print(f"  {text}")
+    print(f"Comparaison   : {comparison_text(b)}")
+    for key in b.comparison.to_decide:
+        print(f"  À DÉCIDER : {key}")
+    print(f"Durée         : {r.runtime_s:.1f} s")
+    print(f"Dossier       : {r.folder}")
+    for path in r.files.values():
+        print(f"  {path.name} ({path.stat().st_size / 1024:.0f} Ko)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -250,6 +301,12 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     b.add_argument("folder", type=Path, help="e.g. data/real/profiles/")
     b.add_argument("--out", type=Path, default=None, help="output root folder")
+    e = sub.add_parser(
+        "etude-aep", help="whole AEP study of a project (note APD, Excel annexes, EPANET, DXF)",
+        description=ETUDE_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
+    e.add_argument("project", type=Path, help="e.g. data/real/chaamba/project.yaml")
+    e.add_argument("--out", type=Path, default=None, help="output root folder")
     args = parser.parse_args(argv)
 
     if args.command == "validate":
@@ -273,6 +330,8 @@ def main(argv: list[str] | None = None) -> int:
         return _reseau(args.profile, args.out)
     if args.command == "reseau-batch":
         return _reseau_batch(args.folder, args.out)
+    if args.command == "etude-aep":
+        return _etude_aep(args.project, args.out)
     return 2  # pragma: no cover
 
 

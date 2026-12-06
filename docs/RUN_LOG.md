@@ -331,3 +331,10 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
   1. Surge at the pump: DE75 PN16 11.70 m (a = 340 m/s, calculated) vs study 13.77 m (approx green); with a = 400 m/s exactly 13.77 m: the study likely used 400 m/s and DE75. DE110: 3.73 m. Protection required for DE75 (agrees with the study's air vessel).
   2. Total length 8512.93 m exact. Per DE/PN: 4 of 6 keys equal; DE90 differs only by pipe 9 (PN conflict). With pipe 9 in PN10 (info only) all equal the study.
   3. Still grey (exact items that cannot be green without editing ref_07 or tuning): pn_choice, by_DE_PN_m (pipe 9), protection_effect (status exact but no expected value in ref_07).
+
+## E6: comparison + outputs
+- Status: GREEN (0 fix attempts), with 3 items waiting for the owner | Tests: 791 passed | Validation: PASS, 0 exact RED; ref_01-06 unchanged; ref_07 225 OK, 3 grey, 1 info | Demo: raft 8.45 m
+- `etude-aep data/real/chaamba/project.yaml`: exit 0, 1.8 s, 1640 steps, 13 of 128 checks not satisfied (HI pipes 1, 3, 9, 11; static > 100 m at 2 and 24; STEG peak × 3; DE75 surge + cavitation; submersible power; 2002 hours in the data). outputs/etude-chaamba/: note_apd.docx, annexes_etude.xlsx, synoptique_reseau.dxf (audit 0), comportement_reservoir.png, reseau_{dynamique,statique}.inp, trace.json, results.json
+- Files: m11_etude_aep/{study,compare,bundle,note,workbook,drawing,outputs}.py, __main__.py, config/etude_aep.yaml (`compare`, `outputs`), tests/test_m11_outputs.py, tests/test_references.py
+- Comparison: 283 values, 10 tables: 260 OK, 4 APPROX, 6 INCONSISTENT, 9 NON REPRODUIT (8 demand rows: no livestock / loss data; DE110 surge), 4 À DÉCIDER.
+- PENDING_REFS (whole ref_07) replaced by PENDING_ITEMS = exactly 3 items (pn_choice, by_DE_PN_m, protection_effect): stricter. OWNER DECISION NEEDED: ref_07 status of these 3 items, or confirm the PN of pipe 9.

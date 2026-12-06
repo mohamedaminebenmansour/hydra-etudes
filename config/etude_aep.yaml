@@ -333,3 +333,113 @@ studio:
       # Citation and licence of the dataset page (doi.org/10.5069/G9028PQB, read on 2026-12-05)
       attribution: "Copernicus GLO-30 : © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre de COPERNICUS par l'Union européenne et l'ESA ; tous droits réservés. European Space Agency (2024), Copernicus Global Digital Elevation Model, distribué par OpenTopography."
       attribution_url: "https://doi.org/10.5069/G9028PQB"
+
+# Comparison with the study (spec_M11 §2.7), m11_etude_aep.compare. The study's values are read there only (expected
+# columns of the CSV files, project.yaml), never in a calculation. Status of a row:
+#   |ours - study| <= tol -> OK ; <= approx (approx_abs / approx_rel, else approx_factor x tol) -> APPROX ;
+#   else NON REPRODUIT ; a note of the study -> INCONSISTENT ; item of `to_decide` that is not OK -> À DÉCIDER.
+# Tolerances and `kind` (exact / approx) = those of tests/reference/ref_07_chaamba.yaml for the same item ("" = row
+# not in ref_07); tol_rel is relative to the study's value.
+compare:
+  approx_factor: 5.0               # DEMO – limit of an APPROX row of an item without its own approx limit (x tol)
+  statuses: ["OK", "APPROX", "INCONSISTENT", "NON REPRODUIT", "À DÉCIDER"]   # order of the counts
+  # status of a comparison already made by a module (demand: reproduit / approché / non reproduit)
+  module_status: {"reproduit": "OK", "cohérent": "OK", "approché": "APPROX", "non reproduit": "NON REPRODUIT", "non cohérent": "NON REPRODUIT"}
+  items:
+    network_dynamic.flows_l_s: {tol_abs: 0.01, kind: exact}
+    network_dynamic.velocities_m_s: {tol_abs: 0.01, kind: exact}
+    network_dynamic.headloss_m_per_km: {tol_rel: 0.005, kind: exact}
+    network_dynamic.hgl_m: {tol_abs: 0.15, kind: exact}
+    network_dynamic.pressure_m: {tol_abs: 0.15, kind: exact}
+    network_static.hgl_m: {tol_abs: 0.05, kind: ""}          # not in ref_07: same tolerance as its pressures
+    network_static.pressure_m: {tol_abs: 0.05, kind: exact}
+    network_static.pn_choice: {kind: exact}                   # PN per pipe: equal or not
+    quantities.total_length_m: {tol_rel: 0.0001, kind: exact}
+    quantities.by_DE_PN_m: {tol_abs: 0.5, kind: exact}       # the report's table is rounded to 1 m (quantities.compare_tol_m)
+    reservoir_behaviour.hourly_volumes_m3: {tol_abs: 0.01, kind: exact}
+    reservoir_behaviour.min_volume_m3: {tol_abs: 0.01, kind: exact}
+    reservoir_behaviour.never_empty: {kind: exact}
+    monthly_pumping.daily_m3: {tol_rel: 0.01, kind: exact}
+    monthly_pumping.pump_hours: {tol_rel: 0.01, kind: exact}
+    pumping_hmt.static_lift_surface_pump_m: {tol_rel: 0.001, kind: exact}
+    pumping_hmt.hmt_consistency: {tol_rel: 0.01, approx_rel: 0.25, kind: approx}            # rising main diameter uncertain
+    water_hammer.surge_without_protection_m: {tol_rel: 0.01, approx_rel: 0.35, kind: approx} # diameter uncertain
+    water_hammer.protection_effect: {kind: exact}
+  # Items of ref_07 that cannot be OK without a decision of the owner (docs/RUN_LOG.md E4-E6): a row of these items
+  # that is not OK is shown « À DÉCIDER » with the text below (never hidden, never counted as reproduced).
+  to_decide:
+    network_static.pn_choice: "La règle écrite de l'étude (PN16 si P_stat > 100 m) donne PN16 à la conduite 9 (nœud 2 : 100,99 m) ; l'étude la garde en PN10 (INCONSISTENT distribution.pn_rule). Le moteur applique la règle écrite, sans changer le seuil. En attente de la décision du maître d'ouvrage."
+    quantities.by_DE_PN_m: "Conséquence du PN de la conduite 9 (INCONSISTENT distribution.pn_rule) : 419,02 m passent de DE90 PN10 à DE90 PN16. En attente de la décision du maître d'ouvrage."
+    water_hammer.protection_effect: "ref_07 ne donne pas de valeur attendue pour l'effet de la protection : le drapeau du moteur et l'enveloppe de l'étude avec réservoir d'air sont montrés côte à côte. En attente de la décision du maître d'ouvrage."
+
+# Files of the study (spec_M11 §3): python -m hydra_etudes etude-aep data/real/<name>/project.yaml -> outputs/etude-<name>/
+# Display only: French labels, file names, layout of the drawing. No engineering value here.
+outputs:
+  notice: "PROTOTYPE – NE PAS UTILISER POUR L'EXÉCUTION"
+  notice_en: "PROTOTYPE – NOT FOR CONSTRUCTION"
+  watermark: PROTOTYPE
+  folder_prefix: "etude-"
+  files:
+    note: note_apd.docx
+    workbook: annexes_etude.xlsx
+    drawing: synoptique_reseau.dxf
+    figure: comportement_reservoir.png
+    trace: trace.json
+    results: results.json
+  inp_pattern: "reseau_{case}.inp"   # one EPANET file per case (cases of projects.<name>.cases)
+  case_labels: {dynamic: "dynamique", static: "statique"}
+  note:
+    title: "Avant-projet détaillé"
+    subtitle: "Alimentation en eau potable – note de calcul"
+    source_label: "Étude de référence (document public)"
+    # Chapters in order: title and the step prefixes printed in it
+    chapters:
+      - {key: data, title: "Données de base", prefixes: ["M11.PRJ."]}
+      - {key: demand, title: "Besoins", prefixes: ["M11.DEM."]}
+      - {key: resource, title: "Ressource", prefixes: ["M11.PMP.CHK.debit", "M11.PMP.CHK.immersion", "M11.PRJ.SOURCE."]}
+      - {key: reservoir, title: "Réservoir (comportement)", prefixes: ["M11.RES."]}
+      - {key: pumping, title: "Pompage", prefixes: ["M11.PMP."]}
+      - {key: network, title: "Réseau (calcul hydraulique statique et dynamique)", prefixes: ["M11.NET."]}
+      - {key: water_hammer, title: "Coup de bélier", prefixes: ["M11.WH."]}
+      - {key: quantities, title: "Quantités", prefixes: ["M11.QTY."]}
+    checks_title: "Récapitulatif des vérifications"
+    compare_title: "Comparaison avec l'étude de référence"
+    # Repeated steps (one per hour, month, node, pipe, class): rows of the annex tables, not paragraphs
+    annex_patterns:
+      - {title: "Consommation mensuelle", pattern: "^M11\\.DEM\\.MOIS\\."}
+      - {title: "Comportement horaire du réservoir (horaires de l'étude)", pattern: "^M11\\.RES\\.[a-z]+_\\d{4}\\.\\d\\dh\\."}
+      - {title: "Comportement horaire du réservoir (pompage proposé)", pattern: "^M11\\.RES\\.AUTO\\."}
+      - {title: "Réseau : cas dynamique", pattern: "^M11\\.NET\\.dynamic\\.(H|Q|V|J|DH|P)\\.[NP]"}
+      - {title: "Réseau : cas statique", pattern: "^M11\\.NET\\.static\\.(H|Q|V|J|DH|P)\\.[NP]"}
+      - {title: "Réseau : exposant 1,852 (EPANET)", pattern: "^M11\\.NET\\.[a-z]+\\.HW"}
+      - {title: "Réseau : contrôle EPANET par nœud", pattern: "^M11\\.NET\\.[a-z]+\\.EPA\\.[A-Z_]+\\.N"}
+      - {title: "Réseau : DE et PN par conduite", pattern: "^M11\\.NET\\.(DE|PN)\\."}
+      - {title: "Quantités par classe DE / PN", pattern: "^M11\\.QTY\\.(RES|REF)\\.[^.]+\\.[^.]+\\."}
+  workbook:
+    sheets:
+      summary: "Synthèse"
+      hydraulic: "Calcul hydraulique {case}"
+      reservoir: "Comportement du réservoir"
+      monthly: "Consommation mensuelle"
+      compare: "Comparaison"
+      checks: "Vérifications"
+    pipe_headers: ["COND", "DU", "AU", "LONG", "DIAM", "HWC", "DEBIT", "VITESSE", "PERTE DE CHARGE"]
+    pipe_units: ["", "", "", "m", "mm", "", "l/s", "m/s", "m/km"]
+    node_headers: ["NOEUD", "DEBIT", "COTE", "HGL", "PRESSION"]
+    node_units: ["", "l/s", "m", "m", "m"]
+  drawing:
+    width_m: 400.0                 # drawing units = m on paper at 1/1000 (1 unit = 1 mm)
+    row_pitch_m: 28.0
+    node_radius_m: 1.6
+    text_height_m: 2.2
+    small_text_m: 1.6
+    source_offset_m: 70.0          # borehole drawn this far to the left of the reservoir (schematic: not to scale)
+    layers:
+      AEP_CONDUITE: 5
+      AEP_REFOULEMENT: 1
+      AEP_NOEUD: 7
+      AEP_RESERVOIR: 4
+      AEP_FORAGE: 3
+      AEP_BORNE: 6
+      AEP_TEXTE: 7
+      AEP_CARTOUCHE: 8
