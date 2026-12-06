@@ -255,3 +255,31 @@ Baseline before the run: 235 tests passed, validation PASS, raft 14.20 m; no `de
   1. Two defects fixed: pipes with two printed PN now also get an envelope calculation (3 profiles); an incomplete profile no longer reads as fully verified.
   2. The sub-agent recalculated PL-07 with a separate script that does not use the engine: same values.
   3. All H0, Q and closure times are DEMO. The questions for the owner are in RUN_REPORT_RESEAU.md section 8.
+
+# Map of the Chaâmba study (M11 §4), steps M1-M5 + Presentation (2026-12-05/06)
+Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied from the pack folder `-pack-v6/` (gitignored). ref_07 not copied yet (V6 phase 0).
+
+## M1: network solver + API
+- Status: GREEN (0 fix attempts) | Tests: 669 passed | Validation: PASS, 0 exact RED
+- Tree solver (Hazen-Williams, exponent 1.85 for Chaâmba, 1.852 default), GET /api/etude/{name}/network. Pressures vs nodes.csv: dynamic max 0.10 m (node 29), static 0.004 m; flows exact.
+- PN rule « static > 100 m -> PN16 » gives pipes 9 AND 10 (node 2 = 100.99 m); the study keeps pipe 9 in PN10. Not tuned: owner to decide.
+
+## M2: view « Réseau – Schéma »
+- Status: GREEN (0 fix attempts) | Tests: 675 passed | Validation: PASS
+- Tree layout in Python (layout.py), toggle Statique / Dynamique, velocity colours, width by DE, inspector with the steps. Seen in headless Edge.
+
+## M3: view « Réseau – Carte »
+- Status: GREEN (0 fix attempts) | Tests: 679 passed | Validation: PASS
+- Leaflet 1.9.4 (unpkg, SRI checked against leafletjs.com), OSM + Esri World Imagery, loaded only after the consent click. No coordinates: banner + area circle at Dahmani (35.94 N, 8.83 E, « à confirmer »).
+
+## M4: « Placer les nœuds »
+- Status: GREEN (0 fix attempts) | Tests: 693 passed | Validation: PASS
+- POST /api/etude/{name}/nodes_xy (validated, atomic write), drag, live lengths vs pipes.csv (orange > 30 %), Enregistrer / Annuler. Layer-control radios fixed.
+
+## M5: elevation check (optional)
+- Status: GREEN (0 fix attempts) | Tests: 711 passed | Validation: PASS
+- OpenTopography COP30 as AAIGrid (no GDAL), cache data/cache/ (gitignored), POST only on the button; without OPENTOPOGRAPHY_API_KEY: disabled message. Not run against the real API (no key here).
+
+## M6: Presentation chapter « Étude Chaâmba »
+- Status: GREEN (0 fix attempts) | Tests: 714 passed | Validation: PASS | Demo: raft 8.45 m (unchanged)
+- 4 scenes × 15 s (Presentation 22 scenes, 300 s); never clicks the map consent; degrades to a message without the data.

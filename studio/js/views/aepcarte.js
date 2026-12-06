@@ -52,7 +52,7 @@ function loadLeaflet(cfg) {
 }
 
 /** Banner of the coordinates: none (area only), some, all. */
-function status(d) {
+export function status(d) {
   const T = d.meta.map.labels;
   const area = d.meta.map.area;
   const placed = d.nodes.filter((n) => n.lat !== null && n.lon !== null);

@@ -1,9 +1,11 @@
 // Presentation mode (spec_studio 6): a 3-minute story that opens the real views, one after the other, and
-// starts their own animations, then 1 minute on the pipe profile of the section Réseau. Every number of the
-// captions comes from the study or from the profile.
+// starts their own animations, then 1 minute on the pipe profile of the section Réseau and 1 minute on the network of
+// the Étude Chaâmba. Every number of the captions comes from the study, the profile or the network.
 
 import { html, number, reducedMotion } from "../format.js";
 import { state } from "../state.js";
+import { status as coordinates } from "./aepcarte.js";
+import { model } from "./aepschema.js";
 import { loadGrid, loadIndex, loadProfile, net } from "./netparts.js";
 import { comboName } from "./parts.js";
 import * as project from "./project.js";
@@ -111,6 +113,23 @@ const SCENES = [
     run: (stage) => stage.at(5, () => stage.main.querySelector(".closure-slider") && slowClosure(stage.main)) },
   { title: "Le réseau : les planches", path: "livrables-reseau", seconds: 8, frame: ".files-grid", network: true,
     caption: () => profile((d) => `Le moteur dessine ${number(d.n_sheets)} planche${d.n_sheets > 1 ? "s" : ""} de profil en long, avec la note, les tableaux et le modèle EPANET.`) },
+  // Étude Chaâmba: captions from ui_fr.yaml etude_aep.presentation (meta.presentation of the network). The map is never
+  // loaded here: only a click of the user on its button asks the internet (owner's rule).
+  { title: "Chaâmba : les bornes-fontaines", path: "etude-chaamba-schema", seconds: 15, frame: "section:has(> #aep-schema-title)",
+    etude: true, caption: () => etude(dynamicCaption), run: (stage) => stage.etudeCase(DYNAMIC) },
+  { title: "Chaâmba : la pression statique", path: "etude-chaamba-schema", seconds: 15, frame: "section:has(> #aep-schema-title)",
+    etude: true, caption: () => etude(staticCaption), run: (stage) => stage.etudeCase(STATIC) },
+  { title: "Chaâmba : la classe PN", path: "etude-chaamba-schema", seconds: 15, frame: "section:has(> #aep-schema-title)",
+    etude: true, caption: () => etude(pnCaption),
+    run(stage) {
+      stage.etudeCase(STATIC);
+      const pipe = pnPipe(state.etude);
+      stage.at(1, () => stage.main.querySelector(`[data-pipe="${CSS.escape(pipe.id)}"]`)
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }))); // the list of its calculations
+      stage.at(6, () => document.querySelector(`#inspector [data-step-id="${CSS.escape(pnStep(state.etude, pipe)?.id ?? "")}"]`)?.click());
+    } },
+  { title: "Chaâmba : la carte", path: "etude-chaamba-carte", seconds: 15, frame: ".aep-body", etude: true,
+    caption: () => etude(carteCaption) },
   { title: "La validation", path: "validation", seconds: 12, frame: "h1",
     caption: ({ validation: v }) => `${v ? `Le moteur refait ${v.summary.length} calculs de référence connus, ${v.ok ? "sans écart bloquant"
       : "avec des écarts à corriger"}.` : "Le moteur refait des calculs de référence connus."} Cette étude reste un prototype : un
@@ -120,6 +139,74 @@ const SCENES = [
 /* The profile is read when its first scene opens: the caption is written again once it is there. */
 const profile = (write) => (state.network && state.network.name === net.name ? write(state.network) : "Lecture du profil en long…");
 const who = (d) => (d.demo ? d.demo_label : `${d.labels.plan}, de ${d.labels.start} vers ${d.labels.end}`);
+
+/* The network of the Étude Chaâmba is read by its view; without its data, the first scene shows the message of the view
+   and the next ones are skipped. */
+const ETUDE = "chaamba";
+const DYNAMIC = "dynamic";
+const STATIC = "static";
+const PN_STEP = "M11.NET.PN.";
+const FIRST_ETUDE = SCENES.findIndex((s) => s.etude);
+const etudeState = { missing: false, message: "" };
+const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
+const etude = (write) => (state.etude?.meta.project === ETUDE ? write(state.etude, state.etude.meta.presentation)
+  : etudeState.missing ? etudeState.message : "Lecture de l'étude Chaâmba…");
+const list = (ids, P) => (ids.length > 1 ? `${ids.slice(0, -1).join(", ")}${P.and}${ids.at(-1)}` : ids.join(""));
+
+function dynamicCaption(d, P) {
+  const m = model(d, DYNAMIC);
+  const served = d.nodes.filter(m.demand);
+  if (!served.length) return d.meta.case_titles[DYNAMIC];
+  const low = served.reduce((a, n) => (n.pressure_m[DYNAMIC] < a.pressure_m[DYNAMIC] ? n : a));
+  const k = served.filter(m.bad).length;
+  return fill(k ? P.dynamic_ko : P.dynamic_ok, { n: served.length, q: number(served.reduce((s, n) => s + n.demand_l_s[DYNAMIC], 0), 1),
+    p: number(low.pressure_m[DYNAMIC], 1), id: low.id, min: number(m.limits.min_m), k });
+}
+
+function staticCaption(d, P) {
+  const m = model(d, STATIC);
+  const nodes = d.nodes.filter((n) => n.type !== "reservoir");
+  const high = nodes.reduce((a, n) => (n.pressure_m[STATIC] > a.pressure_m[STATIC] ? n : a));
+  const bad = nodes.filter(m.bad);
+  const classes = d.pipes.map((p) => p.pn).filter((pn) => pn !== null);
+  const up = d.pipes.filter((p) => p.pn !== null && p.pn > Math.min(...classes));
+  const values = { p: number(high.pressure_m[STATIC], 1), id: high.id, max: number(m.limits.max_m), ids: list(bad.map((n) => n.id), P),
+    pipes: list(up.map((p) => p.id), P), pn: Math.max(...classes) };
+  return bad.length ? fill(P.static_ko, values) + (up.length ? fill(P.static_pn, values) : "") : fill(P.static_ok, values);
+}
+
+/** Pipe shown with its calculations: the one that feeds the node of highest static pressure. */
+function pnPipe(d) {
+  const p = (id) => d.nodes.find((n) => n.id === id).pressure_m[STATIC];
+  return d.pipes.reduce((a, x) => (p(x.layout.downstream) > p(a.layout.downstream) ? x : a));
+}
+const pnStep = (d, pipe) => d.steps[pipe.steps.find((id) => id.startsWith(PN_STEP))];
+
+function pnCaption(d, P) {
+  const pipe = pnPipe(d);
+  const step = pnStep(d, pipe);
+  const i = step?.inputs;
+  return i && i.P_stat > i.P_lim
+    ? fill(P.pn, { id: pipe.id, up: pipe.layout.upstream, down: pipe.layout.downstream, p: number(i.P_stat, 1), lim: number(i.P_lim),
+      pn: step.value, pn_low: i.PN_inf })
+    : fill(P.pn_none, { id: pipe.id, pn: pipe.pn });
+}
+
+function carteCaption(d, P) {
+  const st = coordinates(d);
+  return st.kind === "none" ? fill(P.carte_none, { banner: st.title, area: d.meta.map.area?.label ?? "" })
+    : fill(P.carte_placed, { banner: st.title });
+}
+
+/** Waits until the view has read the network; false if it could not (the view says why, the caption repeats it). */
+async function etudeReady(mine) {
+  while (stillHere(mine) && document.querySelector("#view .aep-body .loading")) {
+    await new Promise((resolve) => { setTimeout(resolve, TICK_MS); });
+  }
+  etudeState.missing = state.etude?.meta.project !== ETUDE;
+  etudeState.message = document.querySelector("#view .aep-body .errors")?.textContent.trim().replace(/\s+/g, " ") ?? "";
+  return !etudeState.missing;
+}
 
 /** Moves the closure slider to the first time that respects the limits, if there is one. */
 function slowClosure(main) {
@@ -183,6 +270,10 @@ const stageOf = (scene) => ({
     slider.dispatchEvent(new Event("input", { bubbles: true }));
     button.click();
   },
+  etudeCase(name) { // same as a click on the toggle of the view
+    const input = $(`#view input[name="aep-case"][value="${name}"]`);
+    if (input && !input.checked) input.click();
+  },
   combo(name) {
     const select = $("#combo");
     select.value = name;
@@ -215,6 +306,7 @@ async function show(next) {
   const scene = SCENES[index];
   const mine = { elapsed: 0, ready: false, cues: [] };
   clock = mine;
+  if (!$("#inspector").hidden) $("#inspector [data-action=close]").click(); // opened by a scene or by a click
   bar.querySelectorAll(".scene-steps i").forEach((step) => step.style.removeProperty("--share"));
   openView(scene.path);
   drawCaption();
@@ -224,6 +316,16 @@ async function show(next) {
     if (!stillHere(mine)) return;
     if (ready) frame(scene.frame);
     drawCaption();
+  }
+  if (scene.etude) {
+    const ready = await etudeReady(mine);
+    if (!stillHere(mine)) return;
+    frame(ready ? scene.frame : ".aep-body");
+    drawCaption();
+    if (!ready) { // the message of the view stays on screen; nothing to animate
+      mine.ready = true;
+      return;
+    }
   }
   await scene.run?.(stageOf(mine));
   if (!stillHere(mine)) return;
@@ -235,8 +337,12 @@ async function show(next) {
   drawCaption();
 }
 
+/** Without the data of the Étude Chaâmba, only its first scene (the message) is shown. */
+const skipped = (i) => SCENES[i]?.etude && etudeState.missing && i !== FIRST_ETUDE;
+
 function go(step) {
-  const next = index + step;
+  let next = index + step;
+  while (skipped(next)) next += step;
   if (next < 0 || next >= SCENES.length || (step > 0 && !canLeave())) return;
   show(next);
 }

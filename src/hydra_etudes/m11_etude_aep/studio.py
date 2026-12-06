@@ -67,6 +67,7 @@ def network_contract(name: str, etude_root: Path = ETUDE_ROOT) -> Json:
         raise NetworkError(422, [texts["invalid_data"].format(name=name, error=exc)]) from exc
     out = build(net, steps, cfg["projects"][name]["source"], cfg, texts["schema"])
     out["meta"]["map"] = map_contract(cfg, name, texts["carte"])
+    out["meta"]["presentation"] = texts["presentation"]  # captions of the chapter in Présentation
     add_drawn_lengths(out, net, cfg["studio"]["map"]["placement"])
     enabled = bool(api_key(cfg["studio"]["map"]["elevation"]))
     out["meta"]["elevation"] = {

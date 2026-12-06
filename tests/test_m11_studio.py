@@ -470,3 +470,62 @@ def test_carte_placement_js_no_threshold_or_url():
     assert re.search(
         r"\.leaflet-control-layers input\.leaflet-control-layers-selector \{[^}]*width: 13px", css
     )
+
+
+# ---- Présentation: chapter « Étude Chaâmba » (studio/js/views/presentation.js) ----
+PRESENTATION = JS / "views" / "presentation.js"
+SCENE = re.compile(r'\{ title: "([^"]+)", path: "([a-z-]+)", seconds: (\d+),(.*?)(?=\n  \{ title: |\n\];)', re.S)
+
+
+def _scenes():
+    text = PRESENTATION.read_text(encoding="utf-8")
+    block = text[text.index("const SCENES = [") : text.index("\n];") + 3]
+    return [(t, p, int(s), "etude: true" in rest) for t, p, s, rest in SCENE.findall(block)]
+
+
+def test_presentation_chaamba_chapter_scenes():
+    """4 scenes of 15 s = 60 s, after the M10 chapter and before « La validation »: the schema in the
+    dynamic then static case, the PN class of a pipe in the inspector, the map as it is."""
+    scenes = _scenes()
+    assert len(scenes) == 22 and scenes[0][0] == "Le projet" and scenes[-1][0] == "La validation"
+    chapter = [s for s in scenes if s[3]]
+    assert [p for _, p, _, _ in chapter] == ["etude-chaamba-schema"] * 3 + ["etude-chaamba-carte"]
+    assert [s for _, _, s, _ in chapter] == [15, 15, 15, 15]
+    assert sum(s for _, _, s, _ in chapter) == 60
+    first = scenes.index(chapter[0])
+    assert scenes[first - 1][1] == "livrables-reseau" and scenes[first + 4][0] == "La validation"
+    assert all(t.startswith("Chaâmba : ") for t, *_ in chapter)
+    assert sum(s for _, _, s, _ in scenes) == 180 + 60 + 60  # tank story, M10 chapter, this one
+    app = (JS / "app.js").read_text(encoding="utf-8")
+    assert {p for _, p, _, _ in scenes} <= set(re.findall(r'path: "([a-z-]+)"', app))
+
+
+def test_presentation_chaamba_captions_from_config(tmp_path):
+    """Caption texts in ui_fr.yaml etude_aep.presentation, given to the page in meta.presentation;
+    every key the presentation uses exists, every key of the config is used."""
+    from hydra_etudes.m11_etude_aep.studio import network_contract
+
+    texts = load_config("ui_fr")["etude_aep"]["presentation"]
+    text = PRESENTATION.read_text(encoding="utf-8")
+    used = set(re.findall(r"\bP\.(\w+)", text))
+    assert used == set(texts), used ^ set(texts)
+    assert all(isinstance(v, str) and v for v in texts.values())
+    for key in ("dynamic_ok", "dynamic_ko", "static_ok", "static_ko", "pn", "carte_none", "carte_placed"):
+        assert "{" in texts[key]  # numbers come from the network, not from the text
+    assert "ne contacte pas Internet" in texts["carte_none"] and "ne contacte pas Internet" in texts["carte_placed"]
+    _project(tmp_path)
+    assert network_contract("chaamba", tmp_path)["meta"]["presentation"] == texts
+
+
+def test_presentation_never_loads_the_map_and_degrades():
+    """No click on the consent button of the map or on the elevation check, no address; without data
+    the first scene shows the message of the view and the others are skipped."""
+    text = PRESENTATION.read_text(encoding="utf-8")
+    assert not re.search(r"aep-show|aep-elev-run|loadLeaflet|checkEtudeElevation|https?://", text)
+    assert "const skipped = (i) => SCENES[i]?.etude && etudeState.missing && i !== FIRST_ETUDE;" in text
+    assert "while (skipped(next)) next += step;" in text
+    assert 'etudeState.message = document.querySelector("#view .aep-body .errors")' in text
+    for value in re.findall(r"(?:inner|outer)HTML = (.{0,20})", text):
+        assert not (value.startswith("`") and "${" in value), value
+    # the caption of the map is the banner of the view: same function, exported
+    assert "export function status(d)" in CARTE.read_text(encoding="utf-8")

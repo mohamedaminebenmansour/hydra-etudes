@@ -411,6 +411,17 @@ etude_aep:                       # M11 Étude AEP (spec_M11), routes /api/etude/
       surface_note: "Le MNT Copernicus est un modèle de surface : bâtiments et arbres compris (écart possible de quelques mètres)."
       sampling: {bilinear: "Lecture : interpolation bilinéaire entre les 4 cellules voisines.", nearest: "Lecture : cellule la plus proche."}
       attribution: "Source"
+  presentation:                  # chapter « Étude Chaâmba » of the Présentation mode (studio/js/views/presentation.js)
+    and: " et "
+    dynamic_ok: "Cas dynamique : {n} bornes-fontaines puisent en même temps, {q} L/s au total. La pression la plus faible à une borne est de {p} m (nœud {id}), pour un minimum de {min} m : toutes les bornes sont servies."
+    dynamic_ko: "Cas dynamique : {n} bornes-fontaines puisent en même temps, {q} L/s au total. La pression la plus faible à une borne est de {p} m (nœud {id}), sous le minimum de {min} m : {k} borne(s) mal servie(s), en rouge."
+    static_ok: "Cas statique : réservoir plein, presque aucun puisage. La pression monte jusqu'à {p} m (nœud {id}), sans dépasser {max} m."
+    static_ko: "Cas statique : réservoir plein, presque aucun puisage. La pression monte jusqu'à {p} m : les nœuds {ids} dépassent {max} m (en rouge)."
+    static_pn: " Les tronçons {pipes} passent en PN {pn}."
+    pn: "Tronçon {id} ({up} → {down}) : au nœud {down}, la pression statique de {p} m dépasse {lim} m. Le moteur choisit PN {pn} au lieu de PN {pn_low}. Chaque chiffre ouvre sa formule et sa référence."
+    pn_none: "Chaque nœud et chaque tronçon ouvre ses calculs : ici le tronçon {id}, avec sa classe PN {pn}."
+    carte_none: "{banner} : sans position des nœuds, la vue indique la zone du projet ({area}). Le fond de carte n'est chargé qu'après un clic de l'utilisateur : la présentation ne contacte pas Internet."
+    carte_placed: "{banner}. Le fond de carte n'est chargé qu'après un clic de l'utilisateur : la présentation ne contacte pas Internet."
   placement_errors:              # POST /api/etude/<projet>/nodes_xy (positions placed in the view « Réseau – Carte »)
     content_type: "Envoi refusé : les positions doivent être envoyées en JSON (Content-Type: application/json)."
     body: "Envoi illisible : un objet JSON {\"nodes\": [{\"node\", \"lat\", \"lon\"}, …], \"placed_by\"} est attendu."
