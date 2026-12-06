@@ -91,6 +91,30 @@ reservoir_behaviour:
   # Day volume of each case of the study divided by its mean day (annual / days_per_year): shown, never used to compute.
   case_year_pattern: "_(\\d{4})$"  # year of a case from its name (hiver_2002 -> 2002)
 
+# Pumping (spec_M11 §2.3), m11_etude_aep.pumping. Levels and flows come from project.yaml (source, reservoir,
+# pumping, rising_main); the rising-main variants of a project from `projects.<name>.pumping` below.
+#   static lifts  H_forage = dynamic level depth (dynamic level -> wellhead) ; H_surface = inlet level - wellhead level
+#   losses        Darcy-Weisbach (Colebrook, same functions and constants as m10_reseau) and Hazen-Williams, per section
+#   HMT           HMT = (H_static + dH_lin (1 + singular / 100)) (1 + margin / 100)
+#   power         P = rho g Q HMT / eta (absorbed power at the motor), energy E = P x hours of pumping per day
+# g: hydraulics.yaml g_m_s2, viscosity: hydraulics.yaml kinematic_viscosity_m2_s, Colebrook / laminar constants:
+# network_criteria.yaml hydraulics, PE roughness and wall thickness: pipes.yaml.
+pumping:
+  water_density_kg_m3: 1000.0      # rho of water (same value as network_criteria.yaml water_hammer)
+  singular_pct: 5.0                # DEMO – to confirm: singular losses of the rising main, % of the linear losses (same as M10)
+  margin_pct: 10.0                 # DEMO – to confirm: safety margin added on the HMT (usual 5-10 %), never fitted to the study
+  efficiency: 0.55                 # DEMO – to confirm: global efficiency eta = pump x motor of a small multistage pump (about 0.65 x 0.85)
+  riser_loss_m: 2.0                # DEMO – to confirm: losses of the riser column of the submersible pump and of the wellhead
+                                   # fittings (the study gives neither its diameter nor its length)
+  min_submergence_m: 3.0           # DEMO – to confirm: pump setting at least this far below the dynamic level
+  max_hours_per_day: 20.0          # DEMO – to confirm: 24 h minus the STEG peak 19 h - 23 h (4 h, project.yaml steg_peak_avoidance)
+  # Hazen-Williams C of the rising main: project.yaml distribution.hw_c (the study's C for its PEHD pipes);
+  # exponent: projects.<name>.hw_exponent (as the network). Methods computed: both are always recorded.
+  head_loss_methods: [colebrook, hazen_williams]
+  adopted_method: colebrook        # method of the HMT given to the validator (the other one in the alternatives); M10 adopts Colebrook too
+  # HMT of the study vs ours: |écart| <= tol_pct « cohérent », <= approx_pct « approché », else « non cohérent »
+  compare: {tol_pct: 1.0, approx_pct: 5.0}
+
 # Projects with their own data folder data/real/<name>/ (private: read at run time only)
 projects:
   chaamba:
@@ -125,6 +149,25 @@ projects:
         used: 8512.93
         why: "8512.93 m = somme des longueurs de l'annexe ; 8514 m = somme des longueurs arrondies par DE / PN ; 8415 m (§2.1) non expliqué."
         source: "project.yaml ligne 79 (commentaire « report: 8514 (and 8415 in §2.1) »)"
+    # Pumping (spec_M11 §2.3). project.yaml gives the rising main as one text (« DE75 (600 m PN16 + 2524 m PN10)
+    # OR DE110 PN10 », INCONSISTENT note above): the two variants are written here as sections; both are computed,
+    # none is chosen. length_m null = rising_main.length_m of project.yaml (3124 m, the used value).
+    pumping:
+      rising_main_variants:
+        DE75:
+          label: "DE75 (600 m PN16 + 2524 m PN10)"
+          sections:
+            - {DE_mm: 75, PN_bar: 16, length_m: 600.0}
+            - {DE_mm: 75, PN_bar: 10, length_m: 2524.0}
+        DE110:
+          label: "DE110 PN10"
+          sections:
+            - {DE_mm: 110, PN_bar: 10, length_m: null}
+      # Variant whose HMT is given to the validator (ref_07 pumping_hmt); the other one is in its alternatives.
+      # Not a design choice: DE75 = variant 1 of the report, the one whose lengths make the 3124 m of project.yaml.
+      validation_variant: DE75
+      # « 2.2 kW each » of project.yaml pumping.configuration (indicative pumps ERTC/41 + MK43M): rated motor power
+      installed_kw: {forage: 2.2, surface: 2.2}
     # Area of the project on the map « Réseau – Carte » while data/real/chaamba/nodes_xy.csv is missing.
     # approximatif, à confirmer: centre of the délégation de Dahmani (gouvernorat du Kef), the secteur Zouarine
     # itself is not located here; radius = a circle wide enough to contain the sector. Display only.

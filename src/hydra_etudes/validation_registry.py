@@ -502,6 +502,39 @@ def m11_reservoir_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+_M11_PUMPING_PROJECT = "chaamba"  # ref_07 pumping_hmt gives no inputs: the study of ref_07
+
+
+def m11_pumping_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Static lift of the surface pump and HMT of the rising main from project.yaml of
+    data/real/chaamba/ (levels, flow, rising main) and etude_aep.yaml (variants, DEMO margins).
+    design_hmt_m of project.yaml is only used in the comparison steps, never in the HMT.
+    hmt_consistency = variant `validation_variant`, method `adopted_method` (config); the other
+    variants / methods are given as alternatives."""
+    _reject_unknown(inputs, {"project"}, "m11_etude_aep.pumping")
+    from hydra_etudes.m11_etude_aep import pumping
+
+    name = str(inputs.get("project", _M11_PUMPING_PROJECT))
+    res, _ = pumping.run_pumping(name, _ROOT / "data" / "real" / name)
+    cfg = load_config("etude_aep")
+    key = cfg["projects"][name]["pumping"]["validation_variant"]
+    m = res.adopted_method
+    alts = {
+        f"{v.key} {meth}{' (sans marge)' if raw else ''}": (v.hmt_raw_m if raw else v.hmt_m)[meth]
+        for v in res.variants.values()
+        for meth in v.hmt_m
+        for raw in (False, True)
+        if (v.key, meth, raw) != (key, m, False)
+    }
+    alts["pompe immergée"] = res.hmt_forage_m
+    return {
+        "static_lift_surface_pump_m": res.H_surface_m,
+        "hmt_consistency": res.variants[key].hmt_m[m],
+        "_alternatives": {"hmt_consistency": alts},
+        "_notes": {"hmt_consistency": f"{key} {m} ; {res.conclusion}"},
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -526,6 +559,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m10_reseau.water_hammer": m10_water_hammer_adapter,
     "m11_etude_aep.demand": m11_demand_adapter,
     "m11_etude_aep.reservoir_behaviour": m11_reservoir_adapter,
+    "m11_etude_aep.pumping": m11_pumping_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

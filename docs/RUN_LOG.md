@@ -307,3 +307,11 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
   1. 96 hourly volumes of the 4 cases reproduced (max 0.004 m3, study rounding); never empty; min 2.78 m3 (été 2017).
   2. The study pumps at 19 h in 3 cases, inside the STEG peak 19-23 h (or at 23 h in hiver 2002 with the other hour convention): check `pointe_STEG` fails, remark, not changed.
   3. Auto schedule: same hours, never empty, no pumping in the peak, min volume higher in all 4 cases.
+
+## E3: pumping
+- Status: GREEN (0 fix attempts) | Tests: 754 passed | Validation: PASS, 0 exact RED; ref_01-06 unchanged; ref_07 148 OK, 12 grey | Demo: raft 8.45 m
+- Files: m11_etude_aep/pumping.py (reuses the M10 head-loss functions and pipes.select), validation_registry.py (m11_pumping_adapter), config/etude_aep.yaml (`pumping`, `projects.chaamba.pumping`), tests/test_m11_pumping.py
+- Summary:
+  1. Static lift of the surface pump 100.14 m (exact). Submersible 115.95 m; total 216.09 m.
+  2. HMT of the surface pump with DEMO margin 10 %: DE75 117.0 m (Colebrook) / 119.5 m (HW), DE110 111.2 / 111.5 m: none explains 132 m (approx item green at 25 %). The submersible HMT 129.7 m is within 1.7 % of 132 m: 132 m may be the submersible's HMT, to confirm.
+  3. One check fails: submersible absorbed power 2.31 kW > 2.2 kW installed, with DEMO efficiency 0.55 (not tuned).
