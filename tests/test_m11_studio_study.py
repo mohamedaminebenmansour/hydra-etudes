@@ -99,11 +99,12 @@ def test_route_json_contract(tmp_path):
 
 @needs_data
 def test_counts_and_steps(study):
-    """Same study as the CLI etude-aep: 1640 steps, 128 checks of which 13 fail (RUN_LOG E6);
+    """Same study as the CLI etude-aep: 1639 steps, 127 checks of which 13 fail (RUN_LOG E6;
+    E8: the DE110 length « check » that could never fail became an info step);
     every step is in the inspector form (title_fr, links)."""
     m = study["meta"]
-    assert m["n_steps"] == len(study["steps"]) == 1640
-    assert (m["checks_ok"], m["checks_ko"]) == (115, 13)
+    assert m["n_steps"] == len(study["steps"]) == 1639
+    assert (m["checks_ok"], m["checks_ko"]) == (114, 13)
     s = study["steps"]["M11.PMP.HMT_forage"]
     assert {"id", "formula", "inputs", "value", "unit", "title_fr", "links"} <= set(s)
     assert s["value"] == pytest.approx(129.745, rel=1e-3)  # (115.95 + 2) x 1.10

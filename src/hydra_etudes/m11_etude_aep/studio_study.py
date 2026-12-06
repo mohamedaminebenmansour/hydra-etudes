@@ -2,7 +2,7 @@
 
 No engineering here: study.run_study runs every module once (as the CLI `etude-aep`, without
 writing files) and compare.compare builds the comparison with the real study. The result is kept
-in this process until a file of the project folder changes (about 0.2 s to compute, 1640 steps).
+in this process until a file of the project folder changes (about 0.2 s to compute, 1639 steps).
 Values are given in engine units; only the study's water hammer envelopes are added for display.
 """
 

@@ -309,6 +309,33 @@ def test_ref_07_network_items():
 
 
 @private
+def test_ref_07_alternatives_include_the_adopted_value():
+    """E8 review: the M11 adapters gave only the rejected options as alternatives, so the note
+    « closest to reference » named exponent 1.852 for pipe 1 (12.18 m/km, -1.73 %) although the
+    adopted 1.85 is at 12.42 m/km (+0.26 %) from the study's 12.39. The adopted value is now an
+    alternative too (validation convention); the usual celerity 400 m/s stays closest for the
+    surge (13.77 m) and the submersible pump for the HMT (129.7 m vs 132 m)."""
+    from hydra_etudes import validation_registry as vr
+
+    dyn = vr.m11_network_adapter({"case": "dynamic", "reservoir_head_m": 774.79})
+    alts = dyn["_alternatives"]["headloss_m_per_km.1"]
+    assert alts["exposant 1.85 (retenu)"] == dyn["headloss_m_per_km.1"]
+    note = validation._alternatives_note(alts, 12.39)
+    assert note.endswith("closest to reference: exposant 1.85 (retenu)")
+    p = dyn["_alternatives"]["pressure_m.18"]
+    assert p["exposant 1.85 (retenu)"] == pytest.approx(dyn["pressure_m.18"], abs=1e-9)
+    wh = vr.m11_water_hammer_adapter(
+        {"file": "data/real/chaamba/water_hammer_envelopes.csv", "q_l_s": 1.0}
+    )
+    alts = wh["_alternatives"]["surge_without_protection_m"]
+    assert alts["DE75 (célérité calculée, retenu)"] == wh["surge_without_protection_m"]
+    assert validation._alternatives_note(alts, 13.77).endswith("DE75 (célérité 400 m/s)")
+    hmt = vr.m11_pumping_adapter({})["_alternatives"]["hmt_consistency"]
+    assert "DE75 colebrook (retenu)" in hmt
+    assert validation._alternatives_note(hmt, 132.0).endswith("pompe immergée")
+
+
+@private
 def test_chaamba_pn_and_de():
     """Rule P_stat(downstream) > 100 m -> PN16. Node 24: 776.49 - 674.78 = 101.71 m (pipe 10);
     node 2: 776.49 - 675.50 = 100.99 m (pipe 9, 3 -> 2): the rule gives PN16 too, the study's

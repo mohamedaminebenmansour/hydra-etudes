@@ -231,17 +231,33 @@ def variant(
         {f"L_{i}": s.length_m for i, s in enumerate(sections, 1)}, lambda **v: sum(v.values()),
         "m", "etude_aep.projects.pumping.rising_main_variants ; project.yaml rising_main.length_m",
     )  # fmt: skip
-    gap = rec(
-        "L_ecart", SECTION, f"Écart relatif de longueur avec project.yaml ({key})",
-        "ecart = abs(L - L_projet) / L_projet", {"L": length, "L_projet": main_length},
-        lambda L, L_projet: abs(L - L_projet) / L_projet, "-", "project.yaml rising_main.length_m",
-        note="2783 m du rapport §5.5 : note INCONSISTENT, non utilisé.",
-    )  # fmt: skip
-    rec.check(
-        "L_coherence", SECTION, f"Longueur de la variante = longueur de project.yaml ({key})",
-        "ecart <= tol", gap, float(cfg["project_file"]["consistency_tol_rel"]), "-", "ecart", "tol",
-        reference="etude_aep.project_file.consistency_tol_rel",
-    )  # fmt: skip
+    if all(s["length_m"] is None for s in spec["sections"]):
+        # every length IS project.yaml's: a check L = L_projet could never fail (not a check)
+        if len(spec["sections"]) > 1:
+            raise ValueError(
+                f"Variante {key} : plusieurs tronçons sans longueur (length_m) ; un seul tronçon "
+                "peut prendre la longueur de project.yaml"
+            )
+        rec.info(
+            "L_coherence", SECTION, f"Longueur de la variante ({key})",
+            f"L = {length:g} m = longueur de project.yaml (rising_main.length_m) : pas de "
+            "vérification de cohérence possible. 2783 m du rapport §5.5 : note INCONSISTENT, "
+            "non utilisé.",
+            "project.yaml rising_main.length_m",
+        )  # fmt: skip
+    else:
+        gap = rec(
+            "L_ecart", SECTION, f"Écart relatif de longueur avec project.yaml ({key})",
+            "ecart = abs(L - L_projet) / L_projet", {"L": length, "L_projet": main_length},
+            lambda L, L_projet: abs(L - L_projet) / L_projet, "-",
+            "project.yaml rising_main.length_m",
+            note="2783 m du rapport §5.5 : note INCONSISTENT, non utilisé.",
+        )  # fmt: skip
+        rec.check(
+            "L_coherence", SECTION, f"Longueur de la variante = longueur de project.yaml ({key})",
+            "ecart <= tol", gap, float(cfg["project_file"]["consistency_tol_rel"]), "-", "ecart",
+            "tol", reference="etude_aep.project_file.consistency_tol_rel",
+        )  # fmt: skip
     out: dict[str, dict[str, float]] = {n: {} for n in (
         "lin", "tot", "raw", "hmt", "P", "im", "imp", "diff")}  # fmt: skip
     status: dict[str, Status] = {}

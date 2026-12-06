@@ -103,6 +103,23 @@ def test_variant_de110_takes_project_length():
     assert v.implied_margin_m == {} and v.status == {}  # no study HMT: no comparison
 
 
+def test_variant_length_check_only_when_it_can_fail():
+    """E8 review: DE110 takes the length of project.yaml (length_m null), so « L = L_projet » can
+    never fail: an info step, not a Check. DE75 (600 + 2524 m given) keeps its Check and fails
+    when the project's length differs (3000 m: 4.1 % > 0.5 %). Two sections without a length
+    would give 2 x L: refused."""
+    de110 = CFG["projects"]["chaamba"]["pumping"]["rising_main_variants"]["DE110"]
+    _, steps = pm.variant("DE110", de110, Q, 100.14, 3124.0, None, CFG, _k())
+    s = Trace(steps=steps).get("M11.PMP.DE110.L_coherence")
+    assert s.check is None and "3124" in str(s.value)
+    de75 = CFG["projects"]["chaamba"]["pumping"]["rising_main_variants"]["DE75"]
+    _, steps = pm.variant("DE75", de75, Q, 100.14, 3000.0, None, CFG, _k())
+    assert not Trace(steps=steps).get("M11.PMP.DE75.L_coherence").ok
+    two = {"label": "x", "sections": [{"DE_mm": 110, "PN_bar": 10, "length_m": None}] * 2}
+    with pytest.raises(ValueError, match="plusieurs tronçons"):
+        pm.variant("X", two, Q, 100.14, 3124.0, None, CFG, _k())
+
+
 # --------------------------------------------------------------------------- #
 # Chaâmba study
 # --------------------------------------------------------------------------- #

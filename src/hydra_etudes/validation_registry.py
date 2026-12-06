@@ -527,6 +527,7 @@ def m11_pumping_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
         if (v.key, meth, raw) != (key, m, False)
     }
     alts["pompe immergée"] = res.hmt_forage_m
+    alts[f"{key} {m} (retenu)"] = res.variants[key].hmt_m[m]  # adopted value: « closest » sees it
     return {
         "static_lift_surface_pump_m": res.H_surface_m,
         "hmt_consistency": res.variants[key].hmt_m[m],
@@ -615,6 +616,9 @@ def m11_network_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     same = res if hw_epa.n == hw.n else others[f"{hw_epa.n:g}"]
     chk, _ = epanet.cross_check(heads, same, res, hw_epa.n, hw.n, cfg["epanet"])
     epa = f"EPANET (WNTR, exposant {hw_epa.n:g})"
+    # the adopted value is one of the alternatives (validation convention, test_validation
+    # test_adapter_notes_and_alternatives): else « closest to reference » names a rejected option
+    adopted = f"exposant {hw.n:g} (retenu)"
 
     out: dict[str, Any] = {}
     alts: dict[str, dict[str, float]] = {}
@@ -624,7 +628,8 @@ def m11_network_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
         out[f"velocities_m_s.{pid}"] = r.V_m_s
         out[f"headloss_m_per_km.{pid}"] = r.J_m_m * 1000.0
         alts[f"headloss_m_per_km.{pid}"] = {
-            f"exposant {label}": o.pipes[pid].J_m_m * 1000.0 for label, o in others.items()
+            adopted: r.J_m_m * 1000.0,
+            **{f"exposant {label}": o.pipes[pid].J_m_m * 1000.0 for label, o in others.items()},
         }
     for nid, n in res.nodes.items():
         out[f"hgl_m.{nid}"] = n.H_m
@@ -632,6 +637,7 @@ def m11_network_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
         z = n.H_m - n.P_m
         for key, shift in (("hgl_m", 0.0), ("pressure_m", z)):
             alts[f"{key}.{nid}"] = {
+                adopted: n.H_m - shift,
                 **{f"exposant {label}": o.nodes[nid].H_m - shift for label, o in others.items()},
                 epa: heads[nid] - shift,
             }
@@ -700,7 +706,7 @@ def m11_water_hammer_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     res, _ = wh.run_water_hammer(name, file.parent, q_l_s=q, envelopes_path=file)
     key = load_config("etude_aep")["projects"][name]["pumping"]["validation_variant"]
     k = wh.constants()
-    alts: dict[str, float] = {}
+    alts: dict[str, float] = {f"{key} (célérité calculée, retenu)": res.variants[key].dH_m}
     for v in res.variants.values():
         if v.key != key:
             alts[f"{v.key} (célérité calculée)"] = v.dH_m
