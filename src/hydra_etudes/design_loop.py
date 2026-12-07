@@ -262,6 +262,47 @@ def design_structure(
     )
 
 
+def verify_structure(
+    geo_in: m2.GeometryInput,
+    *,
+    ag_g: float = 0.0,
+    soil_class: str = "B",
+    q10_kpa: float | None = None,
+    q_adm_kpa: float | None = None,
+    cfgs: Mapping[str, Mapping[str, Any]] | None = None,
+) -> DesignResult:
+    """One full pass M2 -> M6 (full M4, bar checks) on the given dimensions, without resizing:
+    the check of a finished design under other inputs (M12 sensitivity, spec_M12 §0 step 9).
+    M6 still finds the raft it needs (fd.raft_d_m): the caller compares it with the built one."""
+    t0 = time.perf_counter()
+    cfgs = cfgs or {}
+    rc_cfg = cfgs.get("rc_design") or load_config("rc_design")
+    if q_adm_kpa is None:
+        q_adm_kpa = (cfgs.get("foundation") or load_config("foundation"))["default_q_adm_kpa"]
+    times: dict[str, float] = {}
+    geom, loads, st, rc, fd, steps = _run_once(
+        geo_in, ag_g, soil_class, q10_kpa, q_adm_kpa, cfgs, True, None, times
+    )
+    steps += m5.bar_checks([*rc.elements, *fd.steel], steps, rc_cfg)
+    return DesignResult(
+        geometry=geom,
+        loads=loads,
+        structure=st,
+        rc=rc,
+        foundation=fd,
+        iterations=[],
+        converged=not any(s.check is not None and not s.ok for s in steps),
+        steps=steps,
+        runtime_s=time.perf_counter() - t0,
+        module_runtime_s=times,
+    )
+
+
+def final_dimensions(design: DesignResult) -> dict[str, float]:
+    """The dimensions of a finished design, as GeometryInput overrides."""
+    return _dimensions(design.geometry)
+
+
 def design_for_project(p: ProjectInput, **kw: Any) -> DesignResult:
     return design_structure(
         m2.GeometryInput.from_project(p),

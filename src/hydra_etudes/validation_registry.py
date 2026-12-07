@@ -15,6 +15,7 @@ from __future__ import annotations
 import copy
 import csv
 from collections.abc import Callable, Mapping
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -867,6 +868,63 @@ def m12_uplift_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+@cache
+def _optimiser_properties() -> dict[str, Any]:
+    """The optimiser on the demo intake with the reduced set of optimiser.yaml `validation` (same
+    code path, one process, no disk cache), run twice (the second time without any cache)."""
+    from hydra_etudes.m12_reservoir import optimise, preliminary
+
+    prelim, _ = preliminary.run()
+    ocfg = optimise.optimiser_config("validation")
+    a, steps, _ = optimise.run(prelim, ocfg, sensitivity=False)
+    b, _, _ = optimise.run(prelim, ocfg, use_cache=False, sensitivity=False, demo=False)
+    same = a.ranking == b.ranking and all(
+        a.by_key(k).metric == b.by_key(k).metric for k in a.ranking
+    )
+    top = [a.by_key(k) for k in a.finalists]
+    chosen_failing = [s.id for s in steps if s.check is not None and not s.ok]
+    top_ok = (
+        len(top) == int(ocfg["finalists"])
+        and all(r.compliant and not r.failing for r in top)
+        and not chosen_failing
+    )
+    rejected = [r for r in a.variants if not r.compliant]
+    counted = (
+        sum(a.rejected_by_reason.values()) == a.n_rejected == len(rejected)
+        and all(r.reason for r in rejected)
+        and all(a.failing_check_counts.get(i, 0) >= 1 for r in rejected for i in r.failing)
+    )
+    d = a.demo
+    cur = a.currency
+    return {
+        "deterministic": same,
+        "top3_all_checks_pass": top_ok,
+        "best_cost_le_demo_design": bool(d and d.best_le_demo),
+        "rejected_reasons_counted": counted,
+        "_notes": {
+            "deterministic": f"seed {a.seed}, {a.n_variants} variants (validation set), ranking "
+                             f"recomputed without cache: {'same' if same else 'DIFFERENT'}",
+            "top3_all_checks_pass": f"{len(top)} finalists; failing checks of the chosen trace: "
+                                    f"{len(chosen_failing)}",
+            "best_cost_le_demo_design": (
+                f"best {d.best_metric:.0f} {cur} vs demo {d.metric:.0f} {cur} ({a.rank_by}); demo "
+                "design in the space: "
+                f"{'compliant' if d.demo_variant_compliant else d.demo_variant_reason}"
+                if d and d.best_metric is not None else "no compliant variant"
+            ),
+            "rejected_reasons_counted": f"{a.n_rejected} rejected: {a.rejected_by_reason}",
+        },
+    }
+
+
+def m12_optimiser_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_08 optimiser_properties (spec_M12 §3, step N6): same seed -> same ranking, the top 3
+    pass every check, best <= demo design (same prices, cost.run_project), rejected variants
+    counted by failing check. Computed once per process (four properties of one run)."""
+    _reject_unknown(inputs, set(), "m12_reservoir.optimise")
+    return copy.deepcopy(_optimiser_properties())
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -898,7 +956,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m12_reservoir.columns_frame": m12_columns_portal_adapter,
     "m12_reservoir.ground_hoop": m12_ground_hoop_adapter,
     "m12_reservoir.uplift": m12_uplift_adapter,
-    "m12_reservoir.optimise": None,  # V7 step N6
+    "m12_reservoir.optimise": m12_optimiser_adapter,
     "m12_reservoir.llm_guard": None,  # V7 step N7
 }
 

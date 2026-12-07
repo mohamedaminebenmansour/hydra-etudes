@@ -52,6 +52,7 @@ RESERVOIR_CONFIG_NAMES = (
     "durability",
     "intake_reservoir",
     "reservoir_selection",
+    "optimiser",
 )
 
 

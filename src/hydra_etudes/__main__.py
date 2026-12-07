@@ -263,6 +263,99 @@ def _etude_aep(project_yaml: Path, out_root: Path | None) -> int:
     return 0
 
 
+NOUVEAU_HELP = """New reservoir from a reservoir_project.yaml (spec_M12 §0 steps 1-9): need, levels,
+feasible types, then variants (each one a full engine run), ranking by cost, Pareto front, rejected
+variants counted by failing check, top 3, sensitivity, comparison with the demo design. Files in
+outputs/nouveau-reservoir-<name>/: results.json, trace.json (chosen variant), ranking.csv.
+
+Exit code:
+  0  calculated (variants that fail a check are results, not errors: they are counted)
+  1  data not valid, or a file of the output folder is open in another program
+  2  file not found"""
+
+
+def _nouveau_reservoir(path: Path, out_root: Path | None, workers: int | None) -> int:
+    """Run the optimiser and print a French summary (no engineering here). See NOUVEAU_HELP."""
+    from hydra_etudes.config import load_config
+    from hydra_etudes.m12_reservoir.optimise_outputs import run_outputs
+
+    if not path.is_file():
+        print(f"Fichier introuvable : {path}", file=sys.stderr)
+        return 2
+    print(load_config("outputs")["notice"], flush=True)
+    try:
+        r = run_outputs(path, *([out_root] if out_root else []), workers=workers,
+                        progress=lambda text: print(f"  {text}", flush=True))  # fmt: skip
+    except (FileNotFoundError, ValueError) as exc:
+        print("Données du projet non valides :", exc, sep="\n  ", file=sys.stderr)
+        return 1
+    except PermissionError as exc:  # e.g. ranking.csv open in Excel
+        from hydra_etudes.ui_data import run_error
+
+        print(*run_error(exc)[1], sep="\n", file=sys.stderr)
+        return 1
+    res, cur = r.result, r.result.currency
+    lab = load_config("optimiser")["labels"]["types"]
+
+    def money(x: float) -> str:
+        return f"{x:,.0f} {cur}".replace(",", " ")
+
+    print(f"Projet        : {r.prelim.project.value('nom')}, {r.prelim.need.V_adopted_m3:g} m3")
+    print(f"Types retenus : {', '.join(lab[t] for t in res.types)}")
+    for t, sp in res.space.items():
+        print(f"  {lab[t]} : espace {sp['size']} combinaisons, "
+              f"{'grille complète' if sp['method'] == 'grid' else 'hypercube latin'} "
+              f"{sp['samples']} + affinage")  # fmt: skip
+    print(f"Variantes     : {res.n_variants} ({res.n_computed} calculées, {res.n_cached} en cache)"
+          f" ; conformes {res.n_compliant} ; rejetées {res.n_rejected}")  # fmt: skip
+    for reason, n in list(res.rejected_by_reason.items())[:5]:
+        print(f"  rejet {n} x {reason}")
+    what = "coût global" if res.rank_by == "lifecycle_cost" else "coût de premier établissement"
+    if not res.ranking:
+        print("Aucune variante ne satisfait toutes les vérifications.")
+    for i, k in enumerate(res.finalists, start=1):
+        v = res.by_key(k)
+        print(f"Finaliste {i}   : {v.label}")
+        print(f"  premier établissement {money(v.first_cost)} ; coût global "
+              f"{money(v.lifecycle_cost)}"
+              + (f" ; marge min {v.min_margin_pct:.2f} % ({v.min_margin_id})"
+                 if v.min_margin_pct is not None else ""))  # fmt: skip
+    print(f"Pareto        : {len(res.pareto)} variante(s) non dominée(s) (coût / marge)")
+    for t, k in res.cheapest_per_type.items():
+        if k:
+            print(f"  moins chère, {lab[t]} : {money(res.by_key(k).metric)}")
+    if res.demo:
+        d = res.demo
+        verdict = "OUI" if d.best_le_demo else "NON"
+        print(f"Démo (100 m3, fût 20 m) : premier établissement {money(d.first_cost)}, "
+              f"coût global {money(d.lifecycle_cost)}")
+        if d.demo_variant_key:
+            st = "conforme" if d.demo_variant_compliant else f"rejetée ({d.demo_variant_reason})"
+            print(f"  la conception de démonstration dans l'espace des variantes : {st}")
+        if d.saving_pct is not None:
+            print(f"  meilleure variante <= démo ({what}) : {verdict}, "
+                  f"économie {d.saving_pct:.1f} %")
+    bad = [s for s in res.sensitivity if not s.passes]
+    print(f"Sensibilité   : {len(res.sensitivity)} cas, {len(bad)} en échec sans redimensionnement")
+    for s in res.sensitivity:
+        state = "OK" if s.passes else "ÉCHEC"
+        print(f"  F{s.finalist} {s.label} : {state}, coût {s.change_pct:+.1f} %"
+              + (f" ({s.note})" if s.note and not s.passes else ""))
+    sp = res.speed
+    print(f"Vitesse       : {sp['variants_per_s']:.2f} variantes/s ({sp['computed']:.0f} calculées "
+          f"en {sp['compute_s']:.0f} s, {sp['workers']:.0f} processus)")  # fmt: skip
+    for t in res.types:
+        if f"variants_per_s_{t}" in sp:
+            print(f"  {lab[t]} : {sp[f'variants_per_s_{t}']:.2f} variantes/s "
+                  f"({sp[f'computed_{t}']:.0f} calculées)")
+    print(f"Étapes        : {len(r.trace)} (variante retenue)")
+    print(f"Durée         : {r.runtime_s:.1f} s")
+    print(f"Dossier       : {r.folder}")
+    for p in r.files.values():
+        print(f"  {p.name} ({p.stat().st_size / 1024:.0f} Ko)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -307,6 +400,13 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     e.add_argument("project", type=Path, help="e.g. data/real/chaamba/project.yaml")
     e.add_argument("--out", type=Path, default=None, help="output root folder")
+    r = sub.add_parser(
+        "nouveau-reservoir", help="new reservoir: variants, cheapest compliant design, sensitivity",
+        description=NOUVEAU_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
+    r.add_argument("project", type=Path, help="e.g. data/demo/nouveau_reservoir.yaml")
+    r.add_argument("--out", type=Path, default=None, help="output root folder")
+    r.add_argument("--workers", type=int, default=None, help="processes (config/optimiser.yaml)")
     args = parser.parse_args(argv)
     # A Windows console or a redirected output is often cp1252: a « ≤ » in a check title must
     # not stop the run after the files are written. Unencodable characters are replaced.
@@ -337,6 +437,8 @@ def main(argv: list[str] | None = None) -> int:
         return _reseau_batch(args.folder, args.out)
     if args.command == "etude-aep":
         return _etude_aep(args.project, args.out)
+    if args.command == "nouveau-reservoir":
+        return _nouveau_reservoir(args.project, args.out, args.workers)
     return 2  # pragma: no cover
 
 

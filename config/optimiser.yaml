@@ -1,0 +1,157 @@
+# =====================================================================
+# optimiser.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Variants, optimiser and sensitivity of a new reservoir (spec_M12_nouveau_reservoir §0 steps 5-9,
+# §3, step N6). Read by m12_reservoir.optimise only (the M12 workflow). Every variant is one full
+# engine run (design loop M2-M6 with the full M4, durability N3, cost N5): no shortcut formula.
+# A level of an axis is a START value of the design loop (it may increase a thickness when a check
+# fails), or a choice (materials, columns layout, foundation). SI units, the unit in the key.
+# =====================================================================
+meta:
+  status: DEMO
+
+seed: 20261207                 # DEMO – any integer: same seed + same inputs -> same variants and ranking
+workers: 10                    # DEMO – processes in parallel (this PC: 6 cores, 12 threads); 1 = in this process
+blas_threads: 1                # numpy / PyNite threads per process (the processes share the cores)
+rank_by: lifecycle_cost        # DEMO – to confirm by owner: lifecycle_cost (construction + N years of upkeep, costs.yaml) | first_cost
+max_grid: 300                  # DEMO – exhaustive grid when the product of the levels <= max_grid, else Latin hypercube
+top_n: 20                      # ranking table length (spec_M12 §3)
+finalists: 3                   # top 3 (spec_M12 §0 step 8)
+# margin of the Pareto front (cost vs smallest margin): smallest margin_pct of the checks whose id
+# starts with one of these prefixes. The durability rules (cover, slope, vents) are pass / fail and
+# stay in the compliance; they are left out of the margin because a clear cover equal to its minimum
+# (HA20 at 4 cm = 3.0 cm) is 0 % on every variant and would hide the structural reserve.
+margin_prefixes: ["M3.", "M4.", "M5.", "M6."]   # DEMO – to confirm by engineer
+cache:
+  disk: true                   # results of every variant kept by input hash (outputs/ is not on GitHub)
+  folder: outputs/nouveau-reservoir-cache
+
+# variant axes: levels (the first level listed in `default` is the demo design: it is always run)
+common_axes:                   # every type
+  hw_over_d: [0.5, 0.6, 0.7]   # DEMO – to confirm by engineer: geometry.yaml hw_over_d (Hw / D) of the tank
+  fc28_mpa: [25.0, 30.0]       # DEMO – C25 / C30 (materials.yaml bael91.concrete.fc28_mpa; price costs.yaml)
+  fe_mpa: [400.0, 500.0]       # DEMO – FeE400 / FeE500 (materials.yaml bael91.steel.fe_mpa; price costs.yaml)
+  e_wall_m: [0.20, 0.25]       # DEMO – start wall thickness
+types:
+  shaft:
+    axes:
+      bottom_slab_thickness_m: [0.25, 0.30]   # DEMO – start thickness of the bottom slab
+      shaft_d_ext_ratio: [0.5, 0.6, 0.7]      # DEMO – geometry.yaml shaft.d_ext_ratio (shaft D_ext / tank D)
+      shaft_thickness_m: [0.20, 0.25, 0.30]   # DEMO – start shaft wall thickness
+      raft_thickness_m: [0.6, 0.8, 1.0]       # DEMO – start raft thickness (diameter sized by M6)
+    lhs_samples: 160           # DEMO – Latin hypercube size when the grid is larger than max_grid
+    refine: {top_k: 5, rounds: 2, max_new: 60}   # DEMO – local refinement: one-level neighbours of the best compliant
+  columns:
+    axes:                      # + n_columns and columns_batter: the feasible layouts of M12.TYPE (candidates)
+      bottom_slab_thickness_m: [0.25, 0.30]   # DEMO – start thickness of the bottom slab
+      bracing_extra: [0, 1]                   # DEMO – bracing levels = k of M12.TYPE + extra (<= columns.yaml bracing_levels_max)
+      column_foundation: [footings, ring_raft]   # spec_M12 §1.1 choice
+      column_d_m: [0.40, 0.50]                # DEMO – start column diameter
+    lhs_samples: 24            # DEMO – a columns variant is about 10 s (PyNite 3D frame at each loop iteration)
+    refine: {top_k: 2, rounds: 1, max_new: 16}   # DEMO
+  ground:
+    axes:
+      base_fixity: [fixed, pinned]            # DEMO – ground_tank.yaml base fixity of the wall
+      raft_thickness_m: [0.30, 0.40]          # DEMO – start raft thickness
+    lhs_samples: 60            # DEMO
+    refine: {top_k: 3, rounds: 1, max_new: 30}   # DEMO
+  semi_buried:
+    axes:
+      base_fixity: [fixed, pinned]            # DEMO
+      raft_thickness_m: [0.30, 0.40]          # DEMO
+    lhs_samples: 60            # DEMO
+    refine: {top_k: 3, rounds: 1, max_new: 30}   # DEMO
+# the demo design (geometry.yaml, materials.yaml, columns.yaml start values): always run
+default:
+  hw_over_d: 0.6
+  fc28_mpa: 25.0
+  fe_mpa: 400.0
+  e_wall_m: 0.20
+  bottom_slab_thickness_m: 0.25
+  shaft_d_ext_ratio: 0.6
+  shaft_thickness_m: 0.25
+  raft_thickness_m: 0.8
+  n_columns: 6
+  columns_batter: 0.0
+  bracing_extra: 0
+  column_foundation: footings
+  column_d_m: 0.50
+  base_fixity: fixed
+
+# sensitivity of the finalists (spec_M12 §0 step 9): the finished design (its final dimensions) is
+# re-checked by the engine under the changed input (no resizing); when it fails, the design loop is
+# run again from the same variant to give the cost of a design that passes. Prices: re-priced.
+sensitivity:
+  soil_q_adm_factor: 0.75      # DEMO – spec_M12 step 9: soil -25 %
+  ag_add_g: 0.05               # DEMO – spec_M12 step 9: ag + 0.05 g
+  wind_factor: 1.20            # DEMO – spec_M12 step 9: wind + 20 %
+  price_factors: [0.80, 1.20]  # DEMO – spec_M12 step 9: prices -20 % / +20 % (every price of costs.yaml)
+  # costs.yaml keys multiplied by the price factor (a mapping: each of its values); the crack repair
+  # allowance is a % of the first cost and follows it
+  price_keys:
+    - unit_prices.concrete_per_m3
+    - unit_prices.steel_per_kg
+    - reservoir.concrete_class_extra_per_m3
+    - reservoir.steel_grade_extra_per_kg
+    - reservoir.lean_concrete_per_m3
+    - reservoir.formwork_flat_per_m2
+    - reservoir.formwork_curved_per_m2
+    - reservoir.excavation_per_m3
+    - reservoir.backfill_per_m3
+    - reservoir.spoil_removal_per_m3
+    - reservoir.roof_waterproofing_per_m2
+    - reservoir.internal_coating_per_m2
+    - reservoir.buried_coating_per_m2
+    - reservoir.waterstop_per_m
+    - reservoir.equipment_set_per_DN
+    - reservoir.pipe_per_m_per_DN
+    - reservoir.ladder_per_m
+    - reservoir.hatch_each
+    - reservoir.railing_per_m
+    - reservoir.lifecycle.inspection_per_year
+    - reservoir.lifecycle.cleaning_per_m2
+
+# reduced set for `python -m hydra_etudes validate` (ref_08 optimiser_properties) and the tests:
+# same code path, fewer variants, one process, no disk cache.
+validation:
+  workers: 1
+  types: [shaft]
+  max_grid: 300
+  cache: {disk: false}
+  common_axes:
+    hw_over_d: [0.6]
+    fc28_mpa: [25.0]
+    fe_mpa: [400.0]
+    e_wall_m: [0.20]
+  type_axes:
+    shaft:
+      bottom_slab_thickness_m: [0.25, 0.30]
+      shaft_d_ext_ratio: [0.6]
+      shaft_thickness_m: [0.20, 0.25]
+      raft_thickness_m: [0.8]
+
+# French texts (the code holds no sentence of the results)
+labels:
+  types: {shaft: "château d'eau sur tour (fût)", columns: "château d'eau sur poteaux", ground: "réservoir au sol", semi_buried: "réservoir semi-enterré"}
+  axes:
+    hw_over_d: "Hw/D"
+    fc28_mpa: "fc28 (MPa)"
+    fe_mpa: "fe (MPa)"
+    e_wall_m: "voile (m)"
+    bottom_slab_thickness_m: "fond (m)"
+    shaft_d_ext_ratio: "Dfût/D"
+    shaft_thickness_m: "fût (m)"
+    raft_thickness_m: "radier (m)"
+    n_columns: "poteaux"
+    columns_batter: "fruit"
+    bracing_extra: "ceintures +"
+    column_foundation: "fondation"
+    column_d_m: "poteau (m)"
+    base_fixity: "pied de voile"
+  sensitivity:
+    soil: "sol q_adm -25 %"
+    ag: "ag +0,05 g"
+    wind: "vent +20 %"
+    price_low: "prix -20 %"
+    price_high: "prix +20 %"
+  error: "erreur de calcul"
+  not_converged: "boucle de dimensionnement non convergée"

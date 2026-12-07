@@ -401,3 +401,12 @@ V6 FINISHED: E1-E8 GREEN.
 - `cost.run(design, durability)` (M12.COST.*, M12.LCC.*, note 11.9) reuses m8.quantities / cost / steel_ratios; `run_project(p)` = design -> M1 -> durability -> cost (N6 baseline). Life-cycle 30 y, discount 0 (simple sum), all DEMO.
 - 100 m3, same DEMO prices (TND, first / life-cycle): demo shaft 20 m 160,628 / 220,600; columns ×6 128,084 / 182,261; ground 55,723 / 95,729; semi-buried 60,205 / 100,346.
 - OPEN: real BPU + height surcharge for elevated work (not in yet: favours nothing explicitly but elevated types are under-priced); columns steel 46.7 kg/m3 (< 1 %) and bottom slabs 265-279 kg/m3 to review before ranking; life-cycle settings to confirm.
+
+## N6: variants + optimiser + sensitivity + CLI
+- Status: GREEN (0 fix attempts) | Tests: 924 passed | Validation: PASS, 0 exact RED; ref_08 10 OK, 3 grey (optimiser_properties 4/4 green) | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m | nouveau-reservoir: exit 0 (241 s cold, 55 s from cache)
+- Files: config/optimiser.yaml, m12_reservoir/{optimise,optimise_outputs}.py, tests/test_m12_optimise.py (new); design_loop (verify_structure, final_dimensions; existing paths untouched), __main__.py (`nouveau-reservoir`), validation_registry, config.py
+- Demo input: 256 variants (shaft 215 = LHS 160/1296 + refinement; columns 41 = LHS 24/2304 + refinement), 154 compliant, 102 rejected (cover water 74, cover foundation 17, cover other 9, bracing 2). Compliant = loop converged + every engine and durability check passes.
+- Best: 6 vertical columns, ring raft, columns 0.40 m, Hw/D 0.7, C25/FeE400: first 117,537 / life-cycle 171,243 TND vs demo design 160,628 / 220,600 (−22.4 % LCC). Cheapest compliant shaft 156,145 / 211,010. The demo design itself is rejected by the M12 cover-water check (HA25). Pareto 10 variants.
+- Sensitivity: soil −25 % -> raft too small on the 3 finalists (redesign +2 to +3 %); ag +0.05 g -> finalist 1 fails (+3.8 %); wind +20 % pass; prices ±20 % -> ±20 %.
+- Speed: shaft 3.91 variants/s (target 10/s NOT reached: M5 M_Rd bisection ~0.6 s, PyNite ~0.4 s per variant), columns 0.29/s, 1.31/s overall on 10 processes. No shortcut taken.
+- OPEN: Pareto margin ≈ 0 for M_Rd-sized designs; robustness of the winner to soil / ag; cover rule decides most rejections; PyNite modal RuntimeWarning on some column variants. Display: cached run prints « 0.00 variantes/s » (to fix in N10).
