@@ -202,14 +202,52 @@ def _intake_prompt(qs: Sequence[intake.Question]) -> str:
     return cfg["system_prompt"] + "\n" + "\n".join(lines)
 
 
+def _support(value: float, unit: str, text: str) -> frozenset[int]:
+    """Positions of the numbers of the answer that give a model's number (once multiplied by a
+    factor of its unit)."""
+    factors = [float(f) for f in _cfg()["intake"]["unit_factors"].get(unit, [1])]
+    return frozenset(
+        i for i, w in enumerate(llm_guard.written_numbers(text))
+        if any(abs(w.value * f - abs(value)) <= 1e-9 * max(1.0, abs(value)) + 1e-12
+               for f in factors)
+    )  # fmt: skip
+
+
 def _stated(value: float, unit: str, text: str) -> bool:
     """A model's number is written in the answer (once multiplied by a factor of its unit)."""
-    factors = [float(f) for f in _cfg()["intake"]["unit_factors"].get(unit, [1])]
-    for w in llm_guard.written_numbers(text):
-        for f in factors:
-            if abs(w.value * f - abs(value)) <= 1e-9 * max(1.0, abs(value)) + 1e-12:
-                return True
-    return False
+    return bool(_support(value, unit, text))
+
+
+def _shared_numbers(
+    values: dict[str, Any], by_id: Mapping[str, intake.Question], text: str,
+    rules: Mapping[str, Any],
+) -> tuple[list[str], list[str]]:  # fmt: skip
+    """Model numbers that share fewer written numbers than questions (« sol à 2 bars » given to
+    the soil and to the minimum pressure). In such a group only the questions the rules read with
+    the same value keep it. Returns (question ids set aside, French warnings)."""
+    groups: dict[frozenset[int], list[str]] = {}
+    for qid, v in values.items():
+        q = by_id[qid]
+        if q.type == "number" and isinstance(v, int | float) and not isinstance(v, bool):
+            s = _support(float(v), q.unit, text)
+            if s:
+                groups.setdefault(s, []).append(qid)
+    written = llm_guard.written_numbers(text)
+    dropped: list[str] = []
+    warnings: list[str] = []
+    for s, ids in groups.items():
+        if len(ids) <= len(s):
+            continue
+        keep = [q for q in ids if isinstance(rules.get(q), int | float)
+                and abs(float(rules[q]) - float(values[q])) <= 1e-9 * max(1.0, abs(values[q]))][
+            : len(s)
+        ]  # fmt: skip
+        out = [q for q in ids if q not in keep]
+        dropped += out
+        warnings.append(_cfg()["intake"]["shared"].format(
+            number=" / ".join(written[i].text for i in sorted(s)), ids=", ".join(ids),
+            dropped=", ".join(out)))  # fmt: skip
+    return dropped, warnings
 
 
 def _in_answer(q: intake.Question, raw: Any, text: str, rules: Mapping[str, Any]) -> bool:
@@ -266,6 +304,12 @@ def extract(text: str, provider: str | None = None, ask: Ask | None = None) -> I
         values[key] = checked
     if ignored:
         warnings.append(cfg["ignored"].format(ids=", ".join(ignored)))
+    if reply is not None:  # one written number, several questions: set aside (own warning)
+        shared, shared_warnings = _shared_numbers(values, by_id, text, rules)
+        for key in shared:
+            del values[key]
+        ignored += shared
+        warnings += shared_warnings
     return IntakeReading(values=values, rejected=rejected, warnings=warnings, ignored=ignored,
                          **who.model_dump())  # fmt: skip
 
@@ -586,7 +630,7 @@ def review(
     c = compact(results, project)
     c["revue"] = {
         "n_marges": len(margins),
-        "marge_min": _r(margins[0]["marge_pct"]) if margins else None,
+        "marge_min_pct": _r(margins[0]["marge_pct"]) if margins else None,
         "n_demo": len(demo_values),
         "n_regles": len(risks),
         "verif_min": margins[0]["id"] if margins else None,

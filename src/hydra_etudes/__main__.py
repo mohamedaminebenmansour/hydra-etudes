@@ -280,6 +280,21 @@ Exit code:
   2  file not found"""
 
 
+def _speed_lines(sp: dict[str, float], types: list[str], lab: dict[str, str]) -> list[str]:
+    """French speed lines of an optimiser run. A run read entirely from the cache has no measured
+    speed: say so and give the cache hits (review N10: it printed « 0.00 variantes/s »)."""
+    cached = f"{sp.get('cached', 0):.0f} en cache"
+    if not sp.get("computed"):
+        return [f"Vitesse       : non mesurée, aucune variante calculée ({cached})"]
+    lines = [f"Vitesse       : {sp['variants_per_s']:.2f} variantes/s ({sp['computed']:.0f} "
+             f"calculées en {sp['compute_s']:.0f} s, {cached}, {sp['workers']:.0f} processus)"]
+    for t in types:
+        if f"variants_per_s_{t}" in sp:
+            lines.append(f"  {lab[t]} : {sp[f'variants_per_s_{t}']:.2f} variantes/s "
+                         f"({sp[f'computed_{t}']:.0f} calculées)")  # fmt: skip
+    return lines
+
+
 def _nouveau_reservoir(
     path: Path, out_root: Path | None, workers: int | None, ia: bool = False
 ) -> int:
@@ -351,14 +366,8 @@ def _nouveau_reservoir(
         state = "OK" if s.passes else "ÉCHEC"
         print(f"  F{s.finalist} {s.label} : {state}, coût {s.change_pct:+.1f} %"
               + (f" ({s.note})" if s.note and not s.passes else ""))
-    sp = res.speed
-    print(f"Vitesse       : {sp['variants_per_s']:.2f} variantes/s ({sp['computed']:.0f} calculées "
-          f"en {sp['compute_s']:.0f} s, {sp['workers']:.0f} processus)")  # fmt: skip
-    for t in res.types:
-        if f"variants_per_s_{t}" in sp:
-            print(f"  {lab[t]} : {sp[f'variants_per_s_{t}']:.2f} variantes/s "
-                  f"({sp[f'computed_{t}']:.0f} calculées)")
-    print(f"Étapes        : {len(r.trace)} (variante retenue)")
+    print(*_speed_lines(res.speed, res.types, lab), sep="\n")
+    print(f"Étapes       : {len(r.trace)} (variante retenue)")
     if r.report is not None:
         paras = [*r.report.paragraphs.values()]
         by = sorted({p.answered_by for p in paras})

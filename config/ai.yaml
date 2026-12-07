@@ -138,8 +138,8 @@ assistant:
       - [_mois, mois]
       - [_h, h]
     # unit written after a number (text in lower case): [regex, JSON unit, factor to that unit];
-    # longest first. A number with a unit matches the values of that unit (or with no unit);
-    # a number without unit matches any value.
+    # longest first. A number with a unit matches only the values of that unit (review N10:
+    # not a count of the same number); a number without unit matches any value.
     text_units:
       - ['k ?tnd|k ?dt|mille dinars|milliers? de dinars', tnd, 1000]
       - ['tnd|dt|dinars?', tnd, 1]
@@ -260,6 +260,9 @@ assistant:
     origin_read: "lu dans la réponse ({by})"
     origin_previous: "réponse précédente"
     ignored: "Valeurs proposées par le modèle mais absentes de la réponse, non retenues : {ids}."
+    # review N10: one number written once, given by the model to several questions (« sol à 2 bars »
+    # read as the soil AND the minimum pressure): only the question the rules read keeps it
+    shared: "Le nombre {number} est écrit une seule fois mais le modèle le donne à plusieurs questions ({ids}) : non retenu pour {dropped}, à préciser."
     ambiguous: "{question} : plusieurs valeurs dans la réponse, aucune n'est retenue."
     unknown: "{key} : question inconnue, ignorée."
     confirm: "Vérifiez ce tableau et confirmez-le : aucun calcul n'est lancé avant votre confirmation."
@@ -307,7 +310,7 @@ assistant:
       revue:
         title: "Synthèse de la revue"
         instruction: "Résume la fiche de revue : plus petites marges, valeurs DEMO à confirmer, risques traités seulement par des règles."
-        template: "La fiche de revue liste {n_marges} plus petites marges (la plus faible : {marge_min} %, {verif_min}), {n_demo} valeurs DEMO à confirmer et {n_regles} points traités seulement par des règles, sans calcul."
+        template: "La fiche de revue liste {n_marges} plus petites marges (la plus faible : {marge_min_pct} %, {verif_min}), {n_demo} valeurs DEMO à confirmer et {n_regles} points traités seulement par des règles, sans calcul."
     order: [presentation, justification, comparaison, vigilance]
     ranking: {lifecycle_cost: "coût global", first_cost: "coût de premier établissement", cost_per_m3: "coût par m3"}
     types: {shaft: "château d'eau sur fût", columns: "château d'eau sur poteaux", ground: "réservoir circulaire au sol", semi_buried: "réservoir semi-enterré"}

@@ -451,3 +451,12 @@ V6 FINISHED: E1-E8 GREEN.
 - Assistant panel on every view: « Répondu par <provider · model> », notice when rules replaced the model, waiting state « Le modèle local peut prendre jusqu'à 1 min ». Texts shown without a click come from the rules; a model is asked only on a click. Presentation chapter 5 scenes = 60 s, never calls a model.
 - Seen in headless Edge (own server, port 8779, stopped): Besoin & niveaux, Variantes (Pareto), Variante retenue (3D 6 columns, rings, ring raft), Sensibilité, Revue, Livrables, Questions. Not seen: rotation, 3D clicks, Assistant answers in the browser, Presentation run. The server on 8765 (PID 21856) was not started by this run: left alone.
 - OPEN: « Relancer » never run for real from the Studio (~5 min); 3D only for the first variant; one hand-run llama3 intake took 80 s and read « sol à 2 bars » as soil AND minimum pressure (range-checked, not question-checked).
+
+## N10: review and report
+- Status: GREEN (0 fix attempts) | Tests: 1057 passed (48 min: optimiser cache cold after the edits) | Validation: PASS, 0 exact RED; ref_08 12 OK + 1 info | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m | nouveau-reservoir: exit 0, results unchanged (256 / 154 compliant, best 117,537 / 171,243 TND), 258.7 s cold, 56.8 s cached | etude-aep Chaâmba: exit 0, 13 / 127 checks not satisfied (unchanged)
+- Files: docs/RUN_REPORT_V7.md (new), __main__.py (`_speed_lines`), llm_guard.py, assistant.py (`_support`, `_shared_numbers`, revue key marge_min_pct), config/ai.yaml (guard comment, intake `shared`, revue template), tests/test_assistant.py, tests/test_m12_optimise.py
+- Defects fixed (failing-first tests): cached run printed « 0.00 variantes/s »; guard accepted « 256 m » / « 74 TND » equal to unitless counts, and read « 154 m3 » as unitless (m3 / m2 were masked); intake gave one written number to two questions (« sol à 2 bars »).
+- Recomputed outside the engine (numpy script): Pn 1477, V_reg 69.124, V 100 m3, radier 120.0 m, column N/6 421.49 (ELS) / 570.40 kN (ELU) FULL, ring raft 127.52 / 172.43 kPa, Σ q × p 108,830.41 + 8 % = 117,536.85 TND, LCC 171,243.36: equal (max 0.0001 %).
+- Speed: shaft 4.28 /s, columns 0.27 /s (target 10 /s not reached). Studio API on own port 8781 (stopped): /api/reservoir 200, /study 200 (805 Ko), /api/assistant/status 200 « ollama · llama3 »; port 8765 (other process) not touched.
+- OPEN: no loader / test for data/real/reservoirs/ yet; number without unit matches any value; cover rule decides 100 of 102 rejections.
+V7 FINISHED: N1-N10 GREEN.

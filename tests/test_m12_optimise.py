@@ -243,5 +243,21 @@ def test_cli_smoke(tmp_path, monkeypatch, capsys):
     assert "Textes        : règles intégrées" in out
 
 
+def test_cli_speed_when_every_variant_comes_from_the_cache():
+    """Review N10: a run read entirely from the cache printed « 0.00 variantes/s »; it now says
+    the speed was not measured and how many variants were read from the cache."""
+    lab = {"shaft": "Fût", "columns": "Poteaux"}
+    cached = {"workers": 10.0, "computed": 0.0, "cached": 256.0, "compute_s": 0.0,
+              "variants_per_s": 0.0, "total_s": 50.0}  # fmt: skip
+    text = "\n".join(cli._speed_lines(cached, ["shaft", "columns"], lab))
+    assert "0.00 variantes/s" not in text and "256" in text and "cache" in text
+    mixed = {"workers": 10.0, "computed": 40.0, "cached": 216.0, "compute_s": 20.0,
+             "variants_per_s": 2.0, "total_s": 30.0, "variants_per_s_shaft": 2.0,
+             "computed_shaft": 40.0}  # fmt: skip
+    lines = cli._speed_lines(mixed, ["shaft", "columns"], lab)
+    assert "2.00 variantes/s" in lines[0] and "216 en cache" in lines[0]
+    assert len(lines) == 2 and "Fût : 2.00 variantes/s" in lines[1]
+
+
 def test_cli_missing_file(tmp_path):
     assert cli.main(["nouveau-reservoir", str(tmp_path / "absent.yaml")]) == 2

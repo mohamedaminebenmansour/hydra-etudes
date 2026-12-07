@@ -125,6 +125,22 @@ def test_guard(text, ok, c):
     assert llm_guard.check(text, c).ok is ok, llm_guard.check(text, c)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Une hauteur de 256 m.",  # 256 = number of variants (no unit), not a length
+        "Un surcoût de 74 TND.",  # 74 = rejections by cover (no unit), not an amount
+        "Un volume de 154 m3.",  # 154 = compliant variants
+    ],
+)
+def test_guard_a_number_with_a_unit_needs_a_value_of_that_unit(text, c):
+    """Review N10: a number written with a unit was accepted when it equalled a unitless value of
+    the JSON (a count): « 256 m » passed because there are 256 variants."""
+    g = llm_guard.check(text, c)
+    assert not g.ok and g.rejected, g
+    assert llm_guard.check(text.split(" de ")[1].split()[0] + " variantes", c).ok  # count alone
+
+
 def test_guard_tolerance_comes_from_the_config(c):
     cfg = copy.deepcopy(CFG["assistant"]["guard"])
     assert llm_guard.check("171 000 TND", c, cfg).ok
@@ -334,6 +350,23 @@ def test_model_values_are_checked(ollama):
     r = assistant.extract("Gouvernorat de Sidi Test, SONEDE, sol de classe C, sur poteaux.")
     assert r.values == {"classe_sol": "C", "maitre_ouvrage": "SONEDE", "type_souhaite": "columns",
                         "gouvernorat": "Sidi Test"} and not r.ignored  # fmt: skip
+
+
+def test_one_written_number_is_not_given_to_two_questions(ollama):
+    """Review N10 (hand run N9, llama3): « sol à 2 bars » was read as the soil AND the minimum
+    pressure. A number written once feeds one question only: the one the rules read keeps it,
+    the other is set aside with a warning; when both are written, both are kept."""
+    ollama({"sol_q_adm_kpa": 200, "pression_min_kpa": 200, "population": 1200})
+    r = assistant.extract("Le sol est à 2 bars, 1 200 habitants.")
+    assert r.values == {"sol_q_adm_kpa": 200, "population": 1200}
+    assert "pression_min_kpa" in r.ignored
+    assert any("pression_min_kpa" in w and "2" in w for w in r.warnings), r.warnings
+    ollama({"sol_q_adm_kpa": 200, "pression_min_kpa": 200})
+    r = assistant.extract("Sol à 2 bars et pression minimale de 2 bars.")
+    assert r.values == {"sol_q_adm_kpa": 200, "pression_min_kpa": 200} and not r.ignored
+    ollama({"nappe_profondeur_m": 3, "pertes_point_critique_m": 3})  # neither read by the rules
+    r = assistant.extract("3 m.")
+    assert r.values == {} and set(r.ignored) == {"nappe_profondeur_m", "pertes_point_critique_m"}
 
 
 def test_rules_ambiguous_answer():

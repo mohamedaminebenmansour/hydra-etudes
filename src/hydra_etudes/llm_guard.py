@@ -108,8 +108,8 @@ def written_numbers(
     for s in strings(data) if data is not None else []:
         for m in list(re.finditer(re.escape(s), work)):
             work = _mask(work, m.start(), m.end())
-    for m in list(UNIT_TOKENS.finditer(work)):
-        work = _mask(work, m.start(), m.end())
+    for m in list(UNIT_TOKENS.finditer(work)):  # m3 -> m³: its digit is no number, still a unit
+        work = work[: m.start()] + "m" + "²³"[m.group()[1] == "3"] + work[m.end() :]
     for m in list(IDENT.finditer(work)):  # fc28 -> 28 is checked like any number
         token = m.group()
         digits = re.sub(r"[^\d.,]", " ", token)
@@ -136,10 +136,11 @@ def written_numbers(
 def _matches(w: Written, values: list[Leaf], rel_tol: float) -> bool:
     x = abs(w.value)
     for leaf in values:
-        same_unit = w.unit is None or leaf.unit in (w.unit, "")
-        if not same_unit:
+        # a number written with a unit is a value of that unit only (« 256 m » is not the count
+        # of 256 variants); a number without unit may be any value
+        if w.unit is not None and leaf.unit != w.unit:
             continue
-        f = w.factor if (w.unit is not None and leaf.unit == w.unit) else 1.0
+        f = w.factor if w.unit is not None else 1.0
         v = abs(leaf.value)
         tol = max(rel_tol * v, 0.5 * 10 ** (-w.decimals) * f)
         if abs(x * f - v) <= tol * (1 + 1e-9):
