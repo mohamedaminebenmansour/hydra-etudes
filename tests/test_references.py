@@ -17,6 +17,9 @@ PENDING_ITEMS = {
     ("ref_07_chaamba", "quantities", "by_DE_PN_m"),
     ("ref_07_chaamba", "water_hammer", "protection_effect"),
 }
+# V7 phase 0: the new reference ref_08 may be grey (NOT IMPLEMENTED) only, never red, while its
+# adapters are built in steps N1, N2, N6 and N7. STEP N7 MUST EMPTY THIS SET (docs/RUN_LOG.md).
+PENDING_REFS = {"ref_08_nouveau_reservoir"}
 
 
 @pytest.fixture(scope="module")
@@ -59,6 +62,7 @@ def test_all_implemented_exact_and_approx_items_green(report):
         for i in report.items
         if i.status in ("exact", "approx")
         and not ((i.ref_id, i.block, i.key) in PENDING_ITEMS and i.result == validation.GREY)
+        and not (i.ref_id in PENDING_REFS and i.result == validation.GREY)
     ]
     assert all(i.result == validation.GREEN for i in tested), validation.summary_text(report)
     for ref in ("ref_01_bael_materials", "ref_02_sidi_khouiled_1000m3", "ref_03_demo_100m3_hand",

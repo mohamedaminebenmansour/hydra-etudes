@@ -24,3 +24,5 @@ _pack_v5/
 -pack-v6/
 # cache of downloaded data (DEM grids of the optional elevation check)
 data/cache/
+_pack_v7/
+-pack-v7/

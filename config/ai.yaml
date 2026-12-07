@@ -6,17 +6,26 @@
 meta:
   status: DEMO
 
-provider: rules                # rules (no AI, no network) | gemini | ollama | anthropic
+provider: ollama               # rules (no AI, no network) | gemini | ollama | anthropic
+                               # ollama not running or bad answer -> rules + visible notice (automatic)
 max_text_chars: 5000
-timeout_s: 60                  # for one attempt
+timeout_s: 120                 # for one attempt; a local model on the PC CPU can take more than 60 s
 
 gemini:                        # Google Gemini, free tier. Key: GEMINI_API_KEY
   url: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
   model: gemini-flash-latest
 
-ollama:                        # model running on this computer, no key
-  url: "http://localhost:11434/api/chat"
-  model: llama3.2
+ollama:                        # model running on this computer, no key, data stays on the PC
+  url: "http://localhost:11434"
+  chat_path: "/api/chat"
+  model: llama3                # chosen in V7 phase 0 (2026-12-07): first installed of models_preference
+  temperature: 0.1
+  json_output: true            # extraction answers in JSON mode (format = schema of ProjectInput)
+  # order of choice, first one installed wins. Never a *-coder model.
+  models_preference: [gemma4:12b, qwen3.5:4b, llama3, mistral]
+  # Models whose name ends with ":cloud": données envoyées hors du PC: démo uniquement.
+  # Never chosen automatically; allowed only if listed here by the owner.
+  cloud_models_allowed: []
 
 anthropic:                     # Claude. Key: ANTHROPIC_API_KEY
   model: claude-opus-5-5

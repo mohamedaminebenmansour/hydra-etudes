@@ -20,6 +20,15 @@ def _former_foundation() -> dict:
     return fc
 
 
+@pytest.fixture(autouse=True)
+def rules_provider_in_tests(monkeypatch):
+    """No test reaches a real model: the shipped provider (config/ai.yaml, ollama since V7) is
+    replaced by the rules. A test that needs a provider sets ai_layer.configured itself."""
+    from hydra_etudes import ai_layer
+
+    monkeypatch.setattr(ai_layer, "configured", lambda: "rules")
+
+
 @pytest.fixture(scope="session")
 def no_uplift_foundation() -> dict:
     """foundation.yaml with no uplift and e <= Dr/8 for every combination (spec_M6 v1)."""

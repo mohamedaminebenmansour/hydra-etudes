@@ -352,3 +352,16 @@ Setup: spec_M11_etude_aep.md, NEXT_STEPS_V6.md and data/real/chaamba/ copied fro
   2. Recomputed outside the engine: pressures at 18 / 24 / 311, hiver 2002 volumes, DE75 surge (11.70 m; 13.77 m with a = 400 m/s), lengths per DE: equal to the engine.
   3. Owner: pipe 9 PN (pn_choice, by_DE_PN_m), protection_effect expected value, rising-main diameter / length, coordinates of the 13 nodes, one DEM run with a key.
 V6 FINISHED: E1-E8 GREEN.
+
+# V7 « Nouveau réservoir » (docs/NEXT_STEPS_V7.md)
+
+## PHASE 0: setup
+- Status: GREEN (0 fix attempts) | Tests: 810 passed | Validation: PASS, 0 exact RED; ref_01-07 unchanged; ref_08 0/13 (all NOT IMPLEMENTED) | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m (unchanged)
+- The pack folder is `-pack-v7/` (not `_pack_v7`); both names gitignored. Copied: spec_M12_nouveau_reservoir.md, spec_M12_llm_gratuit.md, NEXT_STEPS_V7.md -> docs/; ref_08 -> tests/reference/; data/templates/reservoir_existant/ (committed).
+- .gitignore checked: data/real/* private except data/real/chaamba/; data/templates/ not ignored.
+- docs/controle (3 files) and docs/core (4 files) belong to another project: copied to ../hydra-docs-autre-projet/ (was empty; 7 files checked there), then `git rm`.
+- tests/test_references.py: PENDING_REFS = {ref_08_nouveau_reservoir} (grey only). STEP N7 MUST EMPTY IT.
+- Ollama: running at http://localhost:11434. Installed: deepseek-coder:6.7b, qwen2.5-coder:7b, llama3:latest, mistral:latest, llama2:latest.
+  Order gemma4:12b, qwen3.5:4b, llama3, mistral: gemma4:12b and qwen3.5:4b not installed -> chosen **llama3** (coder models excluded, no :cloud model installed).
+- config/ai.yaml: provider ollama, ollama.url http://localhost:11434 (+ chat_path /api/chat), model llama3, temperature 0.1, json_output true (format = schema), timeout_s 120 (global), models_preference, cloud_models_allowed [] (« données envoyées hors du PC: démo uniquement »). Ollama down or bad answer -> rules + visible notice (existing path, now tested on the shipped config).
+- Tests never reach a real model: tests/conftest.py autouse fixture sets ai_layer.configured -> rules (tests that choose a provider override it). Former assertion « shipped provider = rules » replaced by test_shipped_provider_is_local_ollama_with_rules_fallback (local URL, no coder / :cloud model, fallback with notice).

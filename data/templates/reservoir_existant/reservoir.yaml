@@ -1,0 +1,33 @@
+# TEMPLATE: one existing reservoir from real projects (fill one copy per reservoir)
+# Copy this folder to data/real/reservoirs/<name>/ (PRIVATE, gitignored) and fill what you know.
+# Leave unknown values empty (null). Put the PDFs next to it (also gitignored).
+# Each filled reservoir becomes a test: the engine must find this design among the compliant variants
+# (or explain which check fails) and show what an optimised variant would cost.
+
+name: null                 # e.g. "Reservoir Zaghdoud R1"
+client: null               # CRDA Kairouan / SONEDE / ...
+location: {governorate: null, delegation: null, village: null}
+year_built: null
+type: null                 # sol | semi_enterre | sureleve_fut | sureleve_poteaux
+shape: null                # circulaire | rectangulaire | intze
+capacity_m3: null
+cells: null
+
+levels_m_ngt: {ground: null, radier: null, overflow: null, fire_reserve: null}
+
+geometry:
+  tank: {inner_diameter_m: null, water_height_m: null, wall_thickness_m: null, bottom_thickness_m: null, roof: null}
+  shaft: {outer_diameter_m: null, thickness_m: null, height_m: null}          # if sureleve_fut
+  columns: {count: null, section_cm: null, inclined: null, base_radius_m: null, top_radius_m: null, bracing_levels: null}  # if sureleve_poteaux
+  foundation: {type: null, diameter_or_size_m: null, thickness_m: null, depth_m: null}
+
+materials: {concrete_class: null, steel_grade: null, cover_cm: null, cracking_class: null}
+site: {soil_q_adm_bar: null, groundwater_depth_m: null, seismic_ag_g: null, wind_region: null}
+
+hydraulic_equipment: {inlet_DN: null, outlet_DN: null, overflow_DN: null, drain_DN: null}
+
+quantities_real: {concrete_m3: null, steel_kg: null, formwork_m2: null}
+cost_real: {amount_tnd: null, year: null, source: null}   # from the BOQ / contract
+
+documents: []             # file names of the plans / note de calcul / BOQ in this folder
+notes: null               # problems seen on site (leaks, cracks...), anything useful

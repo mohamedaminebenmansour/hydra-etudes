@@ -1,0 +1,42 @@
+# Reference 08: new reservoir module (M12): hand-calculated values + required properties
+# Hand values computed by Hydra (7 Dec 2026), formulas in spec_M12 / spec_M3 / spec_M5.
+# Never modify this file to make a test pass.
+
+id: ref_08_nouveau_reservoir
+source: "hand calculation (Hydra chat, 7 Dec 2026)"
+
+ground_tank_hoop:
+  module: m12_reservoir.ground_hoop
+  inputs: {gamma_w_kN_m3: 10, Hw_m: 4.0, R_int_m: 5.0, sigma_s_mpa: 164.97}
+  expected:
+    T_base_kN_per_m:   {value: 200.0, tol: 0.002, status: exact}     # 10*4*5
+    As_cm2_per_m:      {value: 12.12, tol: 0.005, status: exact}     # 200e3/164.97/100
+
+uplift_semi_buried:
+  module: m12_reservoir.uplift
+  inputs: {gamma_w_kN_m3: 10, raft_radius_m: 5.3, submerged_depth_m: 2.0}
+  expected:
+    uplift_kN: {value: 1764.9, tol: 0.002, status: exact}           # 10*pi*5.3^2*2
+    rule: {status: exact, note: "FS = G_empty / uplift >= fs_uplift (config); case G = 1500 kN -> FAIL, G = 2000 kN -> PASS with fs 1.1"}
+
+columns_portal:
+  module: m12_reservoir.columns_frame
+  inputs: {n_columns: 4, height_m: 4.0, base: fixed, top: rigid_ring, H_top_kN: 100.0, vertical: true}
+  expected:
+    shear_per_column_kN:  {value: 25.0, tol: 0.02, status: exact}   # H / n
+    moment_base_kNm:      {value: 50.0, tol: 0.02, status: exact}   # V * h / 2 (fixed-fixed, rigid top)
+    note: {status: info, note: "PyNite 3D frame with very stiff ring beams must reproduce the hand portal within 2 %"}
+
+optimiser_properties:
+  module: m12_reservoir.optimise
+  expected:
+    deterministic:            {value: true, status: exact, note: "same seed + same inputs -> same ranking"}
+    top3_all_checks_pass:     {value: true, status: exact}
+    best_cost_le_demo_design: {value: true, status: exact, note: "100 m3 / 20 m shaft demo: best compliant variant cost <= demo design cost (same prices)"}
+    rejected_reasons_counted: {value: true, status: exact}
+
+llm_number_guard:
+  module: m12_reservoir.llm_guard
+  expected:
+    invented_number_rejected: {value: true, status: exact, note: "a mocked paragraph containing a number absent from the results JSON is replaced by the rules template"}
+    provider_shown:           {value: true, status: exact}

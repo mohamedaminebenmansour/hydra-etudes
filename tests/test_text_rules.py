@@ -103,8 +103,31 @@ def test_impossible_value_and_empty_text():
         assert e.value.status == 422 and word in str(e.value)
 
 
-def test_rules_are_the_default_and_use_no_network(monkeypatch):
-    assert load_config("ai")["provider"] == "rules"
+def test_shipped_provider_is_local_ollama_with_rules_fallback(monkeypatch):
+    """V7: config/ai.yaml ships Ollama (local, private); never a coder or ':cloud' model; when
+    Ollama does not answer, the rules read the text and a visible notice says so."""
+    from urllib.error import URLError
+
+    cfg = load_config("ai")
+    assert cfg["provider"] == "ollama" and cfg["timeout_s"] == 120
+    o = cfg["ollama"]
+    assert o["url"].startswith("http://localhost:11434") and o["temperature"] == 0.1
+    assert o["json_output"] is True and o["model"] in o["models_preference"]
+    for model in [o["model"], *o["models_preference"]]:
+        assert "coder" not in model and not model.endswith(":cloud")
+    monkeypatch.setattr(ai_layer, "configured", lambda: "ollama")
+
+    def down(*_):
+        raise URLError("refused")
+
+    monkeypatch.setattr(ai_layer, "_post", down)
+    parsed = ai_layer.parse_request("1200 habitants")
+    assert parsed.provider == "rules" and parsed.project.population == 1200
+    assert parsed.notice and "règles intégrées" in parsed.notice.lower()
+
+
+def test_rules_are_the_test_default_and_use_no_network(monkeypatch):
+    assert ai_layer.configured() == "rules"  # tests/conftest.py; shipped provider: see below
     monkeypatch.setattr("socket.socket.connect", lambda *_: pytest.fail("network used"))
     monkeypatch.setitem(sys.modules, "anthropic", None)  # an import would fail
     assert ai_layer.parse_request("1200 habitants").project.population == 1200

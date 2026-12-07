@@ -185,14 +185,16 @@ def _read_ollama(text: str) -> dict[str, Any]:
     body = {
         "model": cfg["model"],
         "stream": False,
-        "format": {"type": "object", "properties": _properties()},
-        "options": {"temperature": 0},
+        "options": {"temperature": cfg.get("temperature", 0)},
         "messages": [
             {"role": "system", "content": _prompt("answer_json")},
             {"role": "user", "content": text},
         ],
     }
-    return _ask_json("ollama", cfg["url"], body, {}, lambda a: a["message"]["content"])
+    if cfg.get("json_output", True):  # JSON mode: the answer follows the schema
+        body["format"] = {"type": "object", "properties": _properties()}
+    url = cfg["url"].rstrip("/") + cfg.get("chat_path", "")
+    return _ask_json("ollama", url, body, {}, lambda a: a["message"]["content"])
 
 
 def make_client() -> Anthropic:
