@@ -8,6 +8,8 @@ The loop stops when nothing fails and the raft diameter is stable, when a failur
 has no dimension to increase, or after `max_iterations` (10). The last iteration is
 rerun with the full M4 (PyNite cross-check, modal, P-Delta). Every iteration is
 recorded as a CalcStep (section 9.7).
+Ground / semi-buried tank (spec_M12 §1.2): M2 -> M3 (rigid, ground_tank.yaml stiffness) ->
+m12_reservoir.ground_design (M5) -> ground_foundation (M6); no M4 (structure = None).
 """
 
 from __future__ import annotations
@@ -52,6 +54,14 @@ DIMENSION_OF_COLUMNS: tuple[tuple[str, str | None], ...] = (
     ("M6.RING.", "raft_thickness_m"),
     ("M3.SEIS.check_freeboard", "freeboard_m"),
 )
+# ground / semi-buried tank (spec_M12 §1.2); uplift -> thicker (heavier) raft
+DIMENSION_OF_GROUND: tuple[tuple[str, str | None], ...] = (
+    ("M5.WALL.", "e_wall_m"),
+    ("M5.PART.", "partition_e_m"),
+    ("M6.RAFT.", "raft_thickness_m"),
+    ("M6.UPLIFT.", "raft_thickness_m"),
+    ("M3.SEIS.check_freeboard", "freeboard_m"),
+)
 
 
 class Iteration(BaseModel):
@@ -68,7 +78,7 @@ class DesignResult(BaseModel):
 
     geometry: m2.Geometry
     loads: m3.LoadsResult
-    structure: m4.StructureResult
+    structure: m4.StructureResult | None  # None: ground tank (no support to analyse)
     rc: m5.RCResult
     foundation: m6.FoundationResult
     iterations: list[Iteration]
@@ -79,6 +89,15 @@ class DesignResult(BaseModel):
 
 
 def _dimensions(g: m2.Geometry) -> dict[str, float]:
+    if isinstance(g, m2.GroundGeometry):
+        part = {"partition_e_m": g.element("partition").dims["e"]} if g.n_cells == 2 else {}
+        return {
+            "e_wall_m": g.e_wall_m,
+            **part,
+            "raft_d_m": g.raft_d_m,
+            "raft_thickness_m": g.raft_thickness_m,
+            "freeboard_m": g.freeboard_m,
+        }
     if isinstance(g, m2.ColumnsGeometry):
         return {
             "e_wall_m": g.e_wall_m,
@@ -117,6 +136,15 @@ def _run_once(
         return out
 
     geom, s2 = timed("M2", m2.run, geo_in, cfg=cfgs.get("geometry"))
+    if isinstance(geom, m2.GroundGeometry):  # spec_M12 §1.2: rigid tank on the ground, no M4
+        from hydra_etudes.m12_reservoir import ground_design, ground_foundation
+
+        k_g = (cfgs.get("ground_tank") or load_config("ground_tank"))["lateral_stiffness_kn_m"]
+        loads, s3 = timed("M3", m3.run, geom, ag_g=ag_g, soil_class=soil_class, q10_kpa=q10_kpa,
+                          cfgs=cfgs, K_support_kn_m=k_g)  # fmt: skip
+        rc, s5 = timed("M5", ground_design.design, geom, loads, cfgs=cfgs)
+        fd, s6 = timed("M6", ground_foundation.run, geom, loads, q_adm_kpa, cfgs=cfgs)
+        return geom, loads, None, rc, fd, [*s2, *s3, *s5, *s6]
     if isinstance(geom, m2.ColumnsGeometry):  # spec_M12 §1.1: frame stiffness fed to Housner
         from hydra_etudes.m12_reservoir import columns_foundation, columns_frame
 
@@ -151,6 +179,8 @@ def design_structure(
     rc_cfg = cfgs.get("rc_design") or load_config("rc_design")
     dl = rc_cfg["design_loop"]
     col_steps = (cfgs.get("columns") or load_config("columns"))["design_loop_steps"]
+    grd_steps = (cfgs.get("ground_tank") or load_config("ground_tank"))["design_loop_steps"]
+    col_steps = {**col_steps, **grd_steps}
     if q_adm_kpa is None:
         q_adm_kpa = (cfgs.get("foundation") or load_config("foundation"))["default_q_adm_kpa"]
     rec = Recorder("LOOP", "design loop (rc_design.yaml)")
@@ -167,7 +197,11 @@ def design_structure(
         failing = [s.id for s in steps if s.check is not None and not s.ok]
         changes: dict[str, float] = {}
         unmapped: list[str] = []
-        mapping = DIMENSION_OF_COLUMNS if isinstance(geom, m2.ColumnsGeometry) else DIMENSION_OF
+        mapping: tuple[tuple[str, str | None], ...] = DIMENSION_OF
+        if isinstance(geom, m2.ColumnsGeometry):
+            mapping = DIMENSION_OF_COLUMNS
+        elif isinstance(geom, m2.GroundGeometry):
+            mapping = DIMENSION_OF_GROUND
         for sid in failing:
             dim = next((d for p, d in mapping if sid.startswith(p)), None)
             if dim is None:

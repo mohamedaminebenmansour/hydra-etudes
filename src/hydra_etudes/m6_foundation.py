@@ -331,24 +331,20 @@ def _record_row(
         )
 
 
-def run(
+def soil_checks(
+    rec: Recorder,
     geom: Geometry,
     loads: LoadsResult,
     q_adm_kpa: float,
-    *,
-    cfgs: Mapping[str, Mapping[str, Any]] | None = None,
-) -> tuple[FoundationResult, list[CalcStep]]:
-    cfgs = cfgs or {}
-
-    def cfg(name: str) -> Mapping[str, Any]:
-        return cfgs.get(name) or load_config(name)
-
-    fc, mat = cfg("foundation"), cfg("materials")
-    factors = {c["name"]: c["G"] for c in cfg("combinations")["combinations"]}
-    gc, gs = mat["concrete"]["unit_weight_kn_m3"], fc["soil_unit_weight_kn_m3"]
+    fc: Mapping[str, Any],
+    factors: Mapping[str, float],
+    gc: float,
+    gs: float,
+) -> tuple[float, list[SoilRow], list[dict[str, Any]], bool, float, float]:
+    """Raft diameter iterations, soil pressure per combination, overturning and sliding (10.1-10.4).
+    Returns (Dr, rows, iterations, converged, W_raft, W_soil). Also used by the ground tank
+    (m12_reservoir.ground_foundation, spec_M12 §1.2)."""
     t_r = geom.raft_thickness_m
-    rec = Recorder("M6", "spec_M6")
-
     # 10.1 Iterations on the raft diameter (one step per iteration) ----------------
     dr0 = round(geom.raft_d_m, 6)
     dr = dr0
@@ -468,6 +464,31 @@ def run(
             sense=">=",
             note=f"from step STAB.{g.combination}.{g.case}.FS_s",
         )
+
+    return dr, rows, iterations, converged, w_raft, w_soil
+
+
+def run(
+    geom: Geometry,
+    loads: LoadsResult,
+    q_adm_kpa: float,
+    *,
+    cfgs: Mapping[str, Mapping[str, Any]] | None = None,
+) -> tuple[FoundationResult, list[CalcStep]]:
+    cfgs = cfgs or {}
+
+    def cfg(name: str) -> Mapping[str, Any]:
+        return cfgs.get(name) or load_config(name)
+
+    fc, mat = cfg("foundation"), cfg("materials")
+    factors = {c["name"]: c["G"] for c in cfg("combinations")["combinations"]}
+    gc, gs = mat["concrete"]["unit_weight_kn_m3"], fc["soil_unit_weight_kn_m3"]
+    t_r = geom.raft_thickness_m
+    rec = Recorder("M6", "spec_M6")
+
+    dr, rows, iterations, converged, w_raft, w_soil = soil_checks(
+        rec, geom, loads, q_adm_kpa, fc, factors, gc, gs
+    )
 
     # 9.6 Raft reinforcement: plate on the shaft (ring support) ------------------------
     cx = _Ctx(cfgs)

@@ -719,7 +719,15 @@ def _periods(
         "kPa",
         "BAEL 91 A.2.1,21",
     )
-    if k_support is not None:  # columns frame: stiffness of the PyNite frame (M4)
+    if k_support is not None and geom.support_type in ("ground", "semi_buried"):
+        # spec_M12 §1.2: tank on the ground, rigid (Ti close to 0)
+        k = rec("PER.K", "7.3", "Raideur latérale du réservoir posé sur le sol (rigide)",
+                "K = K_ground", {"K_ground": k_support}, lambda K_ground: K_ground, "kN/m",
+                "ground_tank.yaml lateral_stiffness_kn_m")  # fmt: skip
+        i_ = rec("PER.I", "7.3", "Inertie équivalente (sans objet: pas de support)",
+                 "I_eq = 0", {}, lambda: 0.0, "m4",
+                 note="for the record only: the periods use K")  # fmt: skip
+    elif k_support is not None:  # columns frame: stiffness of the PyNite frame (M4)
         k = rec("PER.K", "7.3", "Raideur latérale du portique de poteaux (PyNite)",
                 "K = K_frame", {"K_frame": k_support}, lambda K_frame: K_frame, "kN/m",
                 "M4.COL.K (PyNite 3D frame, load at the tank)")  # fmt: skip

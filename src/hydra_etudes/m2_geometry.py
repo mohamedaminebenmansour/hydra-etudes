@@ -39,7 +39,7 @@ class GeometryInput(BaseModel):
         default=None, gt=0, description="Ground -> tank floor (None = geometry.yaml default)."
     )
     roof_type: RoofType | None = None
-    support_type: Literal["shaft", "columns"] = "shaft"
+    support_type: Literal["shaft", "columns", "ground", "semi_buried"] = "shaft"
     # dimension overrides (set by the design loop when a check fails; None = config)
     e_wall_m: float | None = Field(default=None, gt=0)
     bottom_slab_thickness_m: float | None = Field(default=None, gt=0)
@@ -55,6 +55,14 @@ class GeometryInput(BaseModel):
     column_foundation: Literal["footings", "ring_raft"] | None = None
     column_d_m: float | None = Field(default=None, gt=0)
     beam_h_m: float | None = Field(default=None, gt=0)
+    # ground / semi-buried tank (spec_M12 §1.2); None = config/ground_tank.yaml. tower_height_m is
+    # then not used (the raft top is buried_depth_m below the ground); raft_d_m / raft_thickness_m
+    # are those of the raft under the wall (start: D_ext + 2 overhang).
+    buried_depth_m: float | None = Field(default=None, ge=0)
+    groundwater_depth_m: float | None = Field(default=None, ge=0)
+    base_fixity: Literal["fixed", "pinned", "sliding"] | None = None
+    n_cells: Literal[1, 2] | None = None
+    partition_e_m: float | None = Field(default=None, gt=0)  # None = wall thickness
 
     @model_validator(mode="after")
     def _enough_data(self) -> GeometryInput:
@@ -144,6 +152,24 @@ class Geometry(BaseModel):
         )
 
 
+class GroundGeometry(Geometry):
+    """Ground / semi-buried circular tank (spec_M12 §1.2): wall on a raft, no shaft. The shaft
+    fields of Geometry describe the wall as the support of the tank on the raft: shaft_d_ext_m =
+    D_ext, shaft_d_int_m = D, shaft_thickness_m = e, L_shaft_m = 0; tower_height_m = z_floor_m =
+    -buried depth (raft top); raft_depth_m = buried depth + raft thickness."""
+
+    tank_type: Literal["ground", "semi_buried"]
+    buried_depth_m: float  # raft top below the ground
+    groundwater_depth_m: float  # groundwater level below the ground
+    base_fixity: Literal["fixed", "pinned", "sliding"]
+    n_cells: int
+    raft_overhang_m: float  # start value of the raft beyond the wall (the raft may grow in M6)
+
+    @property
+    def support_type(self) -> str:
+        return self.tank_type
+
+
 class ColumnsGeometry(Geometry):
     """Geometry of a tank on columns + bracing rings (spec_M12 §1.1). The shaft fields of
     Geometry describe the staging envelope: shaft_d_ext_m = 2 r_base + D_col, shaft_thickness_m
@@ -193,10 +219,12 @@ def run(
     cfg: Mapping[str, Any] | None = None,
     ccfg: Mapping[str, Any] | None = None,
 ) -> tuple[Geometry, list[CalcStep]]:
-    if inp.support_type not in ("shaft", "columns"):
+    if inp.support_type not in ("shaft", "columns", "ground", "semi_buried"):
         raise ValueError(f"Unknown support type {inp.support_type!r}")
     c = load_config("geometry") if cfg is None else cfg
     columns = inp.support_type == "columns"
+    ground = inp.support_type in ("ground", "semi_buried")
+    gcfg: Mapping[str, Any] = load_config("ground_tank") if ground else {}
     rec = Recorder("M2", "spec_M2")
     pi = math.pi
 
@@ -341,7 +369,12 @@ def run(
         "m",
     )
 
-    if inp.tower_height_m is None:
+    if ground:
+        h = rec("GEO.H", "5.1", "Niveau du dessus du radier (sous le terrain naturel)",
+                "H = -d_b", {"d_b": _buried_depth(inp, gcfg)}, lambda d_b: -d_b, "m",
+                "ground_tank.yaml buried_depth_m" if inp.buried_depth_m is None else "input",
+                note="réservoir posé au sol ou semi-enterré: z = 0 au terrain naturel")  # fmt: skip
+    elif inp.tower_height_m is None:
         h = rec("GEO.H", "5.1", "Tower height (ground -> tank floor, default)", "H = H_default",
                 {"H_default": c["default_tower_height_m"]}, lambda H_default: H_default, "m",
                 "geometry.yaml default_tower_height_m")  # fmt: skip
@@ -356,7 +389,10 @@ def run(
     rt_b, rt_h = c["top_ring_beam"]["b_m"], c["top_ring_beam"]["h_m"]
     sh = c["shaft"]
     ra = c["raft"]
-    if not columns:
+    if ground:
+        grd = _ground_main(rec, inp, gcfg, v_useful, hp, h, d_ext, e)
+        depth, t_r, l_s, d_r, d_s, t_s = (grd[k] for k in ("depth", "t_r", "L", "Dr", "d_s", "t_s"))
+    elif not columns:
         d_s = rec(
             "GEO.shaft_D_ext",
             "5.1",
@@ -533,18 +569,21 @@ def run(
         z_wall_top,
         d_ext,
     )
-    add(
-        "bottom_ring_beam",
-        "container",
-        {"b": rb_b, "h": rb_h},
-        annulus(r_int, rb_b),
-        rb_h,
-        h - rb_h,
-        h,
-        d + 2 * rb_b,
-    )
-    add("bottom_slab", "container", {"D": d, "t": t_b}, disc(d), t_b, h - t_b, h, d)
-    if not columns:
+    if ground:  # wall on the raft: no bottom ring beam, no bottom slab, no shaft
+        _ground_elements(add, grd, d, hp, h, disc)
+    else:
+        add(
+            "bottom_ring_beam",
+            "container",
+            {"b": rb_b, "h": rb_h},
+            annulus(r_int, rb_b),
+            rb_h,
+            h - rb_h,
+            h,
+            d + 2 * rb_b,
+        )
+        add("bottom_slab", "container", {"D": d, "t": t_b}, disc(d), t_b, h - t_b, h, d)
+    if not columns and not ground:
         z_s0 = -depth + t_r
         add(
             "shaft",
@@ -561,7 +600,7 @@ def run(
             d_s,
         )
         add("raft", "foundation", {"D": d_r, "t": t_r}, disc(d_r), t_r, -depth, z_s0, 0.0)
-    else:
+    elif columns:
         _columns_elements(add, col, rec, cc)
     common = dict(
         D_ratio_m=d_ratio,
@@ -588,8 +627,10 @@ def run(
         z_top_m=z_top,
         elements=elements,
     )
-    if columns:
-        geo: Geometry = ColumnsGeometry(**common, **col["fields"])
+    if ground:
+        geo: Geometry = GroundGeometry(**common, **grd["fields"])
+    elif columns:
+        geo = ColumnsGeometry(**common, **col["fields"])
     else:
         geo = Geometry(**common)
     return geo, rec.steps
@@ -734,3 +775,97 @@ def _columns_elements(add: Any, col: Mapping[str, Any], rec: Recorder, cc: Mappi
     if lt > 0:
         add("tie_beams", "foundation", {"b": tb, "h": th, "L": lt},
             ("A = b * h", {"b": tb, "h": th}, lambda b, h: b * h), lt, z_b, z_b + th, 0.0)  # fmt: skip
+
+
+# --------------------------------------------------------------------------- #
+# Ground / semi-buried tank (spec_M12 §1.2)
+# --------------------------------------------------------------------------- #
+
+
+def _buried_depth(inp: GeometryInput, gcfg: Mapping[str, Any]) -> float:
+    if inp.buried_depth_m is not None:
+        return inp.buried_depth_m
+    return float(gcfg["buried_depth_m"][inp.support_type])
+
+
+def _ground_main(
+    rec: Recorder,
+    inp: GeometryInput,
+    gcfg: Mapping[str, Any],
+    v: float,
+    hp: float,
+    h: float,
+    d_ext: float,
+    e: float,
+) -> dict[str, Any]:
+    """Main dimensions of a ground / semi-buried tank (note 5.1): raft, cells, groundwater."""
+    src = "ground_tank.yaml"
+    d_b = -h
+    rec.check("GEO.GRD.check_above", "5.1", "Haut du voile au-dessus du terrain naturel",
+              "Hp - d_b >= h_min", hp - d_b, gcfg["min_height_above_ground_m"], "m",
+              "Hp - d_b", "h_min", sense=">=", reference=f"{src} min_height_above_ground_m")  # fmt: skip
+    if hp - d_b <= 0:
+        raise ValueError("buried tank: the wall top must stay above the ground (wind, access)")
+    if inp.raft_thickness_m is None:
+        t_r = rec("GEO.GRD.t_r", "5.1", "Épaisseur du radier (valeur de départ)", "t_r = t_r0",
+                  {"t_r0": gcfg["raft_thickness_m"]}, lambda t_r0: t_r0, "m",
+                  f"{src} raft_thickness_m")  # fmt: skip
+    else:
+        t_r = rec("GEO.GRD.t_r", "5.1", "Épaisseur du radier (boucle de dimensionnement)",
+                  "t_r = t_design", {"t_design": inp.raft_thickness_m}, lambda t_design: t_design,
+                  "m", "design loop")  # fmt: skip
+    depth = rec("GEO.GRD.d_f", "5.1", "Profondeur de la sous-face du radier",
+                "d_f = d_b + t_r", {"d_b": d_b, "t_r": t_r}, lambda d_b, t_r: d_b + t_r, "m")  # fmt: skip
+    ov = gcfg["raft_overhang_m"]
+    if inp.raft_d_m is None:
+        d_r = rec("GEO.raft_D", "5.1", "Diamètre du radier (valeur de départ, redimensionné en M6)",
+                  "Dr = D_ext + 2 * b_d", {"D_ext": d_ext, "b_d": ov},
+                  lambda D_ext, b_d: round(D_ext + 2 * b_d, 6), "m", f"{src} raft_overhang_m")  # fmt: skip
+    else:
+        d_r = rec("GEO.raft_D", "5.1", "Diamètre du radier (de M6)", "Dr = Dr_design",
+                  {"Dr_design": inp.raft_d_m}, lambda Dr_design: Dr_design, "m", "M6")  # fmt: skip
+    gw = gcfg["groundwater_depth_m"] if inp.groundwater_depth_m is None else inp.groundwater_depth_m
+    z_gw = rec("GEO.GRD.z_gw", "5.1", "Niveau de la nappe", "z_gw = -d_w", {"d_w": gw},
+               lambda d_w: -d_w, "m",
+               f"{src} groundwater_depth_m" if inp.groundwater_depth_m is None else "input",
+               note="z = 0 au terrain naturel")  # fmt: skip
+    if inp.n_cells is None:
+        n_c = rec("GEO.GRD.n_cells", "5.1", "Nombre de cuves (règle de capacité)",
+                  "n = 2 if V >= V_2 else 1", {"V": v, "V_2": gcfg["cells"]["two_cells_from_m3"]},
+                  lambda V, V_2: 2 if V >= V_2 else 1, "-", f"{src} cells.two_cells_from_m3")  # fmt: skip
+    else:
+        n_c = rec("GEO.GRD.n_cells", "5.1", "Nombre de cuves (imposé)", "n = n_given",
+                  {"n_given": inp.n_cells}, lambda n_given: n_given, "-", "input")  # fmt: skip
+    e_p = 0.0
+    if n_c == 2 and inp.partition_e_m is None:
+        e_p = rec("GEO.GRD.e_part", "5.1", "Épaisseur du voile de séparation (valeur de départ)",
+                  "e_p = e", {"e": e}, lambda e: e, "m",
+                  note="start = wall thickness, increased by the design loop")  # fmt: skip
+    elif n_c == 2:
+        e_p = rec("GEO.GRD.e_part", "5.1", "Épaisseur du voile de séparation (boucle de dimensionnement)",
+                  "e_p = e_design", {"e_design": inp.partition_e_m}, lambda e_design: e_design,
+                  "m", "design loop")  # fmt: skip
+    fixity = inp.base_fixity or gcfg["base_fixity"]
+    rec.info("GEO.GRD.fixity", "5.1", "Liaison voile-radier",
+             f"{fixity} (facteurs sur les coefficients de coque: {gcfg['fixity_factors'][fixity]})",
+             f"{src} base_fixity")  # fmt: skip
+    return {
+        "depth": depth, "t_r": t_r, "L": 0.0, "Dr": d_r, "d_s": d_ext, "t_s": e, "n_cells": n_c,
+        "e_p": e_p,
+        "fields": {
+            "tank_type": inp.support_type, "buried_depth_m": d_b, "groundwater_depth_m": -z_gw,
+            "base_fixity": fixity, "n_cells": int(n_c), "raft_overhang_m": ov,
+        },
+    }  # fmt: skip
+
+
+def _ground_elements(
+    add: Any, grd: Mapping[str, Any], d: float, hp: float, h: float, disc: Any
+) -> None:
+    """Partition wall (2 cells, along a diameter) and raft of a ground tank (note 5.2)."""
+    if grd["n_cells"] == 2:
+        e_p = grd["e_p"]
+        add("partition", "container", {"e": e_p, "Hp": hp, "L": d},
+            ("A = L * e_p", {"L": d, "e_p": e_p}, lambda L, e_p: L * e_p), hp, h, h + hp, 0.0)  # fmt: skip
+    d_r, t_r = grd["Dr"], grd["t_r"]
+    add("raft", "foundation", {"D": d_r, "t": t_r}, disc(d_r), t_r, h - t_r, h, 0.0)

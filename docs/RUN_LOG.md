@@ -372,3 +372,10 @@ V6 FINISHED: E1-E8 GREEN.
 - Portal (ref_08): V 25.02 kN/column (hand 25, +0.07 %), base M 50.16 kNm (hand 50, +0.32 %).
 - Demo tank on 6 vertical columns, 3 rings, footings: loop converged, 128 checks, 0 fail; K 5555 kN/m, T_full 1.23 s (PyNite modal equal); column N 782 kN, M 97.7 kNm, 7 HA12; P-Delta ~1.02; windward column -27.7 kN (ACC2 empty) held by footing + soil.
 - OPEN (engineer): rigid deck = ring/radial beams ×100 stiffness, fixed bases, no wind shielding; buckling k 0.7; tie force max(N/12, 20 kN), uplift FS 1.0: all DEMO. pipeline.py still 501 for columns (note, plans, Studio: later steps).
+
+## N2: ground / semi-buried circular tank
+- Status: GREEN (0 fix attempts) | Tests: 846 passed | Validation: PASS, 0 exact RED; ref_01-07 unchanged; ref_08 6 OK, 7 grey | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m (unchanged)
+- Files: m12_reservoir/{ground_design,ground_foundation}.py, config/ground_tank.yaml (new), tests/test_m12_ground.py (new); m2_geometry (GroundGeometry), m3_loads (title), m6_foundation (soil_checks extracted, same steps), design_loop (ground branch, no M4), validation_registry (2 adapters), config.py
+- ref_08: hoop T 200.0 kN/m, As 12.12 cm2/m; uplift 1764.9 kN; rule G 1500 -> FS 0.850 FAIL, G 2000 -> FS 1.133 PASS (all = hand).
+- 100 m3: semi-buried (raft -2 m, water table -1 m) wall 0.20, raft Ø7.40×0.30, uplift FS 2.29, 91 checks 0 fail; ground 85 checks 0 fail. Uplift case: raft 0.30 -> 0.60 m, FS 1.107. 600 m3: 2 cells, partition 0.45 m.
+- OPEN (engineer): pinned-base factors 0.5/0.6, K0 0.5, γsat 20 (DEMO); ground-tank seismic Housner with rigid K (Ti ≈ 0, lower than elastic ag·S; EC8-4 A.3.2 to do); 600 m3 partition bar check fails (bars do not drive sizing); raft rigid, soil modulus 20 MPa DEMO. Not yet in ProjectInput / pipeline / Studio (N4-N9).

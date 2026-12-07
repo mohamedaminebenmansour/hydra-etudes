@@ -814,6 +814,59 @@ def m12_columns_portal_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def m12_ground_hoop_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Hoop tension at the base of the wall of a ground tank (M3 hoop bands, lower edge of the
+    bottom band) and its ELS steel As = T / sigma_s (m5 hoop_steel), spec_M12 §1.2. sigma_s not
+    given: FTP stress of materials.yaml."""
+    known = {"gamma_w_kN_m3", "Hw_m", "R_int_m", "sigma_s_mpa"}
+    _reject_unknown(inputs, known, "m12_reservoir.ground_hoop")
+    from hydra_etudes.m12_reservoir import ground_design
+
+    if "sigma_s_mpa" in inputs:
+        sigma = float(inputs["sigma_s_mpa"])
+    else:
+        sigma = bael91.materials(mat=load_config("materials"))[0].sigma_s_water_mpa
+    out, _ = ground_design.hoop_base(
+        float(inputs.get("gamma_w_kN_m3", load_config("materials")["water"]["unit_weight_kn_m3"])),
+        float(inputs["Hw_m"]),
+        float(inputs["R_int_m"]),
+        sigma,
+    )
+    return out
+
+
+# the two cases of the rule written in ref_08 (G_empty [kN], expected verdict with fs_uplift)
+UPLIFT_RULE_CASES: tuple[tuple[float, bool], ...] = ((1500.0, False), (2000.0, True))
+
+
+def m12_uplift_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Uplift (flotation) of a semi-buried tank, spec_M12 §1.2: U = gamma_w pi r^2 h_sub and the
+    rule FS = G / U >= fs_uplift (ground_tank.yaml). `rule` has no value in the reference: None
+    when both written cases give the written verdict (GREEN), else the text of the wrong case."""
+    known = {"gamma_w_kN_m3", "raft_radius_m", "submerged_depth_m"}
+    _reject_unknown(inputs, known, "m12_reservoir.uplift")
+    from hydra_etudes.m12_reservoir import ground_foundation as gf
+
+    u = gf.uplift_force(
+        float(inputs.get("gamma_w_kN_m3", load_config("materials")["water"]["unit_weight_kn_m3"])),
+        float(inputs["raft_radius_m"]),
+        float(inputs["submerged_depth_m"]),
+    )
+    fs_min = load_config("ground_tank")["fs_uplift"]
+    texts, wrong = [], []
+    for g, expected in UPLIFT_RULE_CASES:
+        fs, ok = gf.uplift_ok(g, u, fs_min)
+        texts.append(f"G {g:.0f} kN: FS {fs:.3f} {'PASS' if ok else 'FAIL'}")
+        if ok != expected:
+            wrong.append(texts[-1])
+    rule_note = f"fs_uplift {fs_min} (ground_tank.yaml); " + "; ".join(texts)
+    return {
+        "uplift_kN": u,
+        "rule": "; ".join(wrong) if wrong else None,
+        "_notes": {"rule": rule_note},
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -843,8 +896,8 @@ REGISTRY: dict[str, Adapter | None] = {
     "m11_etude_aep.water_hammer": m11_water_hammer_adapter,
     "m11_etude_aep.quantities": m11_quantities_adapter,
     "m12_reservoir.columns_frame": m12_columns_portal_adapter,
-    "m12_reservoir.ground_hoop": None,  # V7 step N2
-    "m12_reservoir.uplift": None,  # V7 step N2
+    "m12_reservoir.ground_hoop": m12_ground_hoop_adapter,
+    "m12_reservoir.uplift": m12_uplift_adapter,
     "m12_reservoir.optimise": None,  # V7 step N6
     "m12_reservoir.llm_guard": None,  # V7 step N7
 }

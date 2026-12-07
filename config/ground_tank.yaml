@@ -1,0 +1,67 @@
+# =====================================================================
+# ground_tank.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Ground / semi-buried circular reservoir (spec_M12_nouveau_reservoir §1.2, step N2).
+# Wall on raft, flat roof or dome (geometry.yaml roof), 1 or 2 cells. The tank dimensions
+# (D, Hw, freeboard, wall thickness, roof, top ring beam) keep geometry.yaml; wall and raft
+# steel keep rc_design.yaml; soil checks keep foundation.yaml. SI units; unit in the key suffix.
+# =====================================================================
+meta:
+  status: DEMO
+
+# ---------------------------------------------------------------------
+# Burial (GeometryInput.buried_depth_m overrides it): depth of the raft top below the ground
+# ---------------------------------------------------------------------
+buried_depth_m:
+  ground: 0.0                  # DEMO – to confirm by engineer (raft top at ground level)
+  semi_buried: 2.0             # DEMO – to confirm by engineer (raft top 2 m below the ground)
+min_height_above_ground_m: 0.5 # DEMO – to confirm by engineer (wall top above ground: wind slices, access)
+
+# ---------------------------------------------------------------------
+# Raft (start values, the design loop increases them)
+# ---------------------------------------------------------------------
+raft_thickness_m: 0.30         # DEMO – to confirm by engineer
+raft_overhang_m: 0.50          # DEMO – to confirm by engineer (raft beyond the outer face of the wall)
+
+# ---------------------------------------------------------------------
+# Wall base fixity (fixed | pinned | sliding): factors on the shell coefficients of
+# rc_design.yaml wall_base_moment (tables of the fixed base). GeometryInput.base_fixity overrides.
+# ---------------------------------------------------------------------
+base_fixity: fixed             # DEMO – to confirm by engineer (wall cast with the raft)
+fixity_factors:
+  fixed: {moment: 1.0, shear: 1.0}
+  pinned: {moment: 0.5, shear: 0.6}    # DEMO – to confirm by engineer (no hinged-base table yet: moment = span moment estimate)
+  sliding: {moment: 0.0, shear: 0.0}   # free sliding joint: no base moment, no base shear, full hoop tension
+
+# ---------------------------------------------------------------------
+# Backfill against the wall (EMPTY case, earth at rest) and groundwater
+# ---------------------------------------------------------------------
+K0: 0.5                        # DEMO – to confirm by engineer (at rest, K0 = 1 - sin(phi), phi = 30 deg)
+soil_saturated_unit_weight_kn_m3: 20.0   # DEMO – to confirm by engineer (below the groundwater)
+# the soil above the groundwater has foundation.yaml soil_unit_weight_kn_m3
+groundwater_depth_m: 1.0       # DEMO – to confirm by engineer (groundwater level below the ground; GeometryInput overrides)
+fs_uplift: 1.1                 # spec_M12 §1.2: FS = G_empty / (gamma_w A h_sub) >= 1.1
+uplift_count_backfill: true    # DEMO – to confirm by engineer (soil over the raft overhang counts in G)
+
+# ---------------------------------------------------------------------
+# Seismic: rigid tank on the ground (Housner of M3 with this lateral stiffness: Ti close to 0)
+# ---------------------------------------------------------------------
+lateral_stiffness_kn_m: 1.0e+9 # DEMO – to confirm by engineer (rigid tank; EC8-4 A.3.2 Ti formula not yet coded)
+
+# ---------------------------------------------------------------------
+# Settlement indication (rigid circular plate on an elastic half-space), no check
+# ---------------------------------------------------------------------
+settlement:
+  E_soil_kpa: 20000.0          # DEMO – to confirm by engineer (soil modulus, 20 MPa)
+  nu_soil: 0.3                 # DEMO – to confirm by engineer
+  k_rigid: 0.785398            # s = k q D (1 - nu^2) / E, k = pi / 4 (rigid circular plate)
+
+# ---------------------------------------------------------------------
+# Cells: 1, or 2 with a partition wall along a diameter (thickness = wall thickness)
+# ---------------------------------------------------------------------
+cells:
+  two_cells_from_m3: 500.0     # DEMO – to confirm by engineer (capacity rule: 2 cells from 500 m3, cleaning without interruption)
+
+# design loop steps (same use as rc_design.yaml design_loop.steps); the partition starts at the
+# wall thickness
+design_loop_steps:
+  partition_e_m: 0.05
