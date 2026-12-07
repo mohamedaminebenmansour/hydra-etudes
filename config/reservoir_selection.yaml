@@ -1,0 +1,88 @@
+# =====================================================================
+# reservoir_selection.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# New reservoir, steps 2-4 of spec_M12_nouveau_reservoir §0 (m12_reservoir need / levels / types).
+# The need, the capacity and the levels are those of M1 (config/hydraulics.yaml); the 24 h
+# behaviour is the M11 simulation (config/etude_aep.yaml reservoir_behaviour). This file holds
+# only what M12 adds: the volume classes, the critical node from an M11 network, the type rules
+# and their French reasons. SI units; unit in the key suffix.
+# =====================================================================
+meta:
+  status: DEMO
+
+# ---------------------------------------------------------------------
+# Step 2: need and capacity
+# ---------------------------------------------------------------------
+# Nominal useful volumes: the adopted volume is the smallest class >= the M1 volume (V_reg + V_fire)
+volume_classes_m3: [50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 4000, 5000]   # DEMO – to confirm by engineer (usual nominal capacities of the plans types)
+# Case name of the M11 24 h simulation of the adopted volume (step ids M11.RES.<case>.*)
+behaviour_case: NOUVEAU
+# The 24 h simulation starts with the tank full at the hour of the largest cumulative surplus of the
+# M1 balance: V_init = V_u - (dV_plus - R_prev) / 100 * Qmax_j_tot (R_prev = M1 balance at the end of
+# the hour before etude_aep first_hour). The fire reserve must never be used: V_min >= V_fire (check).
+# Cells: 2 from ground_tank.yaml cells.two_cells_from_m3 when the owner lets the engine choose.
+
+# ---------------------------------------------------------------------
+# Step 3: critical node read on an M11 network (intake question reseau.etude_reseau)
+# ---------------------------------------------------------------------
+network_study:
+  data_root: "data/real"       # data/real/<name>/ (nodes.csv, pipes.csv, project.yaml)
+  case: dynamic                # demand case of etude_aep.projects.<name>.cases used for the losses
+  # nodes kept: junctions with a demand > 0 in that case (the minimum pressure is asked there)
+
+# ---------------------------------------------------------------------
+# Step 4: type candidates. Hs = required radier level - ground level (M1.LEV.Hs).
+# Ground types: available radier level = ground - burial (ground_tank.yaml buried_depth_m);
+# feasible if it is >= the required radier level (margin = Cr_dispo - Cr >= 0).
+# Elevated types: tower height H = max(Hs, min_tower_height_m), feasible if Hs > 0 and H <= max.
+# ---------------------------------------------------------------------
+types:
+  order: [ground, semi_buried, shaft, columns]
+  ground:
+    label: "Réservoir circulaire au sol"
+    max_volume_m3: 20000.0             # DEMO – to confirm by engineer
+    footprint_factor: 2.0              # DEMO – to confirm by engineer (area needed = factor x tank plan area S of M1: raft overhang, access, embankment)
+  semi_buried:
+    label: "Réservoir circulaire semi-enterré"
+    max_volume_m3: 20000.0             # DEMO – to confirm by engineer
+    footprint_factor: 2.5              # DEMO – to confirm by engineer (excavation slopes)
+    groundwater_margin_m: 0.5          # DEMO – to confirm by engineer (groundwater must stay this far below the raft top)
+  shaft:
+    label: "Réservoir surélevé sur fût"
+    max_volume_m3: 2000.0              # DEMO – to confirm by engineer
+    min_tower_height_m: 3.0            # DEMO – to confirm by engineer (a lower tower is not built: raise the floor)
+    max_tower_height_m: 40.0           # DEMO – to confirm by engineer
+    footprint_factor: 1.5              # DEMO – to confirm by engineer (raft larger than the tank)
+  columns:
+    label: "Réservoir surélevé sur poteaux + ceintures"
+    max_volume_m3: 1000.0              # DEMO – to confirm by engineer
+    min_tower_height_m: 3.0            # DEMO – to confirm by engineer
+    max_tower_height_m: 25.0           # DEMO – to confirm by engineer (slender columns, bracing)
+    footprint_factor: 1.5              # DEMO – to confirm by engineer
+    # column counts: columns.yaml n_columns_allowed; largest volume for each count
+    max_volume_m3_by_n: {4: 150.0, 6: 500.0, 8: 1000.0}   # DEMO – to confirm by engineer
+    batters: [0.0, 0.10]               # DEMO – to confirm by engineer (vertical, inclined 1/10; <= columns.yaml batter_max)
+    # bracing ring levels: n = ceil(H / panel_max) - 1 (<= columns.yaml bracing_levels_max)
+    bracing_panel_max_m: 5.0           # DEMO – to confirm by engineer (largest column length between two rings)
+  # cells: the engine designs 2 cells only for the ground types (ground_tank.yaml cells)
+  two_cells_types: [ground, semi_buried]
+
+# French reasons (str.format fields). Kept here: the code holds no sentence of the choice.
+reasons:
+  ground_ok: "Le terrain est assez haut : radier disponible {Cr_dispo:.2f} m ≥ radier requis {Cr:.2f} m (marge {marge:.2f} m)."
+  ground_low: "Le terrain est trop bas : radier disponible {Cr_dispo:.2f} m < radier requis {Cr:.2f} m (il manque {manque:.2f} m)."
+  groundwater_high: "Nappe à {nappe:.2f} m sous le terrain, au-dessus du fond de fouille admis ({limite:.2f} m = enfouissement {e:.2f} m + marge {m:.2f} m) : sous-pression."
+  elevated_ok: "Le radier doit être à {Hs:.2f} m au-dessus du terrain : tour de {H:.2f} m (≤ {H_max:.2f} m)."
+  elevated_not_needed: "Le radier requis est à {Hs:.2f} m du terrain (≤ 0) : une tour n'est pas nécessaire, un réservoir au sol suffit."
+  elevated_too_high: "Tour de {H:.2f} m > {H_max:.2f} m admis pour ce type."
+  elevated_min_height: "Hauteur requise {Hs:.2f} m portée au minimum constructif {H:.2f} m."
+  volume_too_large: "Volume {V:.0f} m3 > {V_max:.0f} m3 admis pour ce type."
+  footprint_small: "Emprise nécessaire {A:.0f} m2 > surface disponible {A_dispo:.0f} m2."
+  footprint_ok: "Emprise nécessaire {A:.0f} m2 ≤ surface disponible {A_dispo:.0f} m2."
+  two_cells: "2 cuves demandées : le moteur ne les traite que pour les réservoirs au sol ou semi-enterrés."
+  preference_other: "Écarté : le maître d'ouvrage souhaite « {pref} »."
+  preference_infeasible: "Le type souhaité « {pref} » n'est pas faisable : tous les types faisables sont gardés."
+  columns_variant_ok: "{n} poteaux {inclinaison}, {k} niveaux de ceintures (panneaux ≤ {panel:.1f} m)."
+  columns_variant_volume: "{n} poteaux : volume {V:.0f} m3 > {V_max:.0f} m3 admis pour ce nombre."
+  columns_variant_bracing: "{n} poteaux : {k} niveaux de ceintures > {k_max} admis."
+  vertical: "verticaux"
+  inclined: "inclinés de {batter:.2f}"

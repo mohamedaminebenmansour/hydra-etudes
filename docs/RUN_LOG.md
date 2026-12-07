@@ -387,3 +387,10 @@ V6 FINISHED: E1-E8 GREEN.
 - 100 m3, 4 types: overflow 5.97 L/s ≥ inlet 3.20 L/s; drain 458 s (elevated) / 1572 s (ground); waterstop 58.4 m, 4 puddle flanges; columns bracing stiffness ratio 1.68.
 - FINDING: shaft demo bottom slab HA25 -> clear cover 2.75 cm < 3 cm (fails in M12 durability, not in the demo). Crack option class 1 ON: band 1 wk 0.214 > 0.136 mm on every type.
 - OPEN (engineer): cover vs bar size (raise cover / cap bars / let durability drive the loop?); switch crack control on and which class; XC4 asks C30/37 while the engine uses fc28 25 MPa; overflow head, Cd 0.6, vents: DEMO.
+
+## N4: levels, types, intake
+- Status: GREEN (0 fix attempts) | Tests: 894 passed | Validation: PASS, 0 exact RED; ref_01-08 unchanged | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m | etude-aep Chaâmba: exit 0
+- Files: config/{intake_reservoir,reservoir_selection}.yaml, m12_reservoir/{intake,need,levels,candidates,preliminary}.py, data/demo/nouveau_reservoir.yaml (synthetic, all DEMO), tests/test_m12_preliminary.py (new); config.py, m12_reservoir/__init__.py
+- Intake: 34 questions in 6 groups (data only); answers {value, origin, source}; out-of-range refused with every problem listed; missing = DEMO default listed « hypothèse retenue ».
+- Demo input: 900 inh. -> 1477 at 25 y, peak day 276.5 m3/d, supply 20 h from 23 h (outside STEG peak); regulation 69.1 + fire 30 = 99.1 -> 100 m3, 1 tank; min volume 30.9 m3 (fire never used); radier 105 + 10 + 5 = 120.0 m, ground 100 m -> 20.0 m: elevated. Feasible: shaft (= `demo` design), columns 4/6/8 vertical or 1:10; ground and semi-buried not feasible (site 20 / 22 m too low). Chaâmba critical node 18, losses 11.03 m.
+- OPEN: type-rule thresholds DEMO (classes, footprints, tower limits 40 / 25 m, groundwater margin 0.5 m); real supply regime (owner); high groundwater refuses semi-buried although N2 can design against uplift.

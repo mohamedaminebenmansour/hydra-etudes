@@ -1,0 +1,46 @@
+# reservoir_project.yaml of a DEMO new reservoir (spec_M12_nouveau_reservoir §0 steps 1-4).
+# SYNTHETIC village: no real client, place or survey. PROTOTYPE, not for construction.
+# Questions: config/intake_reservoir.yaml. Every value is labelled origin: demo (« valeur DEMO – à
+# confirmer avec le maître d'ouvrage »). Same village as the demo shaft tank (config/ui_fr.yaml
+# demo_project: 900 inhabitants, ground 100 m, critical user 105 m, 100 m3), supplied 20 h a day
+# outside the STEG peak: 100 m3 class, radier 20 m above the ground.
+# Left out on purpose (DEMO default used and listed as « hypothèses retenues »): projet.plan_type,
+# besoin.nombre_cuves, site.acces, site.etude_geotechnique, environnement.agressivite,
+# preferences.materiaux. Not given (no default): volume imposé, étude réseau, budget, délai.
+format: reservoir_project/1
+
+projet:
+  nom: {value: "Village DEMO (synthétique)", origin: demo, source: "DEMO – village synthétique"}
+  maitre_ouvrage: {value: CRDA, origin: demo, source: "DEMO"}
+  gouvernorat: {value: "DEMO", origin: demo, source: "DEMO – aucun lieu réel"}
+  delegation: {value: "DEMO", origin: demo, source: "DEMO – aucun lieu réel"}
+
+besoin:
+  population: {value: 900, origin: demo, source: "DEMO – même village que la démo du château d'eau"}
+  taux_croissance: {value: 0.02, origin: demo, source: "DEMO"}
+  horizon_annees: {value: 25, origin: demo, source: "DEMO"}
+  dotation_l_j: {value: 120, origin: demo, source: "DEMO – rural"}
+  besoin_cheptel_m3_j: {value: 0.0, origin: demo, source: "DEMO"}
+  besoin_equipements_m3_j: {value: 0.0, origin: demo, source: "DEMO"}
+  reserve_incendie_m3: {value: 30, origin: demo, source: "DEMO – 1 h × 30 m3/h, village rural"}
+  heures_alimentation: {value: 20, origin: demo, source: "DEMO – pompage hors pointe STEG"}
+  debut_alimentation_h: {value: 23, origin: demo, source: "DEMO – de 23 h à 19 h"}
+
+reseau:
+  cote_point_critique_m: {value: 105.0, origin: demo, source: "DEMO – usager critique"}
+  pression_min_kpa: {value: 100.0, origin: demo, source: "DEMO – 1 bar"}
+  pertes_point_critique_m: {value: 5.0, origin: demo, source: "DEMO"}
+
+site:
+  cote_tn_m: {value: 100.0, origin: demo, source: "DEMO"}
+  surface_disponible_m2: {value: 400.0, origin: demo, source: "DEMO – parcelle 20 m × 20 m"}
+  nappe_profondeur_m: {value: 8.0, origin: demo, source: "DEMO"}
+  sol_q_adm_kpa: {value: 200.0, origin: demo, source: "DEMO – sans étude géotechnique"}
+
+environnement:
+  ag_g: {value: 0.10, origin: demo, source: "DEMO – zone sismique modérée"}
+  vent_q_kpa: {value: 0.7, origin: demo, source: "DEMO"}
+  classe_sol: {value: B, origin: demo, source: "DEMO"}
+
+preferences:
+  type_souhaite: {value: auto, origin: demo, source: "DEMO – laisser choisir"}

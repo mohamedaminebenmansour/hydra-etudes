@@ -20,6 +20,14 @@ Step N3 (§1.3), durability and waterproofing, for the three types:
   waterstops with lengths, puddle flanges, roof slope, ventilation, hatch / ladders, overflow
   capacity, drain time, columns staging (N1 checks reused + bracing ring stiffness); M12.DUR steps,
   note section 11.8. Called by the M12 workflow only (not by the demo shaft study).
+Step N4 (§0 steps 1-4), from the need to the feasible types (`preliminary.run(path)`, demo input
+data/demo/nouveau_reservoir.yaml):
+- `intake`: questions of config/intake_reservoir.yaml (data), reservoir_project.yaml loader (every
+  value sourced user / owner / plan / demo, ranges checked, missing = DEMO default listed);
+- `need`: M1 need and capacity, adopted volume class, cells, M11 24 h simulation of the volume;
+- `levels`: M1 radier / overflow levels, critical node from an M11 network, ground types' margins;
+- `candidates`: feasible types with French reasons (config/reservoir_selection.yaml rules).
 Every function returns (result, list[CalcStep]); coefficients in config/columns.yaml,
-config/ground_tank.yaml and config/durability.yaml.
+config/ground_tank.yaml, config/durability.yaml, config/intake_reservoir.yaml and
+config/reservoir_selection.yaml.
 """

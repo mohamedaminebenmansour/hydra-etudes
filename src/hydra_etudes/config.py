@@ -46,7 +46,13 @@ NETWORK_CONFIG_NAMES = (
 # Drinking-water study (M11): apart too, for the same reason.
 AEP_CONFIG_NAMES = ("etude_aep",)
 # New reservoir (M12, V7): apart too; the columns support is not part of the demo shaft study.
-RESERVOIR_CONFIG_NAMES = ("columns", "ground_tank", "durability")
+RESERVOIR_CONFIG_NAMES = (
+    "columns",
+    "ground_tank",
+    "durability",
+    "intake_reservoir",
+    "reservoir_selection",
+)
 
 
 def config_dir() -> Path:

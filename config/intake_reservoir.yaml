@@ -1,0 +1,396 @@
+# =====================================================================
+# intake_reservoir.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Guided questions of a new reservoir (spec_M12_llm_gratuit §2, spec_M12_nouveau_reservoir §0 step 1).
+# The questions are DATA: the code (m12_reservoir/intake.py) only reads this file, it holds no
+# question text. Each question:
+#   id        unique key in reservoir_project.yaml (under its group)
+#   text      French question shown to the user
+#   type      number | choice | text
+#   unit      SI unit of the answer ("-" if none)
+#   integer   (number) the answer must be a whole number
+#   required  the study needs it: when it is missing the DEMO default is used and listed
+#             as « hypothèse retenue » (no default and required = error)
+#   default   DEMO default (or default_from: <config file>.<dotted key>, one source for each value)
+#   min / max validation range (or range_from: <config file>.<dotted key> = [min, max]); out of
+#             range = refused
+#   choices   (choice) allowed values with their French label
+#   why       why it matters (French)
+#   used_by   module that uses it
+# Units: SI (m, kPa, m3, m3/j, h). 1 bar = 100 kPa ≈ 10 m of water.
+# =====================================================================
+meta:
+  status: DEMO
+
+file:
+  name: "reservoir_project.yaml"
+  format: "reservoir_project/1"
+# Wording of the origins (user / owner / plan / demo): the M10 one, config/network_scenarios.yaml `origins`.
+origins_from: network_scenarios.origins
+
+groups:
+  - id: projet
+    title: "Projet"
+    questions:
+      - id: nom
+        text: "Nom du projet (village, localité) ?"
+        type: text
+        unit: "-"
+        required: true
+        default: "Projet DEMO"            # DEMO – to confirm with the owner
+        why: "Identifie l'étude, la note de calcul et les plans."
+        used_by: "M12.report"
+      - id: maitre_ouvrage
+        text: "Maître d'ouvrage ?"
+        type: choice
+        unit: "-"
+        required: true
+        default: CRDA                      # DEMO – to confirm with the owner
+        choices:
+          - {value: CRDA, label: "CRDA (Commissariat régional au développement agricole)"}
+          - {value: SONEDE, label: "SONEDE"}
+          - {value: prive, label: "Privé"}
+        why: "Fixe les règles de présentation, les plans types et le bordereau de prix."
+        used_by: "M12.report, M12.cost"
+      - id: gouvernorat
+        text: "Gouvernorat ?"
+        type: text
+        unit: "-"
+        required: false
+        why: "Localisation : zone sismique, région de vent, prix."
+        used_by: "M12.report"
+      - id: delegation
+        text: "Délégation ?"
+        type: text
+        unit: "-"
+        required: false
+        why: "Localisation précise du site."
+        used_by: "M12.report"
+      - id: plan_type
+        text: "Un plan type (standard) est-il imposé ? Lequel ?"
+        type: text
+        unit: "-"
+        required: false
+        default: "aucun"                   # DEMO – to confirm with the owner
+        why: "Un plan type imposé limite les variantes (volume, forme, hauteur)."
+        used_by: "M12.types, M12.variants"
+
+  - id: besoin
+    title: "Besoin"
+    questions:
+      - id: population
+        text: "Population actuelle desservie (habitants) ?"
+        type: number
+        unit: "hab"
+        integer: true
+        required: true
+        default_from: ui_fr.demo_project.population
+        range_from: checks.input_limits.population
+        why: "Base du besoin en eau et donc du volume du réservoir."
+        used_by: "M1 (3.1 population, 3.2 besoins)"
+      - id: taux_croissance
+        text: "Taux d'accroissement annuel de la population (fraction, 0,02 = 2 %) ?"
+        type: number
+        unit: "-"
+        required: true
+        default_from: hydraulics.growth_rate
+        min: 0.0
+        max: 0.10                          # DEMO – to confirm by engineer (10 %/an: beyond, the value is surely an error)
+        why: "Population à l'horizon du projet."
+        used_by: "M1 (3.1)"
+      - id: horizon_annees
+        text: "Horizon du projet (années) ?"
+        type: number
+        unit: "an"
+        integer: true
+        required: true
+        default_from: hydraulics.horizon_years
+        min: 0
+        max: 50                            # DEMO – to confirm by engineer
+        why: "Population à l'horizon, durée de vie de l'ouvrage."
+        used_by: "M1 (3.1)"
+      - id: dotation_l_j
+        text: "Dotation (litres par habitant et par jour) ?"
+        type: number
+        unit: "L/hab/j"
+        required: true
+        default_from: hydraulics.dotation_l_per_day
+        min: 20.0                          # DEMO – to confirm by engineer
+        max: 400.0                         # DEMO – to confirm by engineer
+        why: "Besoin domestique = population × dotation."
+        used_by: "M1 (3.2)"
+      - id: volume_impose_m3
+        text: "Un volume utile est-il imposé (m3) ? Sinon le moteur le calcule."
+        type: number
+        unit: "m3"
+        required: false
+        range_from: checks.input_limits.tank_volume_m3
+        why: "Un volume imposé remplace le volume calculé ; le moteur vérifie qu'il couvre le besoin."
+        used_by: "M1 (3.5), M12.need"
+      - id: besoin_cheptel_m3_j
+        text: "Besoin du cheptel (m3/j) ?"
+        type: number
+        unit: "m3/j"
+        required: false
+        default: 0.0                       # DEMO – to confirm with the owner
+        min: 0.0
+        max: 10000.0
+        why: "Ajouté au besoin domestique."
+        used_by: "M1 (3.2)"
+      - id: besoin_equipements_m3_j
+        text: "Besoin des équipements (écoles, mosquée, dispensaire...) (m3/j) ?"
+        type: number
+        unit: "m3/j"
+        required: false
+        default: 0.0                       # DEMO – to confirm with the owner
+        min: 0.0
+        max: 10000.0
+        why: "Ajouté au besoin domestique."
+        used_by: "M1 (3.2)"
+      - id: reserve_incendie_m3
+        text: "Réserve incendie (m3, 0 si aucune) ?"
+        type: number
+        unit: "m3"
+        required: true
+        default_from: hydraulics.fire_reserve_m3
+        min: 0.0
+        max: 1000.0
+        why: "Volume gardé en permanence dans la cuve, ajouté au volume de régulation."
+        used_by: "M1 (3.5, 3.7)"
+      - id: nombre_cuves
+        text: "Nombre de cuves (1, 2, ou laisser choisir) ?"
+        type: choice
+        unit: "-"
+        required: true
+        default: auto                      # DEMO – to confirm with the owner
+        choices:
+          - {value: auto, label: "laisser choisir (règle du volume)"}
+          - {value: "1", label: "1 cuve"}
+          - {value: "2", label: "2 cuves (nettoyage sans interruption)"}
+        why: "Deux cuves permettent de nettoyer sans couper l'eau ; seuls les types au sol les traitent dans le moteur."
+        used_by: "M12.need, M12.types"
+      - id: heures_alimentation
+        text: "Durée d'alimentation du réservoir (heures par jour) ?"
+        type: number
+        unit: "h"
+        integer: true
+        required: true
+        default_from: hydraulics.pumping_hours
+        min: 1
+        max: 24
+        why: "Volume de régulation (bilan horaire) et débit d'adduction."
+        used_by: "M1 (3.5), M11 comportement sur 24 h"
+      - id: debut_alimentation_h
+        text: "Heure de début de l'alimentation (0 à 23) ?"
+        type: number
+        unit: "h"
+        integer: true
+        required: true
+        default_from: hydraulics.pumping_start_hour
+        min: 0
+        max: 23
+        why: "Place les heures d'alimentation dans la journée (pointe STEG 19 h – 23 h à éviter si pompage)."
+        used_by: "M1 (3.5), M11 comportement sur 24 h"
+
+  - id: reseau
+    title: "Réseau"
+    questions:
+      - id: cote_point_critique_m
+        text: "Cote du terrain au point critique du réseau (m NGT) ?"
+        type: number
+        unit: "m"
+        required: true
+        default_from: ui_fr.demo_project.critical_user_level_m
+        min: -100.0
+        max: 3000.0
+        why: "Le radier doit être assez haut pour donner la pression minimale au point critique."
+        used_by: "M1 (3.7), M12.levels"
+      - id: pression_min_kpa
+        text: "Pression minimale de service au point critique (kPa ; 100 kPa = 1 bar ≈ 10 m) ?"
+        type: number
+        unit: "kPa"
+        required: true
+        default_from: checks.hydraulics.min_service_pressure_kpa
+        min: 50.0                          # DEMO – to confirm by engineer
+        max: 600.0
+        why: "Fixe la cote du radier."
+        used_by: "M1 (3.7)"
+      - id: pertes_point_critique_m
+        text: "Pertes de charge du réservoir jusqu'au point critique (m) ?"
+        type: number
+        unit: "m"
+        required: true
+        default_from: hydraulics.head_loss_to_critical_m
+        min: 0.0
+        max: 100.0
+        why: "Ajoutées à la cote du point critique et à la pression minimale."
+        used_by: "M1 (3.7)"
+      - id: etude_reseau
+        text: "Étude de réseau existante (nom d'une étude M11, ex. chaamba) ? Sinon les trois valeurs ci-dessus."
+        type: text
+        unit: "-"
+        required: false
+        why: "Le point critique et les pertes sont alors lus sur le réseau calculé (M11)."
+        used_by: "M11 réseau, M12.levels"
+
+  - id: site
+    title: "Site"
+    questions:
+      - id: cote_tn_m
+        text: "Cote du terrain naturel au site du réservoir (m NGT) ?"
+        type: number
+        unit: "m"
+        required: true
+        default_from: ui_fr.demo_project.ground_level_m
+        min: -100.0
+        max: 3000.0
+        why: "Hauteur du radier au-dessus du terrain : décide réservoir au sol, semi-enterré ou surélevé."
+        used_by: "M1 (3.7), M12.levels, M12.types"
+      - id: surface_disponible_m2
+        text: "Surface disponible pour l'ouvrage (m2) ?"
+        type: number
+        unit: "m2"
+        required: false
+        min: 1.0
+        max: 1000000.0
+        why: "Un réservoir au sol demande plus d'emprise qu'une tour."
+        used_by: "M12.types"
+      - id: acces
+        text: "Accès au site pour les engins ?"
+        type: choice
+        unit: "-"
+        required: false
+        default: facile                    # DEMO – to confirm with the owner
+        choices:
+          - {value: facile, label: "facile"}
+          - {value: difficile, label: "difficile"}
+        why: "Coffrages, grue, transport du béton."
+        used_by: "M12.cost"
+      - id: nappe_profondeur_m
+        text: "Profondeur de la nappe sous le terrain naturel (m) ?"
+        type: number
+        unit: "m"
+        required: true
+        default_from: ground_tank.groundwater_depth_m
+        min: 0.0
+        max: 200.0
+        why: "Une nappe haute exclut le semi-enterré (sous-pression)."
+        used_by: "M12.types, M6 (sous-pression)"
+      - id: sol_q_adm_kpa
+        text: "Contrainte admissible du sol (kPa) ?"
+        type: number
+        unit: "kPa"
+        required: true
+        default_from: ui_fr.demo_project.soil_q_adm_kpa
+        min: 50.0
+        max: 1000.0
+        why: "Dimensionne la fondation."
+        used_by: "M6"
+      - id: etude_geotechnique
+        text: "Une étude géotechnique existe-t-elle ?"
+        type: choice
+        unit: "-"
+        required: false
+        default: non                       # DEMO – to confirm with the owner
+        choices:
+          - {value: oui, label: "oui"}
+          - {value: non, label: "non (contrainte admissible à confirmer)"}
+        why: "Sans étude, la contrainte du sol est une hypothèse à confirmer."
+        used_by: "M12.review"
+
+  - id: environnement
+    title: "Environnement"
+    questions:
+      - id: ag_g
+        text: "Accélération sismique de calcul ag (fraction de g) ?"
+        type: number
+        unit: "g"
+        required: true
+        default_from: ui_fr.demo_project.seismic_ag_g
+        min: 0.0
+        max: 0.5
+        why: "Efforts sismiques (Housner, M3)."
+        used_by: "M3"
+      - id: vent_q_kpa
+        text: "Pression dynamique de pointe du vent (kPa) ?"
+        type: number
+        unit: "kPa"
+        required: true
+        default_from: ui_fr.demo_project.wind_q_kpa
+        min: 0.1
+        max: 5.0
+        why: "Efforts du vent sur la tour (M3)."
+        used_by: "M3"
+      - id: classe_sol
+        text: "Classe de sol sismique (A à E) ?"
+        type: choice
+        unit: "-"
+        required: true
+        default_from: ui_fr.demo_project.soil_class
+        choices:
+          - {value: A, label: "A (rocher)"}
+          - {value: B, label: "B (sol très raide)"}
+          - {value: C, label: "C (sol raide)"}
+          - {value: D, label: "D (sol meuble)"}
+          - {value: E, label: "E"}
+        why: "Facteur de sol du spectre sismique."
+        used_by: "M3"
+      - id: agressivite
+        text: "Agressivité de l'eau ou du sol ?"
+        type: choice
+        unit: "-"
+        required: false
+        default: faible                    # DEMO – to confirm with the owner
+        choices:
+          - {value: faible, label: "faible"}
+          - {value: moyenne, label: "moyenne"}
+          - {value: forte, label: "forte (ciment adapté, enrobage)"}
+        why: "Classe d'exposition, ciment, enrobage."
+        used_by: "M12.durability"
+
+  - id: preferences
+    title: "Préférences"
+    questions:
+      - id: type_souhaite
+        text: "Type de réservoir souhaité ?"
+        type: choice
+        unit: "-"
+        required: false
+        default: auto                      # DEMO – to confirm with the owner
+        choices:
+          - {value: auto, label: "laisser choisir"}
+          - {value: ground, label: "circulaire au sol"}
+          - {value: semi_buried, label: "circulaire semi-enterré"}
+          - {value: shaft, label: "surélevé sur fût"}
+          - {value: columns, label: "surélevé sur poteaux"}
+        why: "Le type souhaité, s'il est faisable, écarte les autres."
+        used_by: "M12.types"
+      - id: materiaux
+        text: "Classe de béton souhaitée ?"
+        type: choice
+        unit: "-"
+        required: false
+        default: indifferent               # DEMO – to confirm with the owner
+        choices:
+          - {value: indifferent, label: "indifférent"}
+          - {value: C25, label: "C25/30"}
+          - {value: C30, label: "C30/37"}
+        why: "Limite les variantes de matériaux."
+        used_by: "M12.variants"
+      - id: budget_tnd
+        text: "Budget disponible (TND) ?"
+        type: number
+        unit: "TND"
+        required: false
+        min: 0.0
+        max: 1.0e+9
+        why: "Les variantes au-dessus du budget sont signalées."
+        used_by: "M12.optimise"
+      - id: delai_mois
+        text: "Délai de réalisation souhaité (mois) ?"
+        type: number
+        unit: "mois"
+        required: false
+        min: 1.0
+        max: 120.0
+        why: "Information pour le choix (coffrages, préfabrication)."
+        used_by: "M12.report"
