@@ -46,6 +46,41 @@ def _text(msp: Modelspace, s: str, at: Point, h: float, align: str = "LEFT") -> 
     )
 
 
+def container(msp: Modelspace, el: Mapping[str, Any], r_int: float, roof_type: str) -> None:
+    """Section of the tank: bottom slab, ring beams and wall (those present), roof (flat slab or
+    dome arcs springing on the top ring beam). el: M2 elements by name (JSON)."""
+    if "bottom_slab" in el:
+        bs = el["bottom_slab"]
+        _rect(msp, -bs["dims"]["D"] / 2, bs["dims"]["D"] / 2, bs["z_bottom_m"], bs["z_top_m"],
+              "CONCRETE")  # fmt: skip
+    for name, w in (("bottom_ring_beam", "b"), ("wall", "e"), ("top_ring_beam", "b")):
+        if name not in el:
+            continue
+        x = el[name]
+        _both_sides(msp, r_int, r_int + x["dims"][w], x["z_bottom_m"], x["z_top_m"], "CONCRETE")
+    roof = el["roof"]
+    if roof_type == "flat":
+        d_roof = roof["dims"]["D"]
+        _rect(msp, -d_roof / 2, d_roof / 2, roof["z_bottom_m"], roof["z_top_m"], "CONCRETE")
+    else:  # dome: intrados and extrados arcs, springing on the top ring beam
+        r_d, f_d, t_d = roof["dims"]["R_d"], roof["dims"]["f_d"], roof["dims"]["t"]
+        centre = (0.0, roof["z_bottom_m"] + f_d - r_d)
+        for rad in (r_d, r_d + t_d):
+            half = math.degrees(math.asin(min(1.0, r_int / rad)))
+            msp.add_arc(centre, rad, 90 - half, 90 + half, dxfattribs={"layer": "CONCRETE"})
+
+
+def water(msp: Modelspace, r_int: float, z_floor: float, z_w: float, th: float,
+          label: str = "Water level") -> None:  # fmt: skip
+    """Hatched water body, water line and its level."""
+    hatch = msp.add_hatch(color=ezdxf.const.BYLAYER, dxfattribs={"layer": "WATER"})
+    hatch.set_pattern_fill("ANSI31", color=ezdxf.const.BYLAYER, scale=0.05)
+    hatch.paths.add_polyline_path([(-r_int, z_floor), (r_int, z_floor), (r_int, z_w),
+                                   (-r_int, z_w)], is_closed=True)  # fmt: skip
+    _line(msp, (-r_int, z_w), (r_int, z_w), "WATER")
+    _text(msp, f"{label} +{z_w:.2f}", (0.0, z_w + th * 0.5), th, "BOTTOM_CENTER")
+
+
 def _bar_label(results: Mapping[str, Any], module: str, key: str, prefix: str) -> str:
     for e in results[module][key]:
         if e["element"].startswith(prefix):
@@ -81,31 +116,12 @@ def build(
     rs_ext = sh["dims"]["D_ext"] / 2
     rs_int = rs_ext - sh["dims"]["t"]
     _both_sides(msp, rs_int, rs_ext, sh["z_bottom_m"], sh["z_top_m"], "CONCRETE")
+    container(msp, el, r_int, g["roof_type"])
     bs = el["bottom_slab"]
-    _rect(msp, -bs["dims"]["D"] / 2, bs["dims"]["D"] / 2, bs["z_bottom_m"], bs["z_top_m"],
-          "CONCRETE")  # fmt: skip
-    for name, w in (("bottom_ring_beam", "b"), ("wall", "e"), ("top_ring_beam", "b")):
-        x = el[name]
-        _both_sides(msp, r_int, r_int + x["dims"][w], x["z_bottom_m"], x["z_top_m"], "CONCRETE")
-    roof = el["roof"]
-    if g["roof_type"] == "flat":
-        d_roof = roof["dims"]["D"]
-        _rect(msp, -d_roof / 2, d_roof / 2, roof["z_bottom_m"], roof["z_top_m"], "CONCRETE")
-    else:  # dome: intrados and extrados arcs, springing on the top ring beam
-        r_d, f_d, t_d = roof["dims"]["R_d"], roof["dims"]["f_d"], roof["dims"]["t"]
-        centre = (0.0, roof["z_bottom_m"] + f_d - r_d)
-        for rad in (r_d, r_d + t_d):
-            half = math.degrees(math.asin(min(1.0, r_int / rad)))
-            msp.add_arc(centre, rad, 90 - half, 90 + half, dxfattribs={"layer": "CONCRETE"})
 
     # ---- water --------------------------------------------------------------
     z_w = z_floor + hw
-    hatch = msp.add_hatch(color=ezdxf.const.BYLAYER, dxfattribs={"layer": "WATER"})
-    hatch.set_pattern_fill("ANSI31", color=ezdxf.const.BYLAYER, scale=0.05)
-    hatch.paths.add_polyline_path([(-r_int, z_floor), (r_int, z_floor), (r_int, z_w),
-                                   (-r_int, z_w)], is_closed=True)  # fmt: skip
-    _line(msp, (-r_int, z_w), (r_int, z_w), "WATER")
-    _text(msp, f"Water level +{z_w:.2f}", (0.0, z_w + th * 0.5), th, "BOTTOM_CENTER")
+    water(msp, r_int, z_floor, z_w, th)
 
     # ---- axis and ground ---------------------------------------------------
     z_top = g["z_top_m"]

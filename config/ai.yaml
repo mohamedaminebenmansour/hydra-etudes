@@ -288,15 +288,18 @@ assistant:
         demo: "Le dimensionnement de démonstration coûte {demo_cg} TND en coût global ({demo_conf})."
         demo_ok: "conforme"
         demo_ko: "non conforme : {motif}"
+        template_none: "Aucune variante ne satisfait toutes les vérifications ({variantes} variantes calculées, {rejetees} rejetées) : pas de variante retenue."
       comparaison:
         title: "Comparaison des finalistes"
         instruction: "Compare les finalistes (type, coût global, plus petite marge)."
         template: "Finalistes classés par {classement} : {liste}."
         item: "n° {rang}, {type}, {cg} TND, marge minimale {marge} %"
+        template_none: "Aucun finaliste : aucune variante ne satisfait toutes les vérifications."
       vigilance:
         title: "Points de vigilance"
         instruction: "Liste les points de vigilance : plus petite marge, motifs de rejet des variantes, cas de sensibilité qui ne passent pas."
         template: "Plus petite marge du premier finaliste : {marge1} % ({verif1}). Variantes rejetées par motif : {rejets}. Sensibilité : {sens}."
+        template_none: "Aucune variante conforme. Variantes rejetées par motif : {rejets}."
         sens_item: "finaliste {finaliste}, {cas} ({etat}, {variation} %)"
         sens_ok: "vérifié"
         sens_ko: "non vérifié"

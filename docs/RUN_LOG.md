@@ -437,3 +437,9 @@ V6 FINISHED: E1-E8 GREEN.
 - Defect found by the real run and fixed: llama3 in JSON mode filled every question (invented choices / texts); a model value is now kept only if the user's answer contains it.
 - Ollama (real, CPU): llama3 kept: S1 49.6 s (cold), S2 8.3 s, S3 16.6 s (missed « nappe 3 m »), paragraph 22.8 s, JSON valid 4/4, guard rejected nothing. mistral tried: more accurate, but 63-73 s per extraction (> 60 s). Gemini: no key, no real test.
 - OPEN: let rules fill fields the model left empty; guard accepts a number with a unit if it equals a unitless value; first answer ~50-60 s on CPU (Studio needs a waiting state).
+
+## N8: justification file
+- Status: GREEN (0 fix attempts) | Tests: 1024 passed | Validation: PASS, 0 exact RED; ref_08 100 % | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m (demo DXF unchanged) | nouveau-reservoir: exit 0, results unchanged
+- Files: config/reservoir_outputs.yaml, m12_reservoir/report_{bundle,note,workbook,drawing}.py, tests/test_m12_report.py (new); config.py, optimise_outputs.py, __main__.py (`--ia`), m7_drawing.py (container(), water() extracted, same entity order), assistant.py + ai.yaml (template_none: crash when no variant compliant), tests/test_m12_optimise.py (extended)
+- Outputs: note_reservoir.docx 98 Ko (6 chapters + 1124 steps), annexes_reservoir.xlsx 52 Ko (7 sheets, formulas, DEMO prices), plan_variante.dxf 64 Ko (audit 0), fiche_revue.docx 39 Ko. CLI paragraphs = rules by default; `--ia` = configured provider through the number guard, labelled with provider · model.
+- OPEN: review sheet « 1 page » checked by size only, not in Word; DXF not opened in AutoCAD, no rebar on columns / ground drawings; optimiser cache key hashes all engine source: any code edit = ~4 min cold run.

@@ -499,7 +499,9 @@ def _fields(c: Mapping[str, Any]) -> dict[str, str]:
 
 
 def rules_text(kind: str, c: Mapping[str, Any]) -> str:
-    template = _cfg()["explain"]["kinds"][kind]["template"]
+    k = _cfg()["explain"]["kinds"][kind]
+    # no compliant variant: no finalist to describe (template_none of the kinds that need one)
+    template = k["template_none"] if not c["finalistes"] and "template_none" in k else k["template"]
     return re.sub(r"\s+", " ", template.format(**_fields(c))).strip()
 
 

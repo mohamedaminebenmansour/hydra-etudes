@@ -265,8 +265,14 @@ def _etude_aep(project_yaml: Path, out_root: Path | None) -> int:
 
 NOUVEAU_HELP = """New reservoir from a reservoir_project.yaml (spec_M12 §0 steps 1-9): need, levels,
 feasible types, then variants (each one a full engine run), ranking by cost, Pareto front, rejected
-variants counted by failing check, top 3, sensitivity, comparison with the demo design. Files in
-outputs/nouveau-reservoir-<name>/: results.json, trace.json (chosen variant), ranking.csv.
+variants counted by failing check, top 3, sensitivity, comparison with the demo design; then the
+justification file (steps 10-11). Files in outputs/nouveau-reservoir-<name>/: results.json,
+trace.json (chosen variant), ranking.csv, note_reservoir.docx, annexes_reservoir.xlsx,
+plan_variante.dxf, fiche_revue.docx.
+
+Paragraphs of the note and of the review sheet: rules templates (deterministic, offline) unless
+--ia is given: then the provider of config/ai.yaml writes them, every number checked against the
+results (NUMBER GUARD), labelled « Texte rédigé par l'assistant IA – à relire ».
 
 Exit code:
   0  calculated (variants that fail a check are results, not errors: they are counted)
@@ -274,8 +280,11 @@ Exit code:
   2  file not found"""
 
 
-def _nouveau_reservoir(path: Path, out_root: Path | None, workers: int | None) -> int:
+def _nouveau_reservoir(
+    path: Path, out_root: Path | None, workers: int | None, ia: bool = False
+) -> int:
     """Run the optimiser and print a French summary (no engineering here). See NOUVEAU_HELP."""
+    from hydra_etudes.assistant import RULES
     from hydra_etudes.config import load_config
     from hydra_etudes.m12_reservoir.optimise_outputs import run_outputs
 
@@ -285,7 +294,8 @@ def _nouveau_reservoir(path: Path, out_root: Path | None, workers: int | None) -
     print(load_config("outputs")["notice"], flush=True)
     try:
         r = run_outputs(path, *([out_root] if out_root else []), workers=workers,
-                        progress=lambda text: print(f"  {text}", flush=True))  # fmt: skip
+                        progress=lambda text: print(f"  {text}", flush=True),
+                        provider=None if ia else RULES)  # fmt: skip
     except (FileNotFoundError, ValueError) as exc:
         print("Données du projet non valides :", exc, sep="\n  ", file=sys.stderr)
         return 1
@@ -349,6 +359,12 @@ def _nouveau_reservoir(path: Path, out_root: Path | None, workers: int | None) -
             print(f"  {lab[t]} : {sp[f'variants_per_s_{t}']:.2f} variantes/s "
                   f"({sp[f'computed_{t}']:.0f} calculées)")
     print(f"Étapes        : {len(r.trace)} (variante retenue)")
+    if r.report is not None:
+        paras = [*r.report.paragraphs.values()]
+        by = sorted({p.answered_by for p in paras})
+        n_ia = sum(p.source == "ia" for p in paras)
+        print(f"Textes        : {', '.join(by)} ({n_ia} paragraphe(s) de l'assistant IA sur "
+              f"{len(paras)})")
     print(f"Durée         : {r.runtime_s:.1f} s")
     print(f"Dossier       : {r.folder}")
     for p in r.files.values():
@@ -407,6 +423,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("project", type=Path, help="e.g. data/demo/nouveau_reservoir.yaml")
     r.add_argument("--out", type=Path, default=None, help="output root folder")
     r.add_argument("--workers", type=int, default=None, help="processes (config/optimiser.yaml)")
+    r.add_argument("--ia", action="store_true",
+                   help="paragraphs by the AI provider of config/ai.yaml (default: rules)")
     args = parser.parse_args(argv)
     # A Windows console or a redirected output is often cp1252: a « ≤ » in a check title must
     # not stop the run after the files are written. Unencodable characters are replaced.
@@ -438,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "etude-aep":
         return _etude_aep(args.project, args.out)
     if args.command == "nouveau-reservoir":
-        return _nouveau_reservoir(args.project, args.out, args.workers)
+        return _nouveau_reservoir(args.project, args.out, args.workers, args.ia)
     return 2  # pragma: no cover
 
 

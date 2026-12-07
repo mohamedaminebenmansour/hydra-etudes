@@ -236,6 +236,11 @@ def test_cli_smoke(tmp_path, monkeypatch, capsys):
     assert any(s["id"] == "M12.OPT.check_best_le_demo" for s in trace["steps"])
     rows = (folder / "ranking.csv").read_text("utf-8-sig").splitlines()
     assert rows[0].startswith("rang;type;variante") and len(rows) == 1 + res["nombre"]["conformes"]
+    # justification file (step N8)
+    for name in ("note_reservoir.docx", "annexes_reservoir.xlsx", "plan_variante.dxf",
+                 "fiche_revue.docx"):  # fmt: skip
+        assert (folder / name).stat().st_size > 0, name
+    assert "Textes        : règles intégrées" in out
 
 
 def test_cli_missing_file(tmp_path):

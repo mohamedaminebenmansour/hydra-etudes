@@ -1,0 +1,228 @@
+# =====================================================================
+# reservoir_outputs.yaml — files of the justification of a new reservoir (spec_M12 §0 steps
+# 10-11, step N8): note, annexes Excel, DXF of the chosen variant, engineer review sheet.
+# Display only: French texts, file names, layers, sizes. No engineering coefficient here.
+# =====================================================================
+meta:
+  status: DEMO
+
+watermark: PROTOTYPE
+notice: "PROTOTYPE – NE PAS UTILISER POUR LA CONSTRUCTION"
+notice_dxf: "PROTOTYPE - NE PAS UTILISER POUR LA CONSTRUCTION"   # DXF text: ASCII hyphen
+
+files:
+  note: note_reservoir.docx
+  workbook: annexes_reservoir.xlsx
+  drawing: plan_variante.dxf
+  review: fiche_revue.docx
+
+note:
+  title: "NOTE DE JUSTIFICATION"
+  subtitle: "Nouveau réservoir d'eau potable : choix de la variante et note de calcul"
+  cover_rows:            # [label, question id of the intake]
+    - ["Projet", nom]
+    - ["Maître d'ouvrage", maitre_ouvrage]
+    - ["Gouvernorat", gouvernorat]
+    - ["Délégation", delegation]
+  author: "hydra-etudes (automatique)"
+  checker: "-"
+  revision: "A"
+  contents: "Sommaire"
+  contents_hint: "(Clic droit → Mettre à jour les champs pour remplir le sommaire.)"
+  part_a: "Partie A – Justification du choix"
+  part_b: "Partie B – Note de calcul de la variante retenue"
+  part_b_intro: "Chaque calcul est imprimé avec son identifiant (le même que dans trace.json), sa formule, les valeurs, la référence et, pour une vérification, son verdict."
+  no_variant: "Aucune variante ne satisfait toutes les vérifications : pas de variante retenue, pas de note de calcul ni de plan."
+  ai_label: "{label} — {by}"           # label of a paragraph written by the assistant
+  rules_label: "{label}"
+  guard_reason: "Contrôle des nombres : {reason}"
+  chapters:
+    presentation: "Présentation de l'ouvrage"
+    type: "Choix du type"
+    finalists: "Comparaison des 3 finalistes"
+    sensitivity: "Sensibilité"
+    durability: "Durabilité et risques"
+    confirm: "Valeurs à confirmer"
+  type_table: ["Type", "Faisable", "Retenu", "Motifs"]
+  word_yes: "oui"
+  word_no: "non"
+  finalists_table: ["Rang", "Type", "Variante", "Premier établissement", "Coût global", "Coût / m3", "Marge min. [%]", "Béton [m3]", "Acier [kg]"]
+  demo_line: "Conception de démonstration (mêmes prix) : premier établissement {pe}, coût global {cg} ; variante de démonstration {conf}."
+  demo_ok: "conforme"
+  demo_ko: "non conforme ({motif})"
+  counts_line: "{n} variantes calculées : {ok} conformes, {ko} rejetées. Classement par {by}."
+  rank_by: {lifecycle_cost: "coût global", first_cost: "coût de premier établissement"}
+  rejected_title: "Variantes rejetées, par première vérification en échec"
+  rejected_table: ["Vérification", "Nombre"]
+  sensitivity_table: ["Finaliste", "Cas", "Vérifié", "Coût de base", "Nouveau coût", "Variation [%]", "Remarque"]
+  sensitivity_none: "Sensibilité non calculée."
+  durability_checks: "Vérifications de durabilité de la variante retenue"
+  durability_table: ["Id", "Vérification", "Marge [%]", "Verdict"]
+  rules_title: "Points traités par une règle seulement (sans calcul)"
+  rules_table: ["Id", "Point", "Remarque"]
+  confirm_intro: "Les réponses ci-dessous sont des valeurs DEMO (origine « demo ») : à confirmer ou remplacer avant toute conclusion."
+  confirm_table: ["Question", "Valeur", "Source"]
+  assumptions_title: "Hypothèses retenues (réponses absentes, valeur DEMO par défaut)"
+  config_title: "Coefficients et prix des fichiers de configuration (tous DEMO)"
+  config_files:
+    - "costs.yaml : prix unitaires (BPU) et coût global, DEMO"
+    - "optimiser.yaml : espace des variantes, classement, sensibilité, DEMO"
+    - "durability.yaml : enrobages, ventilation, joints, DEMO"
+    - "columns.yaml, ground_tank.yaml : poteaux, réservoir au sol, DEMO"
+    - "rc_design.yaml, foundation.yaml, loads.yaml, seismic.yaml, wind.yaml : coefficients du calcul, DEMO"
+  summary_title: "Synthèse des vérifications de la variante retenue"
+  summary_line: "{n} vérifications : {ok} vérifiées, {ko} non vérifiées."
+  summary_table: ["Id", "Vérification", "Valeur", "Limite", "Unité", "Verdict"]
+  files_title: "Fichiers joints"
+  references_title: "Références"
+  # chapters of part B = first number of CalcStep.section
+  calc_chapters:
+    2: "Comportement du réservoir sur 24 h"
+    3: "Étude hydraulique"
+    4: "Matériaux"
+    5: "Prédimensionnement et géométrie"
+    6: "Descente de charges"
+    7: "Étude au vent"
+    8: "Étude sismique"
+    9: "Ferraillage des éléments"
+    10: "Stabilité de la fondation"
+    11: "Quantités, durabilité et coût"
+    12: "Étude préliminaire, variantes et sensibilité"
+  sections:
+    "2.2": "Volume dans la cuve heure par heure"
+    "3.1": "Projection de la population"
+    "3.2": "Besoins en eau"
+    "3.3": "Coefficients de pointe et débits"
+    "3.4": "Pertes du réseau"
+    "3.5": "Volume de stockage : bilan horaire"
+    "3.6": "Volume de stockage : méthode simplifiée"
+    "3.7": "Cotes et réserve d'incendie"
+    "3.8.1": "Conduite d'arrivée"
+    "3.8.2": "Conduite de distribution"
+    "3.8.3": "Trop-plein"
+    "3.8.4": "Vidange"
+    "4": "Matériaux (BAEL 91)"
+    "5.1": "Dimensions principales"
+    "5.2": "Aires, volumes et centres de gravité des éléments"
+    "6.1": "Poids propres et charges d'exploitation"
+    "6.2": "Traction annulaire hydrostatique"
+    "6.3": "Combinaisons de charges"
+    "7.1": "Pression du vent"
+    "7.2": "Efforts du vent"
+    "7.3": "Périodes propres"
+    "8.1": "Modèle de Housner"
+    "8.2": "Accélération du sol"
+    "8.3": "Masses et périodes"
+    "8.4": "Spectre de calcul"
+    "8.5": "Efforts sismiques"
+    "8.6": "Ballottement"
+    "8.7": "Cuve vide"
+    "9.1": "Coupole ou dalle de couverture"
+    "9.2": "Ceintures"
+    "9.3.1": "Voile : cerces et étanchéité"
+    "9.3.2": "Voile : flexion verticale en pied"
+    "9.3.3": "Voile : poussée des terres"
+    "9.3.4": "Voile de séparation"
+    "9.4": "Radier de cuve"
+    "9.5.1": "Support : efforts"
+    "9.5.2": "Support : contrôle par éléments finis"
+    "9.5.3": "Support : analyse modale"
+    "9.5.4": "Support : déplacements"
+    "9.5.5": "Support : ferraillage"
+    "9.5.6": "Poutres et ceintures de la palée"
+    "9.6": "Ferraillage de la fondation et poinçonnement"
+    "9.7": "Boucle de dimensionnement"
+    "10.1": "Dimension de la fondation"
+    "10.2": "Contraintes sur le sol et excentricité"
+    "10.3": "Renversement et soulèvement"
+    "10.4": "Glissement"
+    "10.5": "Tassement"
+    "10.6": "Sous-pression"
+    "11.6": "Coût du béton et de l'acier (M8, prix DEMO)"
+    "11.7": "Taux d'acier (M8)"
+    "11.8": "Durabilité et étanchéité"
+    "11.8.1": "Enrobage et béton des parois"
+    "11.8.2": "Fissuration"
+    "11.8.3": "Joints waterstop et traversées"
+    "11.8.4": "Toiture, ventilation et accès"
+    "11.8.5": "Trop-plein et vidange"
+    "11.8.6": "Palée sur poteaux"
+    "11.9.1": "Quantités et prix unitaires (DEMO)"
+    "11.9.2": "Coût global sur la durée d'étude"
+    "11.9.3": "Taux d'acier et fourchettes usuelles"
+    "12.1": "Questionnaire (données du projet)"
+    "12.2": "Besoin et capacité"
+    "12.3": "Cotes"
+    "12.4": "Types possibles"
+    "12.5": "Variantes et classement"
+    "12.6": "Sensibilité des finalistes"
+
+review:
+  title: "FICHE DE REVUE DE L'INGÉNIEUR"
+  subtitle: "Variante retenue : {variante}"
+  margins: "Les {n} plus petites marges (vérifications de la variante retenue)"
+  margins_table: ["Id", "Vérification", "Marge [%]", "Verdict"]
+  demo: "Valeurs DEMO à confirmer ({n})"
+  risks: "Risques traités par une règle seulement (sans calcul)"
+  questions: "Questions au maître d'ouvrage"
+  synthesis: "Synthèse"
+  signature: "Revu par : ____________________   Date : ____________   Visa : ____________"
+  font_pt: 8
+  max_demo_chars: 1400          # the DEMO list is cut beyond (one page); the note lists them all
+  more: "… et {n} autres : voir la note, chapitre « Valeurs à confirmer »."
+  ok: "VÉRIFIÉ"
+  ko: "NON VÉRIFIÉ"
+
+workbook:
+  demo_price: "DEMO (costs.yaml)"
+  word_yes: "oui"
+  word_no: "non"
+  sheets:
+    variants: "Variantes"
+    ranking: "Classement"
+    boq: "BOQ"
+    estimate: "Estimation"
+    lifecycle: "Cycle de vie"
+    sensitivity: "Sensibilité"
+    confirm: "Valeurs à confirmer"
+  variants: ["Rang", "Type", "Variante", "Conforme", "Statut", "Première vérification en échec", "Vérifications en échec", "Premier établissement", "Coût global", "Coût / m3", "Marge min. [%]", "Vérification de la marge", "D [m]", "Hw [m]", "Béton [m3]", "Acier [kg]", "Erreur"]
+  status_ok: "conforme"
+  status_ko: "rejetée"
+  ranking: ["Rang", "Type", "Variante", "Premier établissement", "Coût global", "Coût / m3", "Marge min. [%]", "Béton [m3]", "Acier [kg]"]
+  ranking_gap: "Écart au 1er [%]"
+  boq: ["Code", "Désignation", "Quantité", "Unité"]
+  estimate: ["Code", "Désignation", "Quantité", "Unité", "Prix unitaire", "Origine du prix"]
+  amount: "Montant"
+  works: "Total des travaux"
+  site: "Installation de chantier"
+  site_pct: "Taux d'installation de chantier [%]"
+  first: "Coût de premier établissement"
+  engine: "Valeur du moteur"
+  lifecycle: ["Poste", "Montant actualisé"]
+  maintenance: "Entretien sur la durée d'étude"
+  lifecycle_total: "Coût global"
+  volume: "Volume utile [m3]"
+  per_m3: "Coût global par m3"
+  years: "Durée d'étude [ans]"
+  sensitivity: ["Finaliste", "Cas", "Vérifié", "Coût de base", "Nouveau coût", "Redimensionné", "Remarque"]
+  change: "Variation [%]"
+  confirm: ["Id", "Question", "Valeur", "Origine", "Source"]
+  no_variant: "aucune variante conforme"
+
+drawing:
+  title: "VARIANTE RETENUE"
+  elevation: "COUPE VERTICALE"
+  plan: "VUE EN PLAN"
+  ground: "TN"
+  water_table: "Nappe"
+  water: "Niveau d'eau"
+  labels:
+    columns: "Poteaux D = {d:.2f} m, {n} u., fruit {f:g}"
+    ring: "Ceinture {j} : {b:.2f} x {h:.2f} m"
+    ring_beam: "Ceinture sous cuve : {b:.2f} x {h:.2f} m"
+    footing: "Semelles {b:.2f} x {b:.2f} x {t:.2f} m"
+    ring_raft: "Radier annulaire l = {b:.2f} m, e = {t:.2f} m"
+    raft: "Radier D = {d:.2f} m, e = {t:.2f} m"
+    wall: "Voile e = {e:.2f} m"
+    partition: "Voile de séparation e = {e:.2f} m"
+  subtitle: "V = {V:.0f} m3, D = {D:.2f} m, Hw = {Hw:.2f} m"

@@ -8,7 +8,11 @@
   variant (summary);
 - trace.json: every step of the preliminary study and of the chosen variant (design, durability,
   cost) + M12.OPT / M12.SENS;
-- ranking.csv: the compliant variants by cost (separator ';', UTF-8 with BOM for Excel).
+- ranking.csv: the compliant variants by cost (separator ';', UTF-8 with BOM for Excel);
+- justification files (spec_M12 §0 steps 10-11, step N8; report_bundle and its writers):
+  note_reservoir.docx, annexes_reservoir.xlsx, plan_variante.dxf (chosen variant; not written when
+  no variant is compliant), fiche_revue.docx. Paragraphs by the rules templates unless `provider`
+  names a model (CLI --ia): then through the NUMBER GUARD, labelled.
 The name is the file name of the reservoir_project.yaml.
 """
 
@@ -21,14 +25,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from hydra_etudes.assistant import RULES
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.outputs import check_writable
-from hydra_etudes.m12_reservoir import optimise, preliminary
+from hydra_etudes.m12_reservoir import (
+    optimise,
+    preliminary,
+    report_drawing,
+    report_note,
+    report_workbook,
+)
+from hydra_etudes.m12_reservoir.report_bundle import ReportBundle, make_bundle
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.trace import Trace
 
 PREFIX = "nouveau-reservoir-"
-FILES = {"results": "results.json", "trace": "trace.json", "ranking": "ranking.csv"}
+FILES = {"results": "results.json", "trace": "trace.json", "ranking": "ranking.csv",
+         **load_config("reservoir_outputs")["files"]}
 
 
 @dataclass
@@ -39,6 +52,7 @@ class OptimiseOutputs:
     folder: Path
     files: dict[str, Path]
     runtime_s: float
+    report: ReportBundle | None = None
 
 
 def folder_name(path: str | Path) -> str:
@@ -129,22 +143,38 @@ def run_outputs(
     ocfg: dict[str, Any] | None = None,
     workers: int | None = None,
     progress: Any = None,
+    provider: str | None = RULES,
+    ask: Any = None,
+    date: str | None = None,
 ) -> OptimiseOutputs:
     """Preliminary study + optimiser of a reservoir_project.yaml, and its files. Raises
-    FileNotFoundError / ValueError (data not valid) or PermissionError (a file is open)."""
+    FileNotFoundError / ValueError (data not valid) or PermissionError (a file is open).
+    provider: RULES (default: templates, offline) or None = the provider of config/ai.yaml."""
     t0 = time.perf_counter()
     out = Path(out_root) / folder_name(path)
     files = {k: out / f for k, f in FILES.items()}
     check_writable(files)
     prelim, s_pre = preliminary.run(path)
-    res, steps, _ = optimise.run(prelim, ocfg, workers=workers, progress=progress)
+    res, steps, chosen = optimise.run(prelim, ocfg, workers=workers, progress=progress)
     trace = Trace(steps=[*s_pre, *steps])
     out.mkdir(parents=True, exist_ok=True)
+    results = results_json(prelim, res)
     files["results"].write_text(
-        json.dumps(results_json(prelim, res), ensure_ascii=False, indent=1), encoding="utf-8"
+        json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     files["trace"].write_text(
         json.dumps(trace.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8"
     )
     write_csv(files["ranking"], res)
-    return OptimiseOutputs(prelim, res, trace, out, files, time.perf_counter() - t0)
+    if progress:
+        progress("note, annexes, plan et fiche de revue")
+    b = make_bundle(prelim, res, results, trace.steps, chosen, provider=provider, ask=ask,
+                    date=date)  # fmt: skip
+    if chosen:
+        report_drawing.write_dxf(b, files["drawing"])
+    else:  # no variant: no drawing (an older one would mislead)
+        files.pop("drawing").unlink(missing_ok=True)
+    report_workbook.write_xlsx(b, files["workbook"])
+    report_note.write_review(b, files["review"])
+    report_note.write_note(b, files["note"], [p.name for p in files.values()])
+    return OptimiseOutputs(prelim, res, trace, out, files, time.perf_counter() - t0, b)

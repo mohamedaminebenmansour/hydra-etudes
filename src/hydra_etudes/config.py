@@ -53,6 +53,7 @@ RESERVOIR_CONFIG_NAMES = (
     "intake_reservoir",
     "reservoir_selection",
     "optimiser",
+    "reservoir_outputs",
 )
 
 
