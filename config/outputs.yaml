@@ -89,6 +89,13 @@ sections:                   # sub-headings of the note (CalcStep.section)
   "10.4": "Sliding"
   "11.6": "Cost estimate (concrete and steel only, DEMO unit prices)"
   "11.7": "Steel ratios"
+  "11.8": "Durabilité et étanchéité (spec_M12 §1.3)"
+  "11.8.1": "Enrobage et béton des parois"
+  "11.8.2": "Fissuration"
+  "11.8.3": "Joints waterstop et traversées"
+  "11.8.4": "Toiture, ventilation et accès"
+  "11.8.5": "Trop-plein et vidange"
+  "11.8.6": "Palée sur poteaux"
 
 drawing:
   layers:                   # exactly 6 layers (spec_outputs §2); ACI colour

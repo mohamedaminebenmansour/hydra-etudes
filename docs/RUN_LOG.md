@@ -379,3 +379,11 @@ V6 FINISHED: E1-E8 GREEN.
 - ref_08: hoop T 200.0 kN/m, As 12.12 cm2/m; uplift 1764.9 kN; rule G 1500 -> FS 0.850 FAIL, G 2000 -> FS 1.133 PASS (all = hand).
 - 100 m3: semi-buried (raft -2 m, water table -1 m) wall 0.20, raft Ø7.40×0.30, uplift FS 2.29, 91 checks 0 fail; ground 85 checks 0 fail. Uplift case: raft 0.30 -> 0.60 m, FS 1.107. 600 m3: 2 cells, partition 0.45 m.
 - OPEN (engineer): pinned-base factors 0.5/0.6, K0 0.5, γsat 20 (DEMO); ground-tank seismic Housner with rigid K (Ti ≈ 0, lower than elastic ag·S; EC8-4 A.3.2 to do); 600 m3 partition bar check fails (bars do not drive sizing); raft rigid, soil modulus 20 MPa DEMO. Not yet in ProjectInput / pipeline / Studio (N4-N9).
+
+## N3: durability and pathology checks
+- Status: GREEN (0 fix attempts) | Tests: 864 passed | Validation: PASS, 0 exact RED; ref_01-08 unchanged (ref_08 6 OK, 7 grey) | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m (unchanged)
+- Files: m12_reservoir/durability.py, config/durability.yaml, tests/test_m12_durability.py (new); config.py, config/outputs.yaml (note 11.8.x), m12_reservoir/__init__.py
+- Choice: separate `durability.run(design, hyd)` called by the M12 workflow, not by design_loop / pipeline: demo and ref_01-07 cannot change. Durability does not drive the loop yet. Crack option (EN 1992-3) OFF by default.
+- 100 m3, 4 types: overflow 5.97 L/s ≥ inlet 3.20 L/s; drain 458 s (elevated) / 1572 s (ground); waterstop 58.4 m, 4 puddle flanges; columns bracing stiffness ratio 1.68.
+- FINDING: shaft demo bottom slab HA25 -> clear cover 2.75 cm < 3 cm (fails in M12 durability, not in the demo). Crack option class 1 ON: band 1 wk 0.214 > 0.136 mm on every type.
+- OPEN (engineer): cover vs bar size (raise cover / cap bars / let durability drive the loop?); switch crack control on and which class; XC4 asks C30/37 while the engine uses fc28 25 MPa; overflow head, Cd 0.6, vents: DEMO.

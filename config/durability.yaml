@@ -1,0 +1,111 @@
+# =====================================================================
+# durability.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Waterproofing and durability checks of a new reservoir (spec_M12_nouveau_reservoir §1.3, step N3):
+# cover, exposure, crack width (EN 1992-3 option), waterstops, puddle flanges, roof, ventilation,
+# overflow, drain, bracing of a columns staging. Called by m12_reservoir.durability only (the M12
+# workflow): the demo shaft study (pipeline, design loop) does not read this file.
+# Steel stress FTP stays in M5 (materials.yaml cracking_water_elements); drain time limit =
+# hydraulics.yaml drain_hours; flows and DN = M1. SI units; the unit is in each key's suffix.
+# =====================================================================
+meta:
+  status: DEMO
+
+# ---------------------------------------------------------------------
+# Concrete cover (clear cover c_nom = axis distance of rc_design.yaml cover - largest bar / 2)
+# ---------------------------------------------------------------------
+cover_min_m:
+  water: 0.030                 # spec_M5 §1: >= 3 cm on the water side (DEMO – to confirm by engineer)
+  other: 0.025                 # DEMO – to confirm by engineer (roof, shaft, columns, beams: EN 1992-1-1 XC3/XC4 order)
+  foundation: 0.050            # DEMO – to confirm by engineer (concrete cast against a blinding)
+# M2 part -> cover class (the cover used by M5 / M6 for that part)
+cover_class_of_part:
+  wall: water
+  bottom_slab: water
+  top_ring_beam: water
+  bottom_ring_beam: water
+  partition: water
+  roof: other
+  shaft: other
+  columns: other
+  radial_beams: other
+  bracing: other               # every bracing_<j> ring
+  raft: foundation
+  footings: foundation
+  tie_beams: foundation
+  ring_raft: foundation
+
+# ---------------------------------------------------------------------
+# Concrete for water-retaining structures (construction rule, no check)
+# ---------------------------------------------------------------------
+exposure:
+  class: "XC4 + XA1"           # DEMO – to confirm by engineer (wet / dry cycles, weakly aggressive water)
+  cement_min_kg_m3: 350        # DEMO – to confirm by engineer (Fascicule 74 practice)
+  wc_max: 0.50                 # DEMO – to confirm by engineer (EN 206 Annex F, XC4)
+  strength_class_min: "C30/37" # DEMO – to confirm by engineer (EN 206 Annex F, XC4; the engine designs with materials.yaml fc28)
+
+# ---------------------------------------------------------------------
+# Crack width, EN 1992-3 7.3.1 (tightness class) + EN 1992-1-1 7.3.4, wall hoop bands (direct
+# tension). OFF by default: the walls keep the BAEL FTP stress limit of M5 only.
+# ---------------------------------------------------------------------
+crack_control:
+  enabled: false               # DEMO – to confirm by engineer (true = add the EN 1992-3 crack width checks)
+  tightness_class: 1           # DEMO – to confirm by engineer (0 or 1; 2 and 3 = no through crack, not coded)
+  kt: 0.4                      # EN 1992-1-1 7.3.4(2): long-term loading
+  alpha_e: 6.35                # DEMO – to confirm by engineer (Es / Ecm, Ecm = 31.5 GPa for C25/30)
+  fct_eff: ft28                # tensile strength used: ft28 of BAEL (materials.yaml), DEMO – to confirm by engineer (EN: fctm)
+  hc_eff_k: 2.5                # EN 1992-1-1 7.3.2(3): hc,ef = min(2.5 (h - d), h / 2) per face
+  k1: 0.8                      # EN 1992-1-1 7.3.4(3): high-bond bars
+  k2: 1.0                      # pure tension (hoop)
+  k3: 3.4                      # EN 1992-1-1 7.3.4(3) recommended
+  k4: 0.425                    # EN 1992-1-1 7.3.4(3) recommended
+  eps_min_k: 0.6               # eps_sm - eps_cm >= 0.6 sigma_s / Es
+  class_0_wk_max_m: 0.0003     # EN 1992-3 7.3.1(111) class 0 -> EN 1992-1-1 7.3.1 (DEMO – to confirm by engineer)
+  class_1_wk_m: {ratio_lo: 5.0, wk_lo: 0.0002, ratio_hi: 35.0, wk_hi: 0.00005}   # EN 1992-3 7.3.1(111): w_k1 vs h_D / h, linear
+
+# ---------------------------------------------------------------------
+# Construction joints with a waterstop (lengths for the quantities)
+# ---------------------------------------------------------------------
+waterstop:
+  lift_height_m: 2.0           # DEMO – to confirm by engineer (wall concreted in lifts of 2 m: horizontal joints)
+  wall_roof_joint: true        # spec_M12 §1.3: wall–roof joint listed too
+  type: "PVC 240 mm (joint de reprise)"   # DEMO – to confirm by engineer
+
+# ---------------------------------------------------------------------
+# Pipe penetrations: one puddle flange per pipe of each cell (roles of M1)
+# ---------------------------------------------------------------------
+puddle_flanges:
+  roles: [inlet, outlet, overflow, drain]
+  labels: {inlet: arrivée, outlet: distribution, overflow: trop-plein, drain: vidange}
+  per_cell: true               # DEMO – to confirm by engineer (2 cells: each cell has its 4 pipes)
+
+# ---------------------------------------------------------------------
+# Roof, ventilation, access
+# ---------------------------------------------------------------------
+roof:
+  flat_slope: 0.02             # DEMO – to confirm by engineer (screed to falls on a flat roof, m/m)
+  min_slope: 0.015             # DEMO – to confirm by engineer (water must not stand on the roof)
+ventilation:
+  n_vents: 2                   # DEMO – to confirm by engineer (vents with insect screen, goose neck)
+  vent_d_m: 0.20               # DEMO – to confirm by engineer (internal diameter of one vent)
+  air_velocity_max_m_s: 5.0    # DEMO – to confirm by engineer (air speed in the vents at the largest water flow)
+access:
+  hatch: "trappe 0,80 × 0,80 m, costière relevée 0,10 m, capot étanche verrouillable"   # DEMO – to confirm by engineer
+  ladder: "échelle intérieure inox avec crinoline au-dessus de 3 m, échelle d'accès à la toiture"   # DEMO – to confirm by engineer
+
+# ---------------------------------------------------------------------
+# Overflow (bell mouth in the freeboard) and drain
+# ---------------------------------------------------------------------
+overflow:
+  inlet_peak_factor: 1.0       # DEMO – to confirm by engineer (largest inlet flow / M1 inlet design flow)
+  air_gap_m: 0.10              # DEMO – to confirm by engineer (overflow head = freeboard - gap under the roof)
+  cd: 0.6                      # DEMO – to confirm by engineer (orifice control at the bell mouth)
+  weir_c: 1.84                 # DEMO – to confirm by engineer (sharp-crested weir on the pipe perimeter, Francis, SI)
+drain:
+  cd: 0.6                      # DEMO – to confirm by engineer (global discharge coefficient of the drain pipe and valve)
+  outlet_drop_ground_m: 0.5    # DEMO – to confirm by engineer (ground tanks: drain outlet below the floor; elevated: tower height)
+
+# ---------------------------------------------------------------------
+# Columns staging (spec_M12 §1.3 « Elevated »): soft storey and buckling are the N1 checks of M4;
+# minimum bracing stiffness: (I_b / L_b) / (I_c / l_c) >= ratio at every bracing ring
+# ---------------------------------------------------------------------
+bracing_stiffness_ratio_min: 1.0   # DEMO – to confirm by engineer (rings at least as stiff as the columns)

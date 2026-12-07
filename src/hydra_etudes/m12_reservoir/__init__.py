@@ -15,6 +15,11 @@ Step N2 (§1.2), ground / semi-buried circular tank (m2 GroundGeometry, support_
   `hoop_base` = ref_08 ground_tank_hoop.
 - `ground_foundation`: M6 (m6 soil_checks, raft = floor on the soil, uplift FS = G / U >= 1.1,
   settlement indication); `uplift_force`, `uplift_ok` = ref_08 uplift_semi_buried.
-Every function returns (result, list[CalcStep]); coefficients in config/columns.yaml and
-config/ground_tank.yaml.
+Step N3 (§1.3), durability and waterproofing, for the three types:
+- `durability.run(design, hyd)`: cover, exposure, FTP summary, EN 1992-3 crack width (option, OFF),
+  waterstops with lengths, puddle flanges, roof slope, ventilation, hatch / ladders, overflow
+  capacity, drain time, columns staging (N1 checks reused + bracing ring stiffness); M12.DUR steps,
+  note section 11.8. Called by the M12 workflow only (not by the demo shaft study).
+Every function returns (result, list[CalcStep]); coefficients in config/columns.yaml,
+config/ground_tank.yaml and config/durability.yaml.
 """
