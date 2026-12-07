@@ -78,6 +78,18 @@ are those of the drawing, not transformed.
 The map draws the route without internet. The OpenStreetMap background is loaded only after a click: the area
 shown is then sent to the OpenStreetMap server.
 
+## AI assistant (free, optional)
+
+The AI only reads input values in a text and writes explanation paragraphs; it never calculates. Every
+number of a paragraph must be a value of the results (number guard), else the built-in text is used.
+`provider` in `config/ai.yaml`:
+- `rules`: nothing to install, works offline (also the automatic fallback, with a notice).
+- `ollama` (shipped, local, private): install from ollama.com, then `ollama pull llama3` (model in
+  `config/ai.yaml`; if it is missing, the first installed of `models_preference` is used, never a
+  `*-coder` model, never a `:cloud` model unless listed in `cloud_models_allowed`).
+- `gemini` (free tier, demo data only): key from aistudio.google.com, `setx GEMINI_API_KEY "..."`,
+  restart VS Code.
+
 ## Private data
 
 The repository is public. Client data stays on the computer and is never committed: `data/real/` (PDF, DWG, DXF,

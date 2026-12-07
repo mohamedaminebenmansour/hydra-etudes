@@ -925,6 +925,68 @@ def m12_optimiser_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return copy.deepcopy(_optimiser_properties())
 
 
+def _guard_results() -> dict[str, Any]:
+    """A small results.json of the optimiser (shape of optimise_outputs.results_json)."""
+    row = {
+        "rang": 1, "type": "columns", "premier_etablissement": 117536.8, "cout_global": 171243.4,
+        "cout_par_m3": 1166.1, "marge_min_pct": 0.002, "marge_min_verification": "M5.COL.check_MRd",
+        "D_m": 5.7, "Hw_m": 3.95, "beton_m3": 75.07, "acier_kg": 5756.8,
+        "parametres": {"n_columns": 6, "hw_over_d": 0.7}, "dimensions_finales": {"e_wall_m": 0.2},
+    }  # fmt: skip
+    return {
+        "projet": {"nom": "Village DEMO", "volume_m3": 100.0, "types_retenus": ["columns"],
+                   "types_faisables": ["shaft", "columns"]},
+        "devise": "TND", "classement_par": "lifecycle_cost",
+        "nombre": {"variantes": 256, "conformes": 154, "rejetees": 102},
+        "finalistes": [row], "moins_chere_par_type": {"columns": row},
+        "rejets_par_motif": {"M12.DUR.COVER.check_water": 74},
+        "comparaison_demo": {"first_cost": 160628.2, "lifecycle_cost": 220600.0,
+                             "demo_variant_compliant": False,
+                             "demo_variant_reason": "M12.DUR.COVER.check_water",
+                             "saving_pct": 22.37},
+        "sensibilite": [],
+    }  # fmt: skip
+
+
+def m12_llm_guard_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_08 llm_number_guard (spec_M12_llm_gratuit §3, step N7): a mocked model paragraph with a
+    number absent from the results JSON is replaced by the rules template; a paragraph with the
+    JSON numbers only is kept; every answer names its provider and model. No model, no network:
+    the model is a fake `ask`."""
+    _reject_unknown(inputs, set(), "m12_reservoir.llm_guard")
+    from hydra_etudes import assistant
+
+    c = assistant.compact(_guard_results())
+    texts = {
+        "invented": "Le coût global est de 171 243 TND, soit 12 345 TND de moins que prévu.",
+        "correct": "Le coût global est de 171 243 TND pour 100 m3, dont 117 537 TND de premier "
+                   "établissement.",
+    }  # fmt: skip
+
+    def fake(kind: str) -> Any:
+        return lambda provider, *_: assistant.Reply({"texte": texts[kind]}, provider, "llama3")
+
+    bad = assistant.paragraph("justification", c, "ollama", fake("invented"))
+    good = assistant.paragraph("justification", c, "ollama", fake("correct"))
+    rules = assistant.paragraph("justification", c, "rules")
+    template = assistant.rules_text("justification", c)
+    rejected = (bad.source == "regles" and bad.text == template
+                and bad.rejected_numbers == ["12 345 TND"]
+                and good.source == "ia" and good.text == texts["correct"])  # fmt: skip
+    shown = (good.answered_by == "ollama · llama3" and good.model == "llama3"
+             and rules.provider == "rules" and rules.answered_by != ""
+             and bad.notice is not None and "ollama · llama3" in bad.notice)  # fmt: skip
+    return {
+        "invented_number_rejected": rejected,
+        "provider_shown": shown,
+        "_notes": {
+            "invented_number_rejected": f"rejected {bad.rejected_numbers}; correct paragraph "
+                                        f"kept: {good.source == 'ia'}",
+            "provider_shown": f"{good.answered_by} / {rules.answered_by} / {bad.answered_by}",
+        },
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -957,7 +1019,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m12_reservoir.ground_hoop": m12_ground_hoop_adapter,
     "m12_reservoir.uplift": m12_uplift_adapter,
     "m12_reservoir.optimise": m12_optimiser_adapter,
-    "m12_reservoir.llm_guard": None,  # V7 step N7
+    "m12_reservoir.llm_guard": m12_llm_guard_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

@@ -28,6 +28,11 @@ def rules_provider_in_tests(monkeypatch):
 
     monkeypatch.setattr(ai_layer, "configured", lambda: "rules")
 
+    def no_model_list(*_):  # the list of the Ollama models is never read: configured model kept
+        raise OSError("no network in the tests")
+
+    monkeypatch.setattr(ai_layer, "_get", no_model_list)
+
 
 @pytest.fixture(scope="session")
 def no_uplift_foundation() -> dict:

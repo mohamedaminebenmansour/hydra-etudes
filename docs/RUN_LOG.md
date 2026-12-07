@@ -410,3 +410,30 @@ V6 FINISHED: E1-E8 GREEN.
 - Sensitivity: soil −25 % -> raft too small on the 3 finalists (redesign +2 to +3 %); ag +0.05 g -> finalist 1 fails (+3.8 %); wind +20 % pass; prices ±20 % -> ±20 %.
 - Speed: shaft 3.91 variants/s (target 10/s NOT reached: M5 M_Rd bisection ~0.6 s, PyNite ~0.4 s per variant), columns 0.29/s, 1.31/s overall on 10 processes. No shortcut taken.
 - OPEN: Pareto margin ≈ 0 for M_Rd-sized designs; robustness of the winner to soil / ag; cover rule decides most rejections; PyNite modal RuntimeWarning on some column variants. Display: cached run prints « 0.00 variantes/s » (to fix in N10).
+
+## N7 real Ollama test
+- Date 2026-12-07, local Ollama http://localhost:11434 (installed: deepseek-coder:6.7b, qwen2.5-coder:7b, llama3:latest, mistral:latest, llama2:latest; gemma4:12b and qwen3.5:4b not installed). Data: demo results outputs/nouveau-reservoir-nouveau-reservoir/results.json + data/demo/nouveau_reservoir.yaml. Script outside pytest (scratchpad), provider forced to ollama. CPU only.
+- Sentences: S1 « Le village compte 1 200 habitants aujourd'hui ; horizon du projet 25 ans. » S2 « La cote du point critique est de 112 m et la pression minimale de 1,5 bar. » S3 « Le sol a une contrainte admissible de 1,8 bar et la nappe est à 3 m de profondeur. » P = paragraph « justification » through the NUMBER GUARD.
+- First run (llama3, cold start): S1 62.7 s. DEFECT FOUND: in JSON mode llama3 fills every field of the schema (0 for numbers, CRDA / classe A / faible / « - » for choices and texts). The numbers were already refused (not in the answer or out of range) but invented choices / texts passed. Fixed: a model value is kept only if the answer holds it (number written, choice value / label / rules words, text found); the others are ignored with one warning. Test added (test_model_values_are_checked, test_one_letter_choice_needs_the_rules).
+- After the fix:
+
+| model | answer | time (s) | JSON valid | values right | guard |
+|---|---|---|---|---|---|
+| llama3 | S1 | 49.6 | yes | yes (1200 hab, 25 ans); 27 filled fields ignored | - |
+| llama3 | S2 | 8.3 | yes | yes (112 m, 150 kPa) | - |
+| llama3 | S3 | 16.6 | yes | partly: 180 kPa, nappe 3 m missed | - |
+| llama3 | P | 22.8 | yes | - | accepted, nothing rejected (171243, 1166, 220600 TND) |
+| mistral | S1 | 73.1 | yes | yes | - |
+| mistral | S2 | 63.5 | yes | yes | - |
+| mistral | S3 | 66.8 | yes | yes (180 kPa, 3 m) | - |
+| mistral | P | 24.3 | yes | - | accepted, nothing rejected (171 243, 1 166 TND) |
+
+- Decision: keep **llama3** in config/ai.yaml: no answer above 60 s once loaded (only the cold start, 62.7 s), JSON valid 4/4. mistral is more exact (3/3) but above 60 s on every extraction. The guard rejected no number of either paragraph in the real run (rejection proven with mocks and ref_08).
+- Gemini: no GEMINI_API_KEY on this PC (environment and user level): no real Gemini test.
+
+## N7: free AI assistant
+- Status: GREEN (0 fix attempts) | Tests: 1008 passed (3 min 40 s with no model loaded) | Validation: PASS, 0 exact RED; ref_08 100 % (12 OK, 1 info note), PENDING_REFS emptied | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m | nouveau-reservoir: exit 0, results unchanged (154 / 256 compliant, best 117,537 / 171,243 TND)
+- Files: assistant.py, llm_guard.py, tests/test_assistant.py (new); ai_layer.py (ask(), Ollama model choice from /api/tags with preference order and exclusions, answered_by, model), api.py (/api/assistant/{status,questions,intake,explain,review,chat}; /api/describe + model, answered_by), m12_reservoir/intake.py (check_answer), validation_registry (llm_number_guard), config/{ai,ui_fr}.yaml, README.md; tests: conftest (model list blocked), test_ai_layer (extended, reviewed), test_references
+- Defect found by the real run and fixed: llama3 in JSON mode filled every question (invented choices / texts); a model value is now kept only if the user's answer contains it.
+- Ollama (real, CPU): llama3 kept: S1 49.6 s (cold), S2 8.3 s, S3 16.6 s (missed « nappe 3 m »), paragraph 22.8 s, JSON valid 4/4, guard rejected nothing. mistral tried: more accurate, but 63-73 s per extraction (> 60 s). Gemini: no key, no real test.
+- OPEN: let rules fill fields the model left empty; guard accepts a number with a unit if it equals a unitless value; first answer ~50-60 s on CPU (Studio needs a waiting state).

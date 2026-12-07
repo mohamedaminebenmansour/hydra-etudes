@@ -173,6 +173,11 @@ def _validate(q: Question, raw: Any) -> tuple[Value | None, str | None]:
     return v, None
 
 
+def check_answer(q: Question, raw: Any) -> tuple[Value | None, str | None]:
+    """One answer against its question (type, choices, range): (value, error in French)."""
+    return _validate(q, raw)
+
+
 def parse(
     raw: Mapping[str, Any], name: str = "", cfg: Mapping[str, Any] | None = None
 ) -> tuple[ReservoirProject, list[CalcStep]]:

@@ -17,9 +17,8 @@ PENDING_ITEMS = {
     ("ref_07_chaamba", "quantities", "by_DE_PN_m"),
     ("ref_07_chaamba", "water_hammer", "protection_effect"),
 }
-# V7 phase 0: the new reference ref_08 may be grey (NOT IMPLEMENTED) only, never red, while its
-# adapters are built in steps N1, N2, N6 and N7. STEP N7 MUST EMPTY THIS SET (docs/RUN_LOG.md).
-PENDING_REFS = {"ref_08_nouveau_reservoir"}
+# V7: emptied in step N7 (every ref_08 item has its adapter). No reference may be grey.
+PENDING_REFS: set[str] = set()
 
 
 @pytest.fixture(scope="module")

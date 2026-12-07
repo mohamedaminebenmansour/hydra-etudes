@@ -188,7 +188,8 @@ def test_key_comes_from_the_environment(monkeypatch):
 
 def test_engine_never_uses_the_llm():
     users = {f.name for f in SRC.rglob("*.py") if "ai_layer" in f.read_text(encoding="utf-8")}
-    assert users - {"ai_layer.py"} == {"api.py", "app.py"}
+    # N7: the reservoir assistant (outside the engine) asks the models through ai_layer too
+    assert users - {"ai_layer.py"} == {"api.py", "app.py", "assistant.py"}
     imports = re.compile(r"^\s*(import|from) anthropic", re.M)
     assert [f.name for f in SRC.rglob("*.py") if imports.search(f.read_text(encoding="utf-8"))] == [
         "ai_layer.py"
@@ -232,8 +233,11 @@ def test_studio_describe(server, claude, monkeypatch):  # noqa: F811
     status, _, data = fetch(f"{url}/api/describe", {"text": TEXT})
     d = json.loads(data)
     assert status == 200 and KEY.encode() not in data
-    assert set(d) == {"project", "inputs", "warnings", "provider", "provider_label", "notice"}
+    assert set(d) == {"project", "inputs", "warnings", "provider", "provider_label", "notice",
+                      "model", "answered_by"}  # fmt: skip
     assert (d["provider"], d["notice"]) == ("anthropic", None) and "Claude" in d["provider_label"]
+    model = load_config("ai")["anthropic"]["model"]  # N7: the model is shown on every answer
+    assert (d["model"], d["answered_by"]) == (model, f"anthropic · {model}")
     assert d["project"] == {**DEMO, **READ}
     assert {r["field"] for r in d["inputs"] if not r["assumed"]} == set(READ)
     soil = next(r for r in d["inputs"] if r["field"] == "soil_q_adm_kpa")

@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from hydra_etudes import __version__, ai_layer, validation
+from hydra_etudes import __version__, ai_layer, assistant, validation
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.studio import DEMO_DIR, PROFILES_DIR, NetworkData, NetworkError
@@ -51,6 +51,26 @@ CLOSE_WAIT_S = 5.0  # longest wait for a client that reads until the server clos
 
 class Description(BaseModel):
     text: str
+
+
+class IntakeTurn(BaseModel):
+    """One answer of the reservoir dialogue: free text, answers so far, groups already asked."""
+
+    text: str = ""
+    answers: dict[str, dict[str, Any]] = {}
+    asked: list[str] = []
+
+
+class StudyText(BaseModel):
+    """Texts of an optimiser run (outputs/nouveau-reservoir-<name>/)."""
+
+    study: str = "nouveau-reservoir-nouveau-reservoir"
+    kinds: list[str] | None = None
+
+
+class ChatQuestion(BaseModel):
+    study: str = "nouveau-reservoir-nouveau-reservoir"
+    question: str
 
 
 class Decisions(BaseModel):
@@ -165,6 +185,8 @@ def create_app(
                 "warnings": parsed.warnings,
                 "provider": parsed.provider,
                 "provider_label": ai_layer.provider_label(parsed.provider),
+                "model": parsed.model,
+                "answered_by": ai_layer.answered_by(parsed.provider, parsed.model),
                 "notice": parsed.notice,
             }
         )
@@ -172,6 +194,59 @@ def create_app(
     @app.post("/api/study")
     def post_study(project: ProjectInput) -> JSONResponse:
         return run(project)
+
+    # ---- reservoir assistant (spec_M12_llm_gratuit): every answer names provider and model ----
+
+    def study_texts(name: str) -> tuple[dict[str, Any], list[dict[str, Any]], Any]:
+        texts = load_config("ui_fr")["ai"]["errors"]
+        try:
+            results, steps = assistant.study_files(out_root, name)
+        except ValueError:
+            raise HTTPException(422, [texts["bad_name"].format(name=name)]) from None
+        except FileNotFoundError:
+            raise HTTPException(404, [texts["no_results"].format(name=name)]) from None
+        return results, steps, assistant.demo_project_for(name)
+
+    @app.get("/api/assistant/status")
+    def get_assistant_status() -> JSONResponse:
+        return JSONResponse(ai_layer.status())
+
+    @app.get("/api/assistant/questions")
+    def get_assistant_questions() -> JSONResponse:
+        return JSONResponse({"groups": assistant.question_groups(),
+                             "next_group": assistant.next_group({})})  # fmt: skip
+
+    @app.post("/api/assistant/intake")
+    def post_assistant_intake(body: IntakeTurn) -> JSONResponse:
+        """Free-text answer -> values read, confirmation table, next questions. Nothing is run."""
+        if len(body.text) > load_config("ai")["max_text_chars"]:
+            raise HTTPException(422, [load_config("ui_fr")["ai"]["errors"]["too_long"].format(
+                limit=load_config("ai")["max_text_chars"])])  # fmt: skip
+        return JSONResponse(assistant.intake_turn(body.text, body.answers, body.asked))
+
+    @app.post("/api/assistant/explain")
+    def post_assistant_explain(body: StudyText) -> JSONResponse:
+        results, _, project = study_texts(body.study)
+        c = assistant.compact(results, project)
+        kinds = load_config("ai")["assistant"]["explain"]["kinds"]
+        if body.kinds and any(k not in kinds for k in body.kinds):
+            raise HTTPException(422, [f"Paragraphes possibles : {', '.join(kinds)}."])
+        paragraphs = assistant.explain(c, body.kinds)
+        return JSONResponse({"paragraphs": [p.model_dump(mode="json") for p in paragraphs],
+                             "results": c})  # fmt: skip
+
+    @app.post("/api/assistant/review")
+    def post_assistant_review(body: StudyText) -> JSONResponse:
+        results, steps, project = study_texts(body.study)
+        return JSONResponse(assistant.review(results, steps, project))
+
+    @app.post("/api/assistant/chat")
+    def post_assistant_chat(body: ChatQuestion) -> JSONResponse:
+        """Answer from the results only; a « what if » = proposed input change + Relancer."""
+        if not body.question.strip():
+            raise HTTPException(422, [load_config("ui_fr")["ai"]["errors"]["empty"]])
+        results, _, project = study_texts(body.study)
+        return JSONResponse(assistant.chat(body.question, assistant.compact(results, project)))
 
     @app.get("/api/study/demo")
     def get_demo() -> JSONResponse:
