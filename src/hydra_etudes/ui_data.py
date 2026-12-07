@@ -58,17 +58,23 @@ def fr(x: float, decimals: int = 0) -> str:
 def input_text(name: str, value: Any) -> str:
     """French text of one ProjectInput value, without rounding: 1234.5 -> '1 234,5'."""
     if isinstance(value, str):
-        return load_config("ui_fr")["support_types"].get(value, value)
+        ui = load_config("ui_fr")
+        return {**ui["support_types"], **ui["column_foundations"]}.get(value, value)
     return fr(value, 6).rstrip("0").rstrip(",")
 
 
 def input_rows(project: ProjectInput, assumptions: Sequence[str]) -> list[Row]:
     """Inputs read in a text, to confirm: `assumed` = demo default, absent from the text."""
     labels = load_config("ui_fr")["fields"]
+    # the column geometry of a shaft project is a default value, used by no calculation
+    unused = set() if project.support_type == "columns" else set(
+        load_config("columns")["project_defaults"]
+    )
     return [
-        {"field": k, "label": labels[k], "text": input_text(k, v), "assumed": k in assumptions}
+        {"field": k, "label": labels[k], "text": input_text(k, v),
+         "assumed": k in assumptions or k in unused}
         for k, v in project.model_dump().items()
-    ]
+    ]  # fmt: skip
 
 
 def mark(ok: Any) -> str:

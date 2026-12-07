@@ -1325,15 +1325,22 @@ def _bottom(
     sec = "9.4"
     t = geom.element("bottom_slab").dims["t"]
     a = geom.R_int_m
-    b = rec(
-        "SLAB.b",
-        sec,
-        "Ring support radius (shaft mean radius)",
-        "b = (Ds_ext + Ds_int) / 4",
-        {"Ds_ext": geom.shaft_d_ext_m, "Ds_int": geom.shaft_d_int_m},
-        lambda Ds_ext, Ds_int: (Ds_ext + Ds_int) / 4,
-        "m",
-    )
+    if geom.support_type == "columns":  # spec_M12 §1.1: slab on the ring beam under the tank
+        b = rec("SLAB.b", sec, "Rayon d'appui du radier de cuve (ceinture sous cuve, sur poteaux)",
+                "b = min(r_t, R_int)", {"r_t": geom.r_top_m, "R_int": a},  # type: ignore[attr-defined]
+                lambda r_t, R_int: min(r_t, R_int), "m",
+                note="supported on its edge by the ring beam under the tank; radial beams "
+                "ignored for the slab (conservative)")  # fmt: skip
+    else:
+        b = rec(
+            "SLAB.b",
+            sec,
+            "Ring support radius (shaft mean radius)",
+            "b = (Ds_ext + Ds_int) / 4",
+            {"Ds_ext": geom.shaft_d_ext_m, "Ds_int": geom.shaft_d_int_m},
+            lambda Ds_ext, Ds_int: (Ds_ext + Ds_int) / 4,
+            "m",
+        )
     pw, pg = cx.gw * geom.Hw_m, cx.gc * t
     p_ser = rec(
         "SLAB.p_ser",
@@ -1452,7 +1459,12 @@ def _bottom(
 
 
 class _Annulus:
-    def __init__(self, r_e: float, r_i: float, c: float, sc: Mapping[str, Any]) -> None:
+    """Annular section (shaft, 2 steel layers) or solid circle (column: r_i = 0, layers = 1:
+    one ring of bars at r_e - c)."""
+
+    def __init__(
+        self, r_e: float, r_i: float, c: float, sc: Mapping[str, Any], layers: int = 2
+    ) -> None:
         nt, nr = sc["n_theta"], sc["n_r"]
         th = (np.arange(nt) + 0.5) * 2 * PI / nt
         rr = np.linspace(r_i, r_e, nr + 1)
@@ -1460,11 +1472,12 @@ class _Annulus:
         self.yc = (r_mid[:, None] * np.cos(th)[None, :]).ravel()
         self.ac = ((rr[1:] ** 2 - rr[:-1] ** 2)[:, None] / 2 * (2 * PI / nt) * np.ones(nt)).ravel()
         r_out, r_in = r_e - c, r_i + c
-        self.ys = np.concatenate([r_out * np.cos(th), r_in * np.cos(th)])
+        rings = [r_out, r_in] if layers == 2 else [r_out]
+        self.ys = np.concatenate([r * np.cos(th) for r in rings])
         self.r_e = r_e
         self.d_s = r_e + r_out  # depth of the most tensile steel from the compressed fibre
         self.h = 2 * r_e
-        self.ns = 2 * nt
+        self.ns = len(rings) * nt
         self.eps_cu, self.eps_c2, self.eps_su = sc["eps_cu"], sc["eps_c2"], sc["eps_su"]
         self.k_c, self.n_par = sc["pivot_c_ratio"], sc["parabola_exponent"]
 
@@ -1775,8 +1788,14 @@ def run(
     )
     elements += wall
     elements += slab
-    shaft, as_shaft = _shaft(rec, cx, geom, structure)
-    elements.append(shaft)
+    if geom.support_type == "columns":  # spec_M12 §1.1: columns and beams of the staging
+        from hydra_etudes.m12_reservoir import columns_design
+
+        staging, as_shaft = columns_design.design(rec, cx, geom, structure)  # type: ignore[arg-type]
+        elements += staging
+    else:
+        shaft, as_shaft = _shaft(rec, cx, geom, structure)
+        elements.append(shaft)
     kgs = {f"W{i + 1}": e.steel_kg for i, e in enumerate(elements)}
     total = rec(
         "STEEL.total",

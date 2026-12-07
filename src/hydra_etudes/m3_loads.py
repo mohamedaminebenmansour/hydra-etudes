@@ -348,9 +348,12 @@ def run(
     q10_kpa: float | None = None,
     E_mpa: float | None = None,
     cfgs: Mapping[str, Mapping[str, Any]] | None = None,
+    K_support_kn_m: float | None = None,
 ) -> tuple[LoadsResult, list[CalcStep]]:
     """All loads for one geometry. `cfgs` may override any of: materials, loads,
-    wind, seismic, combinations, demo_assumptions."""
+    wind, seismic, combinations, demo_assumptions. `K_support_kn_m`: lateral stiffness of a
+    columns frame (PyNite, m12_reservoir.columns_frame.lateral_stiffness), used instead of the
+    shaft cantilever 3EI/L^3 in the periods and in Housner (spec_M12 §1.1)."""
     cfgs = cfgs or {}
 
     def cfg(name: str) -> Mapping[str, Any]:
@@ -372,7 +375,7 @@ def run(
     )
     wind = _wind(geom, wcfg, q10_kpa, rec)
     e_mpa = E_mpa if E_mpa is not None else float(bael91.eij(mat=mat).value)
-    per = _periods(geom, td, e_mpa, g_w, scfg, mat, rec)
+    per = _periods(geom, td, e_mpa, g_w, scfg, mat, rec, K_support_kn_m)
     soil = soil_class if soil_class is not None else scfg["default_soil_class"]
     seis = _seismic(geom, td, per, ag_g, soil, g_w, g_s, scfg, mat, rec)
     combos = _combinations(td, wind, seis, cfg("combinations"), rec)
@@ -704,6 +707,7 @@ def _periods(
     scfg: Mapping[str, Any],
     mat: Mapping[str, Any],
     rec: Recorder,
+    k_support: float | None = None,
 ) -> Periods:
     e_kpa = rec(
         "PER.E",
@@ -715,24 +719,33 @@ def _periods(
         "kPa",
         "BAEL 91 A.2.1,21",
     )
-    i_ = rec(
-        "PER.I",
-        "7.3",
-        "Second moment of area of the shaft",
-        "I = pi / 64 * (Ds^4 - Di^4)",
-        {"Ds": geom.shaft_d_ext_m, "Di": geom.shaft_d_int_m},
-        lambda Ds, Di: PI / 64 * (Ds**4 - Di**4),
-        "m4",
-    )
-    k = rec(
-        "PER.K",
-        "7.3",
-        "Lateral stiffness of the shaft (cantilever)",
-        "K = 3 * E * I_s / L^3",
-        {"E": e_kpa, "I_s": i_, "L": geom.L_shaft_m},
-        lambda E, I_s, L: 3 * E * I_s / L**3,
-        "kN/m",
-    )
+    if k_support is not None:  # columns frame: stiffness of the PyNite frame (M4)
+        k = rec("PER.K", "7.3", "Raideur latérale du portique de poteaux (PyNite)",
+                "K = K_frame", {"K_frame": k_support}, lambda K_frame: K_frame, "kN/m",
+                "M4.COL.K (PyNite 3D frame, load at the tank)")  # fmt: skip
+        i_ = rec("PER.I", "7.3", "Inertie équivalente du support (même raideur en console)",
+                 "I_eq = K * L^3 / (3 * E)", {"K": k, "L": geom.L_shaft_m, "E": e_kpa},
+                 lambda K, L, E: K * L**3 / (3 * E), "m4",
+                 note="for the record only: the periods use K")  # fmt: skip
+    else:
+        i_ = rec(
+            "PER.I",
+            "7.3",
+            "Second moment of area of the shaft",
+            "I = pi / 64 * (Ds^4 - Di^4)",
+            {"Ds": geom.shaft_d_ext_m, "Di": geom.shaft_d_int_m},
+            lambda Ds, Di: PI / 64 * (Ds**4 - Di**4),
+            "m4",
+        )
+        k = rec(
+            "PER.K",
+            "7.3",
+            "Lateral stiffness of the shaft (cantilever)",
+            "K = 3 * E * I_s / L^3",
+            {"E": e_kpa, "I_s": i_, "L": geom.L_shaft_m},
+            lambda E, I_s, L: 3 * E * I_s / L**3,
+            "kN/m",
+        )
     f_s = scfg["housner"]["shaft_mass_fraction"]
     m_e = rec(
         "PER.m_empty",

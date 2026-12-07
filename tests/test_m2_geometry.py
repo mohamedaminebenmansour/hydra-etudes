@@ -87,9 +87,13 @@ def test_wall_thickness_table():
     assert g.e_wall_m == pytest.approx(0.25)
 
 
-def test_columns_not_implemented_and_input_validation():
-    with pytest.raises(NotImplementedError):
-        m2.run(m2.GeometryInput(V_m3=100, support_type="columns"))
+def test_columns_geometry_and_input_validation():
+    # V7 step N1 (spec_M12 §1.1): columns are calculated (was NotImplementedError in v1);
+    # hand values of the columns geometry: tests/test_m12_columns.py
+    g, _ = m2.run(m2.GeometryInput(V_m3=100, support_type="columns"))
+    assert isinstance(g, m2.ColumnsGeometry) and "shaft" not in [e.name for e in g.elements]
+    with pytest.raises(ValueError):
+        m2.GeometryInput(V_m3=100, support_type="tripod")  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         m2.GeometryInput(D_m=6.0)  # Hw missing and no V
 

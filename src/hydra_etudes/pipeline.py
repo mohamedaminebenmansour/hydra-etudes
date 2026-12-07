@@ -71,7 +71,13 @@ def run_study(
     *,
     date: str | None = None,
 ) -> StudyResult:
-    """Run every module and, when out_root is given, write outputs/<slug>/."""
+    """Run every module and, when out_root is given, write outputs/<slug>/.
+
+    Support on columns: the engine (design_loop.design_for_project) calculates it (spec_M12
+    §1.1), but the files and views of the full study (note, drawing, quantities, Studio) are those
+    of the shaft: NotImplementedError until they are adapted (ui_fr run_errors.columns)."""
+    if p.support_type == "columns":
+        raise NotImplementedError("columns support: full study files not available yet (N1: engine)")
     t_start = time.perf_counter()
     out = Path(out_root) / slugify(p.project_name) if out_root is not None else None
     ocfg = load_config("outputs")

@@ -15,7 +15,7 @@ from hydra_etudes import api, design_loop, m1b_epanet, pipeline
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
 from hydra_etudes.m7_drawing import write_dxf
-from hydra_etudes.models import ProjectInput, SoilClass, SupportType
+from hydra_etudes.models import ColumnFoundation, ProjectInput, SoilClass, SupportType
 from hydra_etudes.pipeline import slugify
 from hydra_etudes.serialize import to_contract
 
@@ -240,7 +240,8 @@ def test_streamlit_fields_carry_their_own_default():
         )
         default = widget.proto.default  # what the browser uses if it misses the session value
         if widget.type == "selectbox":
-            options = get_args(SoilClass if name == "soil_class" else SupportType)
+            kinds = {"soil_class": SoilClass, "column_foundation": ColumnFoundation}
+            options = get_args(kinds.get(name, SupportType))
             default = options[default]
         assert default == value, name
 

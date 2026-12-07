@@ -38,6 +38,20 @@ DIMENSION_OF: tuple[tuple[str, str], ...] = (
     ("M6.RAFT.", "raft_thickness_m"),
     ("M3.SEIS.check_freeboard", "freeboard_m"),
 )
+# columns support (spec_M12 §1.1); None = no dimension of the loop (unmapped)
+DIMENSION_OF_COLUMNS: tuple[tuple[str, str | None], ...] = (
+    ("M5.WALL.", "e_wall_m"),
+    ("M5.SLAB.", "bottom_slab_thickness_m"),
+    ("M5.COL.", "column_d_m"),
+    ("M5.BEAM.ring", None),  # ring beam under the tank = bottom ring beam (geometry.yaml)
+    ("M5.BEAM.", "beam_h_m"),
+    ("M4.COL.", "column_d_m"),  # slenderness, drifts, theta, lowest panel
+    ("M4.DISP.", "column_d_m"),
+    ("M6.FOOT.check_rigid", "raft_thickness_m"),
+    ("M6.FOOT.bot", "raft_thickness_m"),
+    ("M6.RING.", "raft_thickness_m"),
+    ("M3.SEIS.check_freeboard", "freeboard_m"),
+)
 
 
 class Iteration(BaseModel):
@@ -65,6 +79,16 @@ class DesignResult(BaseModel):
 
 
 def _dimensions(g: m2.Geometry) -> dict[str, float]:
+    if isinstance(g, m2.ColumnsGeometry):
+        return {
+            "e_wall_m": g.e_wall_m,
+            "bottom_slab_thickness_m": g.element("bottom_slab").dims["t"],
+            "column_d_m": g.column_d_m,
+            "beam_h_m": g.brace_h_m,
+            "raft_d_m": g.raft_d_m,
+            "raft_thickness_m": g.raft_thickness_m,
+            "freeboard_m": g.freeboard_m,
+        }
     return {
         "e_wall_m": g.e_wall_m,
         "bottom_slab_thickness_m": g.element("bottom_slab").dims["t"],
@@ -93,6 +117,16 @@ def _run_once(
         return out
 
     geom, s2 = timed("M2", m2.run, geo_in, cfg=cfgs.get("geometry"))
+    if isinstance(geom, m2.ColumnsGeometry):  # spec_M12 §1.1: frame stiffness fed to Housner
+        from hydra_etudes.m12_reservoir import columns_foundation, columns_frame
+
+        k_frame, s_k = timed("M4", columns_frame.lateral_stiffness, geom, cfgs=cfgs)
+        loads, s3 = timed("M3", m3.run, geom, ag_g=ag_g, soil_class=soil_class, q10_kpa=q10_kpa,
+                          cfgs=cfgs, K_support_kn_m=k_frame)  # fmt: skip
+        st, s4 = timed("M4", m4.analyze_support, geom, loads, "columns", cfgs=cfgs, fe=fe)
+        rc, s5 = timed("M5", m5.run, geom, loads, st, cfgs=cfgs)
+        fd, s6 = timed("M6", columns_foundation.run, geom, loads, st, q_adm_kpa, cfgs=cfgs)
+        return geom, loads, st, rc, fd, [*s2, *s3, *s_k, *s4, *s5, *s6]
     loads, s3 = timed(
         "M3", m3.run, geom, ag_g=ag_g, soil_class=soil_class, q10_kpa=q10_kpa, cfgs=cfgs
     )
@@ -116,6 +150,7 @@ def design_structure(
     cfgs = cfgs or {}
     rc_cfg = cfgs.get("rc_design") or load_config("rc_design")
     dl = rc_cfg["design_loop"]
+    col_steps = (cfgs.get("columns") or load_config("columns"))["design_loop_steps"]
     if q_adm_kpa is None:
         q_adm_kpa = (cfgs.get("foundation") or load_config("foundation"))["default_q_adm_kpa"]
     rec = Recorder("LOOP", "design loop (rc_design.yaml)")
@@ -132,12 +167,13 @@ def design_structure(
         failing = [s.id for s in steps if s.check is not None and not s.ok]
         changes: dict[str, float] = {}
         unmapped: list[str] = []
+        mapping = DIMENSION_OF_COLUMNS if isinstance(geom, m2.ColumnsGeometry) else DIMENSION_OF
         for sid in failing:
-            dim = next((d for p, d in DIMENSION_OF if sid.startswith(p)), None)
+            dim = next((d for p, d in mapping if sid.startswith(p)), None)
             if dim is None:
                 unmapped.append(sid)
             elif dim not in changes:
-                changes[dim] = round(dims[dim] + dl["steps"][dim], 6)
+                changes[dim] = round(dims[dim] + {**col_steps, **dl["steps"]}[dim], 6)
         raft_moved = abs(fd.raft_d_m - geom.raft_d_m) > 1e-9
         if raft_moved:
             changes["raft_d_m"] = fd.raft_d_m

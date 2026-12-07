@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from hydra_etudes import ai_layer
 from hydra_etudes import ui_data as ui
 from hydra_etudes.config import load_config
-from hydra_etudes.models import ProjectInput, SoilClass, StudyResult, SupportType
+from hydra_etudes.models import ColumnFoundation, ProjectInput, SoilClass, StudyResult, SupportType
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +84,14 @@ def project_form() -> dict[str, Any] | None:
         number("ground_level_m", step=1.0, format="%.2f")
         number("critical_user_level_m", step=1.0, format="%.2f")
         choice("support_type", get_args(SupportType), format_func=cfg["support_types"].get)
+        with st.expander("Géométrie des poteaux (support sur poteaux seulement)"):
+            number("n_columns", min_value=1, step=2)
+            number("columns_batter", min_value=0.0, step=0.01, format="%.2f")
+            number("bracing_levels", min_value=0, step=1)
+            choice(
+                "column_foundation", get_args(ColumnFoundation),
+                format_func=cfg["column_foundations"].get,
+            )
         st.markdown("**Site**")
         number("soil_q_adm_kpa", min_value=0.0, step=10.0, format="%.0f")
         choice("soil_class", get_args(SoilClass))

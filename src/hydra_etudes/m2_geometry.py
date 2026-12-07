@@ -47,6 +47,14 @@ class GeometryInput(BaseModel):
     raft_d_m: float | None = Field(default=None, gt=0)
     raft_thickness_m: float | None = Field(default=None, gt=0)
     freeboard_m: float | None = Field(default=None, gt=0)
+    # columns support (spec_M12 §1.1); None = config/columns.yaml. raft_d_m / raft_thickness_m are
+    # then the side of the footings (or the width of the ring raft) and their thickness.
+    n_columns: int | None = None
+    columns_batter: float | None = Field(default=None, ge=0)
+    bracing_levels: int | None = Field(default=None, ge=0)
+    column_foundation: Literal["footings", "ring_raft"] | None = None
+    column_d_m: float | None = Field(default=None, gt=0)
+    beam_h_m: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _enough_data(self) -> GeometryInput:
@@ -61,6 +69,9 @@ class GeometryInput(BaseModel):
             "tower_height_m": p.tower_height_m,
             "support_type": p.support_type,
         }
+        if p.support_type == "columns":
+            data.update({k: getattr(p, k) for k in
+                         ("n_columns", "columns_batter", "bracing_levels", "column_foundation")})  # fmt: skip
         data.update(overrides)
         return cls(**data)
 
@@ -121,6 +132,10 @@ class Geometry(BaseModel):
             for e in self.elements
         ]
 
+    @property
+    def support_type(self) -> str:
+        return "shaft"
+
     def width_at(self, z: float) -> float:
         """Largest wind width of the elements covering level z."""
         return max(
@@ -129,16 +144,59 @@ class Geometry(BaseModel):
         )
 
 
+class ColumnsGeometry(Geometry):
+    """Geometry of a tank on columns + bracing rings (spec_M12 §1.1). The shaft fields of
+    Geometry describe the staging envelope: shaft_d_ext_m = 2 r_base + D_col, shaft_thickness_m
+    = D_col, L_shaft_m = foundation top -> underside of the bottom slab; raft_d_m = side of the
+    footings (or width of the ring raft), raft_thickness_m = their thickness."""
+
+    n_columns: int
+    columns_batter: float  # horizontal / vertical
+    column_d_m: float  # circular columns
+    r_top_m: float  # column axis radius at the frame top (bottom ring beam axis)
+    r_base_m: float  # at the foundation top
+    z_base_m: float  # foundation top (column base nodes)
+    z_frame_top_m: float  # frame top level = bottom ring beam axis
+    bracing_z_m: list[float]
+    brace_b_m: float
+    brace_h_m: float
+    radial_enabled: bool
+    radial_b_m: float
+    radial_h_m: float
+    ring_b_m: float  # bottom ring beam of the tank = ring beam under the tank
+    ring_h_m: float
+    column_foundation: Literal["footings", "ring_raft"]
+    tie_b_m: float
+    tie_h_m: float
+
+    @property
+    def support_type(self) -> str:
+        return "columns"
+
+    def radius_at(self, z: float) -> float:
+        """Column axis radius at level z (batter: wider at the base)."""
+        return self.r_base_m - self.columns_batter * (z - self.z_base_m)
+
+    def panel_bounds(self) -> list[tuple[float, float]]:
+        """(z_bottom, z_top) of each panel between rings, from the base."""
+        zs = [self.z_base_m, *self.bracing_z_m, self.z_frame_top_m]
+        return list(zip(zs[:-1], zs[1:], strict=True))
+
+
 def _round_up(x: float, step: float) -> float:
     return round(math.ceil(x / step - 1e-9) * step, 10)
 
 
 def run(
-    inp: GeometryInput, *, cfg: Mapping[str, Any] | None = None
+    inp: GeometryInput,
+    *,
+    cfg: Mapping[str, Any] | None = None,
+    ccfg: Mapping[str, Any] | None = None,
 ) -> tuple[Geometry, list[CalcStep]]:
-    if inp.support_type != "shaft":
-        raise NotImplementedError("v1 geometry supports a shaft (fût) only; columns in v2")
+    if inp.support_type not in ("shaft", "columns"):
+        raise ValueError(f"Unknown support type {inp.support_type!r}")
     c = load_config("geometry") if cfg is None else cfg
+    columns = inp.support_type == "columns"
     rec = Recorder("M2", "spec_M2")
     pi = math.pi
 
@@ -298,43 +356,48 @@ def run(
     rt_b, rt_h = c["top_ring_beam"]["b_m"], c["top_ring_beam"]["h_m"]
     sh = c["shaft"]
     ra = c["raft"]
-    d_s = rec(
-        "GEO.shaft_D_ext",
-        "5.1",
-        "Shaft external diameter",
-        "Ds = ratio * D",
-        {"ratio": sh["d_ext_ratio"], "D": d},
-        lambda ratio, D: round(ratio * D, 6),
-        "m",
-    )
-    t_s = sh["thickness_m"] if inp.shaft_thickness_m is None else inp.shaft_thickness_m
-    depth = ra["depth_m"]
-    t_r = ra["thickness_m"] if inp.raft_thickness_m is None else inp.raft_thickness_m
-    l_s = rec(
-        "GEO.L_shaft",
-        "5.1",
-        "Shaft height (raft top to underside of bottom slab)",
-        "L = H - t_b + d_f - t_r",
-        {"H": h, "t_b": t_b, "d_f": depth, "t_r": t_r},
-        lambda H, t_b, d_f, t_r: H - t_b + d_f - t_r,
-        "m",
-        note="spec 'tower height - raft depth': clear height between the raft top "
-        "(-d_f + t_r) and the underside of the bottom slab (H - t_b)",
-    )
-    if inp.raft_d_m is None:
-        d_r = rec(
-            "GEO.raft_D",
+    if not columns:
+        d_s = rec(
+            "GEO.shaft_D_ext",
             "5.1",
-            "Raft diameter (start value, resized in M6)",
-            "Dr = ratio * Ds",
-            {"ratio": ra["d_ratio"], "Ds": d_s},
-            lambda ratio, Ds: round(ratio * Ds, 6),
+            "Shaft external diameter",
+            "Ds = ratio * D",
+            {"ratio": sh["d_ext_ratio"], "D": d},
+            lambda ratio, D: round(ratio * D, 6),
             "m",
         )
+        t_s = sh["thickness_m"] if inp.shaft_thickness_m is None else inp.shaft_thickness_m
+        depth = ra["depth_m"]
+        t_r = ra["thickness_m"] if inp.raft_thickness_m is None else inp.raft_thickness_m
+        l_s = rec(
+            "GEO.L_shaft",
+            "5.1",
+            "Shaft height (raft top to underside of bottom slab)",
+            "L = H - t_b + d_f - t_r",
+            {"H": h, "t_b": t_b, "d_f": depth, "t_r": t_r},
+            lambda H, t_b, d_f, t_r: H - t_b + d_f - t_r,
+            "m",
+            note="spec 'tower height - raft depth': clear height between the raft top "
+            "(-d_f + t_r) and the underside of the bottom slab (H - t_b)",
+        )
+        if inp.raft_d_m is None:
+            d_r = rec(
+                "GEO.raft_D",
+                "5.1",
+                "Raft diameter (start value, resized in M6)",
+                "Dr = ratio * Ds",
+                {"ratio": ra["d_ratio"], "Ds": d_s},
+                lambda ratio, Ds: round(ratio * Ds, 6),
+                "m",
+            )
+        else:
+            d_r = rec("GEO.raft_D", "5.1", "Raft diameter (from M6)", "Dr = Dr_design",
+                      {"Dr_design": inp.raft_d_m}, lambda Dr_design: Dr_design, "m", "M6")  # fmt: skip
     else:
-        d_r = rec("GEO.raft_D", "5.1", "Raft diameter (from M6)", "Dr = Dr_design",
-                  {"Dr_design": inp.raft_d_m}, lambda Dr_design: Dr_design, "m", "M6")  # fmt: skip
-
+        cc = load_config("columns") if ccfg is None else ccfg
+        col = _columns_main(rec, inp, cc, d, rb_b, rb_h, h, t_b)
+        depth, t_r, l_s, d_r = col["depth"], col["t_f"], col["L"], col["B"]
+        d_s, t_s = col["d_s"], col["D"]
     # 5.2 Elements --------------------------------------------------------------
     elements: list[Element] = []
 
@@ -481,24 +544,26 @@ def run(
         d + 2 * rb_b,
     )
     add("bottom_slab", "container", {"D": d, "t": t_b}, disc(d), t_b, h - t_b, h, d)
-    z_s0 = -depth + t_r
-    add(
-        "shaft",
-        "shaft",
-        {"D_ext": d_s, "t": t_s, "L": l_s},
-        (
-            "A = pi * (Ds^2 - (Ds - 2 * t)^2) / 4",
-            {"Ds": d_s, "t": t_s},
-            lambda Ds, t: pi * (Ds**2 - (Ds - 2 * t) ** 2) / 4,
-        ),
-        l_s,
-        z_s0,
-        z_s0 + l_s,
-        d_s,
-    )
-    add("raft", "foundation", {"D": d_r, "t": t_r}, disc(d_r), t_r, -depth, z_s0, 0.0)
-
-    geo = Geometry(
+    if not columns:
+        z_s0 = -depth + t_r
+        add(
+            "shaft",
+            "shaft",
+            {"D_ext": d_s, "t": t_s, "L": l_s},
+            (
+                "A = pi * (Ds^2 - (Ds - 2 * t)^2) / 4",
+                {"Ds": d_s, "t": t_s},
+                lambda Ds, t: pi * (Ds**2 - (Ds - 2 * t) ** 2) / 4,
+            ),
+            l_s,
+            z_s0,
+            z_s0 + l_s,
+            d_s,
+        )
+        add("raft", "foundation", {"D": d_r, "t": t_r}, disc(d_r), t_r, -depth, z_s0, 0.0)
+    else:
+        _columns_elements(add, col, rec, cc)
+    common = dict(
         D_ratio_m=d_ratio,
         D_fonlladosa_m=d_fonl,
         diameter_method=method,
@@ -523,4 +588,149 @@ def run(
         z_top_m=z_top,
         elements=elements,
     )
+    if columns:
+        geo: Geometry = ColumnsGeometry(**common, **col["fields"])
+    else:
+        geo = Geometry(**common)
     return geo, rec.steps
+
+
+# --------------------------------------------------------------------------- #
+# Columns + bracing rings (spec_M12 §1.1)
+# --------------------------------------------------------------------------- #
+
+
+def _columns_main(
+    rec: Recorder,
+    inp: GeometryInput,
+    cc: Mapping[str, Any],
+    d: float,
+    rb_b: float,
+    rb_h: float,
+    h: float,
+    t_b: float,
+) -> dict[str, Any]:
+    """Main dimensions of the staging and of its foundation (note 5.1)."""
+    pd, fd = cc["project_defaults"], cc["foundation"]
+    n = int(inp.n_columns if inp.n_columns is not None else pd["n_columns"])
+    batter = float(inp.columns_batter if inp.columns_batter is not None else pd["columns_batter"])
+    k = int(inp.bracing_levels if inp.bracing_levels is not None else pd["bracing_levels"])
+    kind = inp.column_foundation or pd["column_foundation"]
+    ring = kind == "ring_raft"
+    src = "columns.yaml"
+    depth = rec("GEO.COL.d_f", "5.1", "Profondeur des fondations des poteaux (sous-face)",
+                "d_f = d_f0", {"d_f0": fd["depth_m"]}, lambda d_f0: d_f0, "m",
+                f"{src} foundation.depth_m")  # fmt: skip
+    t_key = "ring_thickness_m" if ring else "footing_thickness_m"
+    if inp.raft_thickness_m is None:
+        t_f = rec("GEO.COL.t_f", "5.1", "Épaisseur de la fondation (valeur de départ)",
+                  "t_f = t_f0", {"t_f0": fd[t_key]}, lambda t_f0: t_f0, "m",
+                  f"{src} foundation.{t_key}")  # fmt: skip
+    else:
+        t_f = rec("GEO.COL.t_f", "5.1", "Épaisseur de la fondation (boucle de dimensionnement)",
+                  "t_f = t_design", {"t_design": inp.raft_thickness_m}, lambda t_design: t_design,
+                  "m", "design loop")  # fmt: skip
+    if inp.column_d_m is None:
+        dc = rec("GEO.COL.D", "5.1", "Diamètre des poteaux (valeur de départ, vérifié en M5)",
+                 "D_c = D_c0", {"D_c0": cc["column_d_m"]}, lambda D_c0: D_c0, "m",
+                 f"{src} column_d_m")  # fmt: skip
+    else:
+        dc = rec("GEO.COL.D", "5.1", "Diamètre des poteaux (boucle de dimensionnement)",
+                 "D_c = D_design", {"D_design": inp.column_d_m}, lambda D_design: D_design, "m",
+                 "design loop")  # fmt: skip
+    z_b = rec("GEO.COL.z_base", "5.1", "Niveau des pieds de poteaux (dessus des fondations)",
+              "z_b = -d_f + t_f", {"d_f": depth, "t_f": t_f}, lambda d_f, t_f: -d_f + t_f, "m",
+              note="z = 0 at ground level")  # fmt: skip
+    z_t = rec("GEO.COL.z_top", "5.1", "Niveau du haut du portique (axe de la ceinture sous cuve)",
+              "z_t = H - h_rb / 2", {"H": h, "h_rb": rb_h}, lambda H, h_rb: H - h_rb / 2, "m",
+              note="the bottom ring beam of the tank is the ring beam under the tank")  # fmt: skip
+    r_t = rec("GEO.COL.r_top", "5.1", "Rayon des axes des poteaux en tête",
+              "r_t = D / 2 + b_rb / 2", {"D": d, "b_rb": rb_b}, lambda D, b_rb: D / 2 + b_rb / 2,
+              "m", note="columns under the axis of the bottom ring beam")  # fmt: skip
+    r_b = rec("GEO.COL.r_base", "5.1", "Rayon des axes des poteaux au pied",
+              "r_b = r_t + f * (z_t - z_b)", {"r_t": r_t, "f": batter, "z_t": z_t, "z_b": z_b},
+              lambda r_t, f, z_t, z_b: r_t + f * (z_t - z_b), "m",
+              note="f = batter (horizontal / vertical)")  # fmt: skip
+    l_s = rec("GEO.L_shaft", "5.1", "Hauteur du support (dessus des fondations à sous-face du radier de cuve)",
+              "L = H - t_b + d_f - t_f", {"H": h, "t_b": t_b, "d_f": depth, "t_f": t_f},
+              lambda H, t_b, d_f, t_f: H - t_b + d_f - t_f, "m")  # fmt: skip
+    rec("GEO.COL.L", "5.1", "Longueur d'un poteau (pied à haut du portique, selon son axe)",
+        "L_c = (z_t - z_b) * sqrt(1 + f^2)", {"z_t": z_t, "z_b": z_b, "f": batter},
+        lambda z_t, z_b, f: (z_t - z_b) * math.sqrt(1 + f**2), "m")  # fmt: skip
+    z_rings = [
+        rec(f"GEO.COL.z_ring{j}", "5.1", f"Niveau de la ceinture {j}",
+            "z_j = z_b + j * (z_t - z_b) / (k + 1)", {"z_b": z_b, "j": j, "z_t": z_t, "k": k},
+            lambda z_b, j, z_t, k: z_b + j * (z_t - z_b) / (k + 1), "m",
+            note="rings at equal spacing between the column bases and the frame top")  # fmt: skip
+        for j in range(1, k + 1)
+    ]
+    b_key = "ring_width_m" if ring else "footing_b_m"
+    what = "Largeur du radier annulaire" if ring else "Côté des semelles carrées"
+    if inp.raft_d_m is None:
+        b_f = rec("GEO.COL.B", "5.1", f"{what} (valeur de départ, redimensionné en M6)",
+                  "B = B0", {"B0": fd[b_key]}, lambda B0: B0, "m", f"{src} foundation.{b_key}")  # fmt: skip
+    else:
+        b_f = rec("GEO.COL.B", "5.1", f"{what} (de M6)", "B = B_design",
+                  {"B_design": inp.raft_d_m}, lambda B_design: B_design, "m", "M6")  # fmt: skip
+    brace_h = cc["brace"]["h_m"] if inp.beam_h_m is None else inp.beam_h_m
+    radial_h = cc["radial"]["h_m"] if inp.beam_h_m is None else inp.beam_h_m
+    return {
+        "n": n, "f": batter, "k": k, "depth": depth, "t_f": t_f, "D": dc, "z_b": z_b,
+        "z_t": z_t, "r_t": r_t, "r_b": r_b, "L": l_s, "B": b_f, "z_rings": z_rings, "H": h,
+        "rb_b": rb_b, "rb_h": rb_h, "t_b": t_b, "ring": ring, "d_s": 2 * r_b + dc,
+        "fields": {
+            "n_columns": n, "columns_batter": batter, "column_d_m": dc, "r_top_m": r_t,
+            "r_base_m": r_b, "z_base_m": z_b, "z_frame_top_m": z_t, "bracing_z_m": z_rings,
+            "brace_b_m": cc["brace"]["b_m"], "brace_h_m": brace_h,
+            "radial_enabled": bool(cc["radial"]["enabled"]), "radial_b_m": cc["radial"]["b_m"],
+            "radial_h_m": radial_h, "ring_b_m": rb_b, "ring_h_m": rb_h, "column_foundation": kind,
+            "tie_b_m": fd["tie_beam"]["b_m"], "tie_h_m": fd["tie_beam"]["h_m"],
+        },
+    }  # fmt: skip
+
+
+def _columns_elements(add: Any, col: Mapping[str, Any], rec: Recorder, cc: Mapping[str, Any]) -> None:
+    """Elements of the staging (group 'shaft' = support) and of its foundation (note 5.2)."""
+    pi = math.pi
+    n, dc, f, z_b, h = col["n"], col["D"], col["f"], col["z_b"], col["H"]
+    fl = col["fields"]
+    z_c1 = h - col["rb_h"]  # columns stop under the ring beam under the tank
+    l_c = rec("GEO.COL.L_concrete", "5.2", "Longueur de béton d'un poteau (sous la ceinture sous cuve)",
+              "L = (H - h_rb - z_b) * sqrt(1 + f^2)", {"H": h, "h_rb": col["rb_h"], "z_b": z_b, "f": f},
+              lambda H, h_rb, z_b, f: (H - h_rb - z_b) * math.sqrt(1 + f**2), "m")  # fmt: skip
+    add("columns", "shaft", {"n": n, "D": dc, "L": l_c},
+        ("A = n * pi * D^2 / 4", {"n": n, "D": dc}, lambda n, D: n * pi * D**2 / 4),
+        l_c, z_b, z_c1, n * dc * cc["wind_exposed_ratio"])  # fmt: skip
+    bb, bh = fl["brace_b_m"], fl["brace_h_m"]
+    for j, zj in enumerate(col["z_rings"], start=1):
+        r_j = col["r_b"] - f * (zj - z_b)
+        lj = rec(f"GEO.COL.brace_L{j}", "5.2", f"Longueur nette des poutres de la ceinture {j}",
+                 "L_j = n * (2 * r_j * sin(pi / n) - D_c)", {"n": n, "r_j": r_j, "D_c": dc},
+                 lambda n, r_j, D_c: n * (2 * r_j * math.sin(pi / n) - D_c), "m",
+                 note="chords between the column faces")  # fmt: skip
+        add(f"bracing_{j}", "shaft", {"b": bb, "h": bh, "L": lj},
+            ("A = b * h", {"b": bb, "h": bh}, lambda b, h: b * h), lj, zj - bh / 2, zj + bh / 2,
+            2 * r_j + dc)  # fmt: skip
+    if fl["radial_enabled"]:
+        rb, rh = fl["radial_b_m"], fl["radial_h_m"]
+        lr = rec("GEO.COL.radial_L", "5.2", "Longueur des poutres radiales (centre à la ceinture sous cuve)",
+                 "L = n * (r_t - b_rb / 2)", {"n": n, "r_t": col["r_t"], "b_rb": col["rb_b"]},
+                 lambda n, r_t, b_rb: n * (r_t - b_rb / 2), "m")  # fmt: skip
+        z1 = h - col["t_b"]
+        add("radial_beams", "shaft", {"b": rb, "h": rh, "L": lr},
+            ("A = b * h", {"b": rb, "h": rh}, lambda b, h: b * h), lr, z1 - rh, z1, 0.0)  # fmt: skip
+    b_f, t_f, depth = col["B"], col["t_f"], col["depth"]
+    if col["ring"]:
+        add("ring_raft", "foundation", {"r": col["r_b"], "w": b_f, "t": t_f},
+            ("A = 2 * pi * r * w", {"r": col["r_b"], "w": b_f}, lambda r, w: 2 * pi * r * w),
+            t_f, -depth, z_b, 0.0)  # fmt: skip
+        return
+    add("footings", "foundation", {"n": n, "B": b_f, "t": t_f},
+        ("A = n * B^2", {"n": n, "B": b_f}, lambda n, B: n * B**2), t_f, -depth, z_b, 0.0)  # fmt: skip
+    tb, th = fl["tie_b_m"], fl["tie_h_m"]
+    lt = rec("GEO.COL.tie_L", "5.2", "Longueur nette des longrines (entre semelles)",
+             "L = n * max(2 * r_b * sin(pi / n) - B, 0)", {"n": n, "r_b": col["r_b"], "B": b_f},
+             lambda n, r_b, B: n * max(2 * r_b * math.sin(pi / n) - B, 0.0), "m")  # fmt: skip
+    if lt > 0:
+        add("tie_beams", "foundation", {"b": tb, "h": th, "L": lt},
+            ("A = b * h", {"b": tb, "h": th}, lambda b, h: b * h), lt, z_b, z_b + th, 0.0)  # fmt: skip

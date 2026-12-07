@@ -365,3 +365,10 @@ V6 FINISHED: E1-E8 GREEN.
   Order gemma4:12b, qwen3.5:4b, llama3, mistral: gemma4:12b and qwen3.5:4b not installed -> chosen **llama3** (coder models excluded, no :cloud model installed).
 - config/ai.yaml: provider ollama, ollama.url http://localhost:11434 (+ chat_path /api/chat), model llama3, temperature 0.1, json_output true (format = schema), timeout_s 120 (global), models_preference, cloud_models_allowed [] (« données envoyées hors du PC: démo uniquement »). Ollama down or bad answer -> rules + visible notice (existing path, now tested on the shipped config).
 - Tests never reach a real model: tests/conftest.py autouse fixture sets ai_layer.configured -> rules (tests that choose a provider override it). Former assertion « shipped provider = rules » replaced by test_shipped_provider_is_local_ollama_with_rules_fallback (local URL, no coder / :cloud model, fallback with notice).
+
+## N1: columns support
+- Status: GREEN (0 fix attempts) | Tests: 830 passed | Validation: PASS, 0 exact RED; ref_01-07 unchanged; ref_08 2 OK (columns_portal), 11 grey | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m (unchanged)
+- Files: m12_reservoir/{columns_frame,columns_design,columns_foundation}.py (new), config/columns.yaml (new), m2_geometry, m3_loads (Housner from frame K), m4_structure (NotImplementedError removed), m5_rc_design, design_loop (columns branch), models (4 fields, defaults from columns.yaml), config, validation_registry, ai_layer (column fields not listed as assumptions for a shaft), ui_data, app, ui_fr.yaml, tests/test_m12_columns.py
+- Portal (ref_08): V 25.02 kN/column (hand 25, +0.07 %), base M 50.16 kNm (hand 50, +0.32 %).
+- Demo tank on 6 vertical columns, 3 rings, footings: loop converged, 128 checks, 0 fail; K 5555 kN/m, T_full 1.23 s (PyNite modal equal); column N 782 kN, M 97.7 kNm, 7 HA12; P-Delta ~1.02; windward column -27.7 kN (ACC2 empty) held by footing + soil.
+- OPEN (engineer): rigid deck = ring/radial beams ×100 stiffness, fixed bases, no wind shielding; buckling k 0.7; tie force max(N/12, 20 kN), uplift FS 1.0: all DEMO. pipeline.py still 501 for columns (note, plans, Studio: later steps).

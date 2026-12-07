@@ -298,7 +298,12 @@ def parse_with(provider: str, text: str, *args: Any) -> ParsedRequest:
     if not found:
         raise AiError([texts["errors"]["nothing_found"], *warnings], 422)
 
-    assumptions = [name for name in demo if name not in found]
+    # the column geometry is no assumption when the text says the support is not on columns
+    no_columns = found.get("support_type", "columns") != "columns"
+    column_fields = set(load_config("columns")["project_defaults"])  # ProjectInput, columns only
+    assumptions = [
+        name for name in demo if name not in found and not (no_columns and name in column_fields)
+    ]
     try:
         project = ProjectInput(**{**demo, **found})
     except ValidationError as exc:

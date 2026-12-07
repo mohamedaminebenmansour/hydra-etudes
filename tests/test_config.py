@@ -10,7 +10,12 @@ def _fresh_cache():
     config.clear_cache()
 
 
-ALL_NAMES = config.CONFIG_NAMES + config.NETWORK_CONFIG_NAMES + config.AEP_CONFIG_NAMES
+ALL_NAMES = (
+    config.CONFIG_NAMES
+    + config.NETWORK_CONFIG_NAMES
+    + config.AEP_CONFIG_NAMES
+    + config.RESERVOIR_CONFIG_NAMES
+)
 
 
 @pytest.mark.parametrize("name", ALL_NAMES)

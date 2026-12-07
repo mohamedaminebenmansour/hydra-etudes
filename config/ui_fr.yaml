@@ -18,6 +18,12 @@ demo_project:                  # default values of the form
   wind_q_kpa: 0.7
   seismic_ag_g: 0.10           # DEMO – to confirm by engineer (moderate seismic zone)
   soil_class: B
+  # support on columns only (the shaft ignores them): same values as config/columns.yaml
+  # project_defaults (tests/test_m12_columns.py checks it)
+  n_columns: 6
+  columns_batter: 0.0
+  bracing_levels: 3
+  column_foundation: footings
 
 fields:                        # ProjectInput field -> form label
   project_name: "Nom du projet"
@@ -32,6 +38,10 @@ fields:                        # ProjectInput field -> form label
   wind_q_kpa: "Pression de vent (kPa)"
   seismic_ag_g: "Accélération sismique (fraction de g)"
   soil_class: "Classe de sol (EN 1998-1)"
+  n_columns: "Nombre de poteaux"
+  columns_batter: "Fruit des poteaux (horizontal / vertical)"
+  bracing_levels: "Nombre de niveaux de ceintures"
+  column_foundation: "Fondation des poteaux"
 
 # Studio inspector: inputs of the calculation steps typed by the user
 # [regex on the step id, symbol in the formula, ProjectInput field]
@@ -52,7 +62,11 @@ project_symbols:
 
 support_types:
   shaft: "Fût en béton armé"
-  columns: "Poteaux (prévu en v2)"
+  columns: "Poteaux et ceintures (moteur seul)"
+
+column_foundations:
+  footings: "Semelles isolées et longrines"
+  ring_raft: "Radier annulaire"
 
 errors:                        # pydantic error type -> message
   greater_than: "doit être supérieur à {gt}"
@@ -62,12 +76,14 @@ errors:                        # pydantic error type -> message
   missing: "est obligatoire"
   extra_forbidden: "champ inconnu"
   input_limit: "doit être entre {low} et {high} dans ce prototype"
+  columns_count: "doit être l'une des valeurs {allowed}"
+  columns_limit: "doit être au plus {high}"
   finite_number: "doit être un nombre fini"
   string_pattern_mismatch: "est vide ou contient des caractères non imprimables"
   default: "valeur non valide"
 
 run_errors:                    # the study stopped (ui_data.run_error)
-  columns: "Le support sur poteaux n'est pas encore calculé. Choisissez le fût."
+  columns: "Le support sur poteaux est calculé par le moteur, mais l'étude complète (note, plans, Studio) n'est pas encore disponible pour les poteaux. Choisissez le fût."
   file_open: "Le fichier {name} est ouvert dans un autre programme. Fermez-le, puis relancez l'étude."
   epanet: "EPANET ne peut pas simuler le réseau avec ces données. Vérifiez la cote du terrain, la cote de l'usager critique et la population."
   default: "L'étude n'a pas abouti avec ces données. Modifiez-les, puis relancez le calcul."
@@ -91,7 +107,7 @@ ai:                            # text box "Décrivez votre projet" (ai_layer.py)
     sol à 2 bars, sismicité moyenne, vent 0,7 kPa.
   warnings:
     one_level: "Une seule des deux cotes (terrain, usager critique) est dans le texte, l'autre est celle de la démonstration. Vérifiez qu'elles vont ensemble."
-    columns: "Le support sur poteaux n'est pas encore calculé : choisissez le fût dans le formulaire avant de lancer l'étude."
+    columns: "Le support sur poteaux est calculé par le moteur, mais l'étude complète (note, plans, Studio) n'est pas encore disponible pour les poteaux : choisissez le fût dans le formulaire avant de lancer l'étude."
     ambiguous: "Plusieurs valeurs, ou une fourchette, dans le texte pour : {fields}. La valeur de démonstration est proposée à la place."
     seismic_words: "« {words} » est traduit par une accélération de {value} g : valeur DEMO, à confirmer par l'ingénieur."
   errors:                      # also the reason shown when the rules replace a provider

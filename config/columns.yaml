@@ -1,0 +1,100 @@
+# =====================================================================
+# columns.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Elevated tank on columns + bracing rings (spec_M12_nouveau_reservoir §1.1, step N1).
+# Geometry defaults of the project (ProjectInput), frame model (PyNite), RC design of the
+# columns and beams, footings / ring raft. SI units; the unit is in each key's suffix.
+# The tank itself (roof, wall, bottom slab, ring beams) keeps geometry.yaml and rc_design.yaml.
+# =====================================================================
+meta:
+  status: DEMO
+
+# ---------------------------------------------------------------------
+# Project defaults (ProjectInput fields, used only when support_type = columns)
+# ---------------------------------------------------------------------
+project_defaults:
+  n_columns: 6                 # DEMO – to confirm by engineer (4, 6 or 8 columns on a circle)
+  columns_batter: 0.0          # DEMO – to confirm by engineer (horizontal / vertical; 0 = vertical)
+  bracing_levels: 3            # DEMO – to confirm by engineer (bracing ring levels between base and top)
+  column_foundation: footings  # DEMO – to confirm by engineer (footings + tie beams | ring_raft)
+n_columns_allowed: [4, 6, 8]   # spec_M12 §1.1 (even counts: the frame is symmetric)
+batter_max: 0.20               # DEMO – to confirm by engineer (largest batter accepted)
+bracing_levels_max: 8
+
+# ---------------------------------------------------------------------
+# Geometry (start values; the design loop increases column_d_m and beam_h_m)
+# ---------------------------------------------------------------------
+column_d_m: 0.50               # DEMO – to confirm by engineer (circular columns, start diameter)
+brace: {b_m: 0.30, h_m: 0.50}  # DEMO – to confirm by engineer (bracing ring beams)
+radial: {enabled: true, b_m: 0.30, h_m: 0.50}   # DEMO – to confirm by engineer (radial beams under the slab)
+# columns sit under the axis of the bottom ring beam of the tank (geometry.yaml bottom_ring_beam):
+# r_top = R_int + b_rb / 2; the bottom ring beam is the ring beam under the tank.
+
+# ---------------------------------------------------------------------
+# Frame model (PyNite 3D)
+# ---------------------------------------------------------------------
+base_fixity: fixed             # DEMO – to confirm by engineer (fixed | pinned column bases)
+# the tank is a rigid diaphragm: the ring beam under the tank and the radial beams get
+# E x factor in the model (their design forces still come from this model)
+top_rigidity_factor: 100.0     # DEMO – to confirm by engineer
+wind_exposed_ratio: 1.0        # DEMO – to confirm by engineer (share of the column widths exposed; 1 = no shielding)
+lateral_unit_load_kn: 1000.0   # load at the tank node used to compute the lateral stiffness K = F / dx
+statics_tolerance_pct: 1.0     # sum of the frame reactions vs M3 take-down / wind / seismic
+drift_limit_ratio: 500         # DEMO – to confirm by engineer (panel drift under ELS wind <= h / ratio)
+theta_max: 0.10                # EC8-1 4.4.2.2: P-Delta sensitivity theta = P d / (V h) <= 0.10
+soft_storey_ratio: 0.70        # DEMO – to confirm by engineer (lowest panel stiffness >= ratio x panel above, EC8-1 4.2.3.3 / no soft storey)
+portal_check: {radius_m: 3.0, column_d_m: 0.40}   # hand portal of ref_08 (frame section and plan size)
+
+# ---------------------------------------------------------------------
+# RC design of the columns (BAEL 91, circular section, N + biaxial M)
+# ---------------------------------------------------------------------
+column_design:
+  buckling_k: 0.7              # DEMO – to confirm by engineer (lf = k x panel length between rings, BAEL B.8.3,31)
+  slenderness_max: 70.0        # BAEL A.8.4 / A.4.4: lambda = lf / i <= 70
+  ea_min_m: 0.02               # BAEL A.4.3,5: additional eccentricity ea = max(2 cm, L / 250)
+  ea_ratio: 250.0
+  e2_k: 3.0                    # BAEL A.4.3,5: e2 = 3 lf^2 (2 + alpha phi) / (10^4 h)
+  e2_div: 10000.0
+  e2_alpha: 0.5                # DEMO – to confirm by engineer (alpha = M_G / (M_G + M_Q))
+  e2_phi: 2.0                  # BAEL: creep ratio phi = 2
+  min_steel_per_m_perimeter_m2: 0.0004   # BAEL A.8.1,21: 4 cm2 per metre of perimeter
+  min_steel_ratio: 0.002       # BAEL A.8.1,21: 0.2 % of the section
+  max_steel_ratio: 0.05        # BAEL A.8.1,21: 5 % of the section
+  min_bars: 6                  # circular column: at least 6 bars
+  min_bar_mm: 12
+  max_bar_spacing_m: 0.30      # DEMO – to confirm by engineer (BAEL A.8.1,22: c <= min(a + 10 cm, 40 cm))
+  d_ratio: 0.9                 # shear: d = 0.9 D, b0 = D
+  integration: {n_r: 6}        # fibres in the radius (angles: rc_design.yaml shaft_integration)
+  hoops: {bar_mm: 8, spacing_k_phi: 15, spacing_max_m: 0.40}   # BAEL A.8.1,3: s_t <= min(15 phi_l, 40 cm, a + 10 cm)
+
+beam_design:
+  min_bars_per_face: 3
+  min_bar_spacing_m: 0.04      # DEMO – to confirm by engineer (clear spacing of the bars of one face)
+  stirrup_ratio: 0.002         # DEMO – to confirm by engineer (stirrup steel volume / beam volume, steel weight only)
+  # accidental combinations: moments scaled by fsu / fsu_acc (design with the durable strengths)
+
+# ---------------------------------------------------------------------
+# Foundations of the columns
+# ---------------------------------------------------------------------
+foundation:
+  depth_m: 2.0                 # DEMO – to confirm by engineer (underside of the footings below ground)
+  footing_b_m: 1.50            # DEMO – to confirm by engineer (start side of the square footings, resized)
+  footing_thickness_m: 0.60    # DEMO – to confirm by engineer
+  ring_width_m: 1.50           # DEMO – to confirm by engineer (start width of the ring raft, resized)
+  ring_thickness_m: 0.60       # DEMO – to confirm by engineer
+  step_m: 0.25                 # size increased by this step until every combination passes
+  max_iterations: 60
+  core_ratio:                  # square footing: e_x / B + e_z / B <= ratio (1/6 = no uplift)
+    ELS: 0.166667
+    ELU: 0.166667
+    ACC: 0.25                  # DEMO – to confirm by engineer (partial uplift under earthquake)
+  rigid_ratio: 0.25            # BAEL bielles: d >= (B - b) / 4 (rigid footing)
+  bielles_k: 8.0               # BAEL bielles: As = N' (B - b) / (k d fsu)
+  tie_beam: {b_m: 0.30, h_m: 0.50}   # DEMO – to confirm by engineer (longrines between footings)
+  tie_alpha: 12.0              # DEMO – to confirm by engineer (tie force F = max(N_max / alpha, F_min), RPA 99 10.1.1 practice)
+  tie_force_min_kn: 20.0       # DEMO – to confirm by engineer
+  fs_uplift: 1.0               # DEMO – to confirm by engineer (weight of footing + soil >= fs x column tension)
+
+# design loop steps (same use as rc_design.yaml design_loop.steps)
+design_loop_steps:
+  column_d_m: 0.05
+  beam_h_m: 0.05

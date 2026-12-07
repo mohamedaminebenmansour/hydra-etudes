@@ -791,6 +791,30 @@ _PN_NOTE = (
 
 
 # --------------------------------------------------------------------------- #
+# M12 new reservoir (ref_08)
+# --------------------------------------------------------------------------- #
+
+
+def m12_columns_portal_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Hand portal: n vertical columns, rigid ring at the top, force H at the top (PyNite 3D frame
+    of the columns support, spec_M12 §1.1). Plan radius and column section: columns.yaml
+    portal_check (they do not change the hand values)."""
+    known = {"n_columns", "height_m", "base", "top", "H_top_kN", "vertical"}
+    _reject_unknown(inputs, known, "m12_reservoir.columns_frame")
+    from hydra_etudes.m12_reservoir import columns_frame
+
+    out, _ = columns_frame.portal(
+        int(inputs["n_columns"]),
+        float(inputs["height_m"]),
+        float(inputs["H_top_kN"]),
+        base=str(inputs.get("base", "fixed")),
+        top=str(inputs.get("top", "rigid_ring")),
+        vertical=bool(inputs.get("vertical", True)),
+    )
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
@@ -818,6 +842,11 @@ REGISTRY: dict[str, Adapter | None] = {
     "m11_etude_aep.network": m11_network_adapter,
     "m11_etude_aep.water_hammer": m11_water_hammer_adapter,
     "m11_etude_aep.quantities": m11_quantities_adapter,
+    "m12_reservoir.columns_frame": m12_columns_portal_adapter,
+    "m12_reservoir.ground_hoop": None,  # V7 step N2
+    "m12_reservoir.uplift": None,  # V7 step N2
+    "m12_reservoir.optimise": None,  # V7 step N6
+    "m12_reservoir.llm_guard": None,  # V7 step N7
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

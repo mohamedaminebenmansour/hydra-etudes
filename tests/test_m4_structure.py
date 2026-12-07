@@ -209,7 +209,9 @@ def test_no_seismic(geo):
 
 
 def test_support_types(geo, loads):
-    with pytest.raises(NotImplementedError, match="columns support: v2"):
+    # V7 step N1: columns are calculated (was NotImplementedError "columns support: v2"), on the
+    # columns geometry of M2 only (tests/test_m12_columns.py)
+    with pytest.raises(ValueError, match="support_type='columns'"):
         m4.analyze_support(geo, loads, "columns")
     with pytest.raises(ValueError):
         m4.analyze_support(geo, loads, "tripod")  # type: ignore[arg-type]

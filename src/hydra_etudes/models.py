@@ -20,6 +20,11 @@ from hydra_etudes.trace import Trace
 
 SupportType = Literal["shaft", "columns"]
 SoilClass = Literal["A", "B", "C", "D", "E"]  # EN 1998-1 ground types
+ColumnFoundation = Literal["footings", "ring_raft"]
+
+
+def _column_default(name: str) -> Any:
+    return load_config("columns")["project_defaults"][name]
 
 
 PRINTABLE_NAME = r"^[^\x00-\x1f\x7f]*[^\s\x00-\x1f\x7f][^\x00-\x1f\x7f]*$"
@@ -43,6 +48,41 @@ class ProjectInput(BaseModel):
     wind_q_kpa: float = Field(gt=0, description="Peak velocity pressure [kPa].")
     seismic_ag_g: float = Field(ge=0, description="Design ground acceleration [fraction of g].")
     soil_class: SoilClass
+    # Columns support only (spec_M12 §1.1); the shaft ignores them. Defaults: config/columns.yaml.
+    n_columns: int = Field(
+        default_factory=lambda: _column_default("n_columns"),
+        description="Number of columns on a circle (4, 6 or 8) [-].",
+    )
+    columns_batter: float = Field(
+        default_factory=lambda: _column_default("columns_batter"),
+        ge=0,
+        description="Batter of the columns, horizontal / vertical (0 = vertical) [-].",
+    )
+    bracing_levels: int = Field(
+        default_factory=lambda: _column_default("bracing_levels"),
+        ge=0,
+        description="Number of bracing ring levels between the base and the top [-].",
+    )
+    column_foundation: ColumnFoundation = Field(
+        default_factory=lambda: _column_default("column_foundation"),
+        description="Foundation of the columns: footings with tie beams, or one ring raft.",
+    )
+
+    @field_validator("n_columns", "columns_batter", "bracing_levels")
+    @classmethod
+    def _columns_geometry(cls, v: float, info: ValidationInfo) -> float:
+        """Limits of config/columns.yaml (allowed column counts, largest batter and levels)."""
+        c = load_config("columns")
+        if info.field_name == "n_columns":
+            if v not in c["n_columns_allowed"]:
+                raise PydanticCustomError(
+                    "columns_count", "must be one of {allowed}", {"allowed": c["n_columns_allowed"]}
+                )
+            return v
+        high = c["batter_max"] if info.field_name == "columns_batter" else c["bracing_levels_max"]
+        if v > high:
+            raise PydanticCustomError("columns_limit", "must be at most {high}", {"high": high})
+        return v
 
     @field_validator("population", "tank_volume_m3", "tower_height_m")
     @classmethod

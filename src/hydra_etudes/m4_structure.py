@@ -138,10 +138,17 @@ def analyze_support(
     cfgs: Mapping[str, Mapping[str, Any]] | None = None,
     fe: bool = True,
 ) -> tuple[StructureResult, list[CalcStep]]:
-    """Analyse the support. 'columns' (columns + bracing rings frame) is v2.
-    fe=False: statics only (fast; used inside the design loop)."""
+    """Analyse the support. 'columns' = columns + bracing rings frame (spec_M12 §1.1,
+    m12_reservoir.columns_frame; needs the ColumnsGeometry of M2 and the loads of M3 run with the
+    frame stiffness). fe=False: statics only (shaft) / linear frame only (columns), fast; used
+    inside the design loop."""
     if support_type == "columns":
-        raise NotImplementedError("columns support: v2")
+        from hydra_etudes.m2_geometry import ColumnsGeometry
+        from hydra_etudes.m12_reservoir import columns_frame
+
+        if not isinstance(geom, ColumnsGeometry):
+            raise ValueError("columns support: run M2 with support_type='columns' first")
+        return columns_frame.analyze_columns(geom, loads, cfgs=cfgs, fe_full=fe)
     if support_type != "shaft":
         raise ValueError(f"Unknown support type {support_type!r}")
     return _analyze_shaft(geom, loads, out_dir=out_dir, cfgs=cfgs or {}, fe=fe)
