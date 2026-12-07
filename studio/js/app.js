@@ -3,7 +3,7 @@
 import { getForm } from "./api.js";
 import { STATUS, duration, html, number } from "./format.js";
 import { initInspector } from "./inspector.js";
-import { onStudy, state } from "./state.js";
+import { onStudy, setReservoirScope, state } from "./state.js";
 import * as aepBelier from "./views/aepbelier.js";
 import * as aepBesoins from "./views/aepbesoins.js";
 import * as aepCarte from "./views/aepcarte.js";
@@ -27,6 +27,16 @@ import * as netHydraulics from "./views/nethydraulics.js";
 import * as netMap from "./views/netmap.js";
 import * as netProfile from "./views/netprofile.js";
 import * as netSynthesis from "./views/netsynthesis.js";
+import * as nrBesoin from "./views/nrbesoin.js";
+import * as nrComparaison from "./views/nrcomparaison.js";
+import * as nrLivrables from "./views/nrlivrables.js";
+import * as nrQuestions from "./views/nrquestions.js";
+import * as nrRetenue from "./views/nrretenue.js";
+import * as nrRevue from "./views/nrrevue.js";
+import * as nrRisques from "./views/nrrisques.js";
+import * as nrSensibilite from "./views/nrsensibilite.js";
+import * as nrTypes from "./views/nrtypes.js";
+import * as nrVariantes from "./views/nrvariantes.js";
 import * as overview from "./views/overview.js";
 import { initPresentation, start } from "./views/presentation.js";
 import * as project from "./views/project.js";
@@ -38,6 +48,8 @@ import * as validation from "./views/validation.js";
 // profiles, independent of the study of the tank: step ids whose checks are summed up (empty: no check).
 // `etude` = a view of an AEP study (config/etude_aep.yaml `projects`), independent of the tank too; `study` = step ids
 // of the whole study (GET /api/etude/<name>/study) whose checks are summed up (empty: no check), else the network's
+// `reservoir` = a view of a new reservoir study (outputs/nouveau-reservoir-<name>/, GET /api/reservoir/<name>/study);
+// `checks` = step ids of that study whose checks are summed up (none: no count)
 const ROUTES = [
   { path: "projet", name: "Projet", view: project },
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
@@ -66,6 +78,16 @@ const ROUTES = [
   { path: "etude-chaamba-belier", name: "Coup de bélier", title: "Coup de bélier du refoulement", view: aepBelier, etude: "chaamba", study: ["M11.WH."] },
   { path: "etude-chaamba-quantites", name: "Quantités", view: aepQuantites, etude: "chaamba", study: ["M11.QTY.", "M11.PRJ.RESEAU."] },
   { path: "etude-chaamba-comparaison", name: "Comparaison avec l'étude", title: "Comparaison avec l'étude réelle", view: aepComparaison, etude: "chaamba", study: [] },
+  { path: "nouveau-reservoir-questions", name: "Questions", view: nrQuestions, reservoir: true, group: "Nouveau réservoir" },
+  { path: "nouveau-reservoir-besoin", name: "Besoin & niveaux", view: nrBesoin, reservoir: true, checks: ["M12.NEED.", "M1.", "M11.RES."] },
+  { path: "nouveau-reservoir-types", name: "Types possibles", view: nrTypes, reservoir: true },
+  { path: "nouveau-reservoir-variantes", name: "Variantes", view: nrVariantes, reservoir: true, checks: ["M12.OPT."] },
+  { path: "nouveau-reservoir-comparaison", name: "Comparaison", title: "Comparaison des 3 finalistes", view: nrComparaison, reservoir: true },
+  { path: "nouveau-reservoir-retenue", name: "Variante retenue", view: nrRetenue, reservoir: true, checks: ["M2.", "M3.", "M4.", "M5.", "M6."] },
+  { path: "nouveau-reservoir-sensibilite", name: "Sensibilité", view: nrSensibilite, reservoir: true, checks: ["M12.SENS."] },
+  { path: "nouveau-reservoir-risques", name: "Risques & durabilité", view: nrRisques, reservoir: true, checks: ["M12.DUR."] },
+  { path: "nouveau-reservoir-revue", name: "Revue ingénieur", view: nrRevue, reservoir: true },
+  { path: "nouveau-reservoir-livrables", name: "Livrables", title: "Livrables du nouveau réservoir", view: nrLivrables, reservoir: true },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -74,6 +96,13 @@ let leave = null; // cleanup of the current view
 let current = null;
 
 function stepStatus(route) {
+  if (route.reservoir) {
+    const checks = route.checks && state.reservoir
+      ? Object.values(state.reservoir.steps).filter((s) => s.check && route.checks.some((p) => s.id.startsWith(p))) : [];
+    if (!checks.length) return null;
+    const ok = checks.filter((s) => s.check.ok).length;
+    return { status: ok < checks.length ? "error" : "ok", count: `${ok}/${checks.length}` };
+  }
   if (route.study) {
     const checks = state.etudeStudy?.meta.project === route.etude
       ? Object.values(state.etudeStudy.steps).filter((s) => s.check && route.study.some((p) => s.id.startsWith(p))) : [];
@@ -141,7 +170,8 @@ function navigate() {
   document.title = `${route.title ?? route.name} – Hydra Studio`;
   drawStepper();
   main.className = `view-${route.path}`;
-  if (route.view !== project && !route.network && !route.etude && !state.study) {
+  setReservoirScope(Boolean(route.reservoir));
+  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !state.study) {
     main.innerHTML = html`
       <h1 tabindex="-1">${route.title ?? route.name}</h1>
       <div class="card empty">

@@ -1,7 +1,8 @@
 // Presentation mode (spec_studio 6): a 3-minute story that opens the real views, one after the other, and
 // starts their own animations, then 1 minute on the pipe profile of the section Réseau and 1 minute on the Étude
-// Chaâmba (comparison with the real study, reservoir over 24 h, network, map). Every number of the captions comes from
-// the study, the profile or the AEP study.
+// Chaâmba (comparison with the real study, reservoir over 24 h, network, map), then 1 minute on the new reservoir
+// (need, variants, finalists, chosen variant in 3D, review). Every number of the captions comes from the study, the
+// profile, the AEP study or the stored results of the new reservoir (never a model).
 
 import { html, number, reducedMotion } from "../format.js";
 import { state } from "../state.js";
@@ -142,6 +143,25 @@ const SCENES = [
     } },
   { title: "Chaâmba : la carte", path: "etude-chaamba-carte", seconds: 10, frame: ".aep-body", etude: true,
     caption: () => etude(carteCaption) },
+  // Nouveau réservoir: captions from ui_fr.yaml reservoir.presentation (meta.presentation of the study). Stored results
+  // only: the assistant panel stays closed and no button that asks a model is clicked.
+  { title: "Nouveau réservoir : le besoin", path: "nouveau-reservoir-besoin", seconds: 10, frame: ".nr-body", reservoir: true,
+    caption: () => reservoir(besoinCaption) },
+  { title: "Nouveau réservoir : les variantes", path: "nouveau-reservoir-variantes", seconds: 14, frame: ".nr-variants-grid", reservoir: true,
+    caption: () => reservoir((d, R) => fill(R.variantes, { n: d.results.nombre.variantes, ok: d.results.nombre.conformes,
+      ko: d.results.nombre.rejetees })) },
+  { title: "Nouveau réservoir : les 3 finalistes", path: "nouveau-reservoir-comparaison", seconds: 12, frame: ".nr-body", reservoir: true,
+    caption: () => reservoir(comparaisonCaption),
+    run: (stage) => stage.at(6, () => stage.frame(".nr-paragraphs")) },
+  { title: "Nouveau réservoir : la variante retenue", path: "nouveau-reservoir-retenue", seconds: 14, frame: ".nr-chosen", reservoir: true,
+    caption: () => reservoir(retenueCaption),
+    run(stage) { // the elements one after the other, as with a click
+      const buttons = [...stage.main.querySelectorAll(".nr-element-list [data-element]")];
+      buttons.forEach((b, i) => stage.at(1 + (11 * i) / buttons.length, () => b.click()));
+    } },
+  { title: "Nouveau réservoir : la revue", path: "nouveau-reservoir-revue", seconds: 10, frame: ".nr-body", reservoir: true,
+    caption: () => reservoir((d, R) => fill(R.revue, { m: d.review.marges.length, d: d.review.valeurs_demo.length,
+      r: d.review.risques_regles.length })) },
   { title: "La validation", path: "validation", seconds: 12, frame: "h1",
     caption: ({ validation: v }) => `${v ? `Le moteur refait ${v.summary.length} calculs de référence connus, ${v.ok ? "sans écart bloquant"
       : "avec des écarts à corriger"}.` : "Le moteur refait des calculs de référence connus."} Cette étude reste un prototype : un
@@ -228,6 +248,43 @@ function carteCaption(d, P) {
   const st = coordinates(d);
   return st.kind === "none" ? fill(P.carte_none, { banner: st.title, area: d.meta.map.area?.label ?? "" })
     : fill(P.carte_placed, { banner: st.title });
+}
+
+/* The new reservoir study is read by its views; without results, the first scene shows the message of the view (the
+   command to type) and the next ones are skipped. */
+const FIRST_RESERVOIR = SCENES.findIndex((s) => s.reservoir);
+const reservoirState = { missing: false, message: "" };
+const reservoir = (write) => (state.reservoir ? write(state.reservoir, state.reservoir.meta.presentation)
+  : reservoirState.missing ? reservoirState.message : "…");
+const skippedReservoir = (i) => SCENES[i]?.reservoir && reservoirState.missing && i !== FIRST_RESERVOIR;
+
+function besoinCaption(d, R) {
+  const v = (id) => d.steps[id]?.value;
+  return fill(R.besoin, { pop: number(v("M1.POP.Pn")), v: number(v(`M12.NEED.V_u`)),
+    fire: number(d.steps[`M12.NEED.check_incendie`]?.check?.rhs) });
+}
+
+function comparaisonCaption(d, R) {
+  const best = d.results.finalistes[0];
+  return fill(R.comparaison, { cost: number(best?.cout_global, 0), currency: d.results.devise,
+    saving: number(d.results.comparaison_demo?.saving_pct, 1) });
+}
+
+function retenueCaption(d, R) {
+  const ids = [...new Set(d.elements.flatMap((e) => e.checks))];
+  const ok = ids.filter((id) => d.steps[id]?.check?.ok).length;
+  const best = d.results.finalistes[0];
+  return fill(R.retenue, { type: d.meta.types[best?.type] ?? best?.type ?? "–", D: number(d.geometry.D, 2), ok, n: ids.length });
+}
+
+/** Waits until the view has read the new reservoir study; false without results (the view says why). */
+async function reservoirReady(mine) {
+  while (stillHere(mine) && document.querySelector("#view .nr-body .loading")) {
+    await new Promise((resolve) => { setTimeout(resolve, TICK_MS); });
+  }
+  reservoirState.missing = !state.reservoir;
+  reservoirState.message = document.querySelector("#view .nr-body")?.textContent.trim().replace(/\s+/g, " ") ?? "";
+  return !reservoirState.missing;
 }
 
 /** Waits until the view has read the network or the study; false if it could not (the view says why, the caption
@@ -368,6 +425,16 @@ async function show(next) {
       return;
     }
   }
+  if (scene.reservoir) {
+    const ready = await reservoirReady(mine);
+    if (!stillHere(mine)) return;
+    frame(ready ? scene.frame : ".nr-body");
+    drawCaption();
+    if (!ready) {
+      mine.ready = true;
+      return;
+    }
+  }
   await scene.run?.(stageOf(mine));
   if (!stillHere(mine)) return;
   if (!canLeave()) { // the calculation failed: the form explains why
@@ -384,6 +451,7 @@ const skipped = (i) => SCENES[i]?.etude && etudeState.missing && i !== FIRST_ETU
 function go(step) {
   let next = index + step;
   while (skipped(next)) next += step;
+  while (skippedReservoir(next) || skipped(next)) next += step;
   if (next < 0 || next >= SCENES.length || (step > 0 && !canLeave())) return;
   show(next);
 }

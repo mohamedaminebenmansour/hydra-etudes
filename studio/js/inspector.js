@@ -82,7 +82,7 @@ const formula = (label, text) => html`
   <div class="formula" tabindex="0" role="group" aria-label="${label} : ${text}"><span data-formula="${text}"></span></div>`;
 
 function stepBody(step, highlight) {
-  const french = ["M10", "M11"].includes(moduleOf(step.id)); // the other modules write their notes in English
+  const french = ["M10", "M11", "M12"].includes(moduleOf(step.id)); // the other modules write their notes in English
   const converted = quantity(step.value, step.unit, step);
   const raw = `${number(step.value)} ${step.unit}`;
   const isText = typeof step.value === "string"; // the value repeats the sentence of the formula
@@ -136,7 +136,7 @@ function inputsBody(step, highlight) {
       const link = step.links[symbol];
       const source = state.steps.get(link);
       const open = source ? html`data-step-id="${link}"` : html`data-step-id="${step.id}" data-open-input="${symbol}"`;
-      const from = source ? title(source) : link ? state.form.fields[link.slice(PROJECT.length)] : "Valeur d'entrée";
+      const from = source ? title(source) : link ? state.form?.fields[link.slice(PROJECT.length)] : "Valeur d'entrée";
       return html`
         <li><button type="button" class="${symbol === highlight ? "highlight" : ""}" ${open}>
           <span data-symbol="${symbol}"></span>

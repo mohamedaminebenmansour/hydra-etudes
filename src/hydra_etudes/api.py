@@ -36,6 +36,7 @@ from hydra_etudes.m11_etude_aep.studio import (
     save_coordinates,
 )
 from hydra_etudes.m11_etude_aep.studio_study import study_contract
+from hydra_etudes.m12_reservoir import studio as reservoir_studio
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -132,6 +133,7 @@ def create_app(
     network_demo_dir: Path = DEMO_DIR,
     etude_root: Path = ETUDE_ROOT,
     dem_cache: Path | None = None,
+    reservoir_launch: Callable[[Path, Path, Path], Any] | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
     network = NetworkData(out_root, profiles_dir, network_demo_dir)
@@ -374,6 +376,45 @@ def create_app(
             raise NetworkError(415, [msgs["content_type"]])
         with dem_lock:
             return JSONResponse(elevation_contract(name, etude_root, dem_cache, allow_fetch=True))
+
+    # New reservoir (spec_M12 §4): `name` = a folder outputs/nouveau-reservoir-<x>/ holding results.json,
+    # `file` = one of the files listed in ui_fr.yaml reservoir.files. Read only, except « Relancer ».
+    runner = reservoir_studio.Runner(out_root, *([reservoir_launch] if reservoir_launch else []))
+
+    @app.get("/api/reservoir")
+    def get_reservoir_index() -> JSONResponse:
+        return JSONResponse(reservoir_studio.index_contract(out_root))
+
+    @app.get("/api/reservoir/run")
+    def get_reservoir_run() -> JSONResponse:
+        return JSONResponse(runner.status())
+
+    @app.post("/api/reservoir/run")
+    async def post_reservoir_run(request: Request) -> JSONResponse:
+        """Click « Relancer » or « Lancer l'étude »: the CLI `nouveau-reservoir` in another process
+        (demo input, a copy with the proposed change, or the confirmed answers). JSON only, like
+        nodes_xy: a form of another site cannot start a run."""
+        msgs = reservoir_studio.texts()["messages"]
+        if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            raise NetworkError(415, [msgs["content_type"]])
+        try:
+            body = json.loads(await request.body() or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            raise NetworkError(422, [msgs["body"]]) from None
+        return JSONResponse(runner.start(body))
+
+    @app.get("/api/reservoir/{name}/study")
+    def get_reservoir_study(name: str) -> JSONResponse:
+        """results.json + trace.json of the study, kept until a file of its folder changes."""
+        return JSONResponse(reservoir_studio.study_contract(name, out_root))
+
+    @app.get("/api/reservoir/{name}/files/{file}")
+    def get_reservoir_file(name: str, file: str) -> FileResponse:
+        return FileResponse(reservoir_studio.file_path(name, file, out_root), filename=file)
+
+    @app.get("/api/reservoir/{name}/preview/{file}")
+    def get_reservoir_preview(name: str, file: str) -> JSONResponse:
+        return preview_of(lambda: reservoir_studio.preview(name, file, out_root))
 
     # only pages of this computer: a web site cannot reach the API through its own domain name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

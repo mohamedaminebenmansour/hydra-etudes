@@ -87,6 +87,35 @@ export const checkEtudeElevation = (name) => request(`/api/etude/${encodeURIComp
   body: "{}",
 });
 
+/* Nouveau réservoir -------------------------------------------------------------------------- */
+
+const post = (path, body) => request(path, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+/** Studies of outputs/nouveau-reservoir-<name>/ on this computer; without any: messages + command. */
+export const getReservoirIndex = () => request("/api/reservoir");
+
+/** One study: results.json, steps of the chosen variant, elements of the 3D view, rules texts, files (kept by the
+ *  server until a file of its folder changes). */
+export const getReservoir = (name) => request(`/api/reservoir/${encodeURIComponent(name)}/study`);
+
+/** State of the background run started by « Relancer » (never started by a GET). */
+export const getReservoirRun = () => request("/api/reservoir/run");
+
+/** Explicit click « Relancer » / « Lancer l'étude »: {} = demo input, {base, changes} = proposed change, {project}. */
+export const startReservoirRun = (body) => post("/api/reservoir/run", body);
+
+/** Assistant (spec_M12_llm_gratuit): every answer names its provider and model (answered_by). */
+export const getAssistantStatus = () => request("/api/assistant/status");
+export const getAssistantQuestions = () => request("/api/assistant/questions");
+export const postIntake = (body) => post("/api/assistant/intake", body);
+export const askAssistant = (study, question) => post("/api/assistant/chat", { study, question });
+export const explainStudy = (study, kinds) => post("/api/assistant/explain", { study, kinds });
+export const reviewStudy = (study) => post("/api/assistant/review", { study });
+
 /** Full study JSON for the given ProjectInput. */
 export const runStudy = (project) => request("/api/study", {
   method: "POST",

@@ -748,3 +748,287 @@ etude_aep:                       # M11 Étude AEP (spec_M11), routes /api/etude/
     from_cache: "grille en cache"
     from_api: "grille téléchargée"
     no_value: "{n} nœud(s) sans valeur (hors de la grille ou cellule sans donnée)."
+
+reservoir:                       # V7 « Nouveau réservoir » in the Studio (spec_M12 §4, spec_M12_llm §5): routes /api/reservoir/..., studio/js/views/nr*.js
+  group: "Nouveau réservoir"
+  prototype: "PROTOTYPE – NE PAS UTILISER POUR LA CONSTRUCTION"
+  demo_input: "data/demo/nouveau_reservoir.yaml"                 # input of « Relancer » without change
+  inputs_folder: "nouveau-reservoir-entrees"                     # outputs/<this>/: inputs written by the Studio (confirmed questions, « what if »)
+  command: "python -m hydra_etudes nouveau-reservoir {path}"
+  messages:
+    none: "Aucune étude « nouveau réservoir » n'est calculée sur cet ordinateur (dossier outputs/nouveau-reservoir-<nom>/ absent)."
+    run_hint: "Lancez la commande ci-dessous dans un terminal (environ 4 min), puis rouvrez cette vue. Le bouton « Relancer » fait la même chose en arrière-plan, seulement si vous cliquez."
+    unknown: "Étude inconnue : {name}."
+    no_results: "Pas de résultats pour {name} : lancez d'abord la commande ci-dessous."
+    unreadable: "Les fichiers de {name} ne sont pas lisibles ({error}). Relancez la commande."
+    no_file: "Fichier introuvable dans cette étude."
+    no_preview: "Aucun aperçu pour ce type de fichier."
+    content_type: "Demande refusée : elle doit être envoyée en JSON (Content-Type: application/json)."
+    body: "Demande illisible : un objet JSON {\"project\"} ou {\"base\", \"changes\"} est attendu."
+    busy: "Un calcul est déjà en cours ({study}). Attendez sa fin."
+    invalid: "Données refusées : {error}"
+    started: "Calcul lancé en arrière-plan : {study} (environ 4 min). Les vues se mettent à jour à la fin."
+    running: "Calcul en cours : {study}, depuis {elapsed} s."
+    done: "Calcul terminé : {study}."
+    failed: "Le calcul de {study} s'est arrêté (code {code}). Dernières lignes du journal ci-dessous."
+    idle: "Aucun calcul en cours."
+    source_change: "proposition de l'assistant, confirmée par un clic sur « Relancer » dans le Studio"
+    source_intake: "dialogue « Questions » du Studio, confirmé par l'utilisateur"
+  modules:                       # module names in the inspector (« D'où vient ce chiffre ? »)
+    M1: "Hydraulique"
+    M2: "Géométrie"
+    M3: "Charges et séisme"
+    M4: "Structure"
+    M5: "Ferraillage"
+    M6: "Fondation"
+    M8: "Métré et coût"
+    M11: "Fonctionnement sur 24 h"
+    M12: "Nouveau réservoir"
+    LOOP: "Boucle de dimensionnement"
+  types: {shaft: "Sur tour (fût)", columns: "Sur poteaux + ceintures", ground: "Au sol", semi_buried: "Semi-enterré"}
+  common:                        # same keys as etude_aep.study.common (shared pieces of studio/js/views/aepstudy.js)
+    check_ok: "Conforme"
+    check_ko: "Non conforme"
+    checks_ok: "✔ Les {n} vérifications sont conformes"
+    checks_ko: "✘ {ko} vérification(s) non conforme(s) sur {n}"
+    no_checks: "Aucune vérification pour cette partie."
+    col_check: "Vérification"
+    col_value: "Valeur"
+    col_limit: "Limite"
+    col_verdict: "Verdict"
+    steps_count: "{n} étapes de calcul"
+    open_step: "Voir le détail"
+    study: "Étude affichée"
+    loading: "Lecture des résultats…"
+    run: "Relancer"
+    run_title: "Relancer le calcul de l'étude de démonstration en arrière-plan (environ 4 min). Rien n'est lancé sans ce clic."
+    copy: "Copier la commande"
+    tnd: "TND"
+    yes: "oui"
+    no: "non"
+    from_results: "Valeurs lues dans results.json et trace.json du dossier {folder}, calculé le {date}."
+  views:
+    questions:
+      title: "Questions"
+      lead: "Le dialogue de départ : décrivez le projet en quelques phrases, groupe par groupe. L'assistant lit les valeurs, vous les vérifiez dans le tableau. Rien n'est calculé avant votre confirmation."
+      group: "Groupe : {title}"
+      all_asked: "Toutes les questions ont été posées. Vérifiez le tableau puis confirmez."
+      answer_label: "Votre réponse (texte libre)"
+      answer_placeholder: "Exemple : 1 200 habitants, dotation 120 L/j, sol à 2 bars, nappe à 6 m."
+      read: "Lire la réponse"
+      skip: "Passer ce groupe"
+      restart: "Recommencer"
+      read_title: "Valeurs lues"
+      none_read: "Aucune valeur lue dans cette réponse."
+      rejected: "Valeurs non retenues"
+      warnings: "Remarques"
+      why: "Pourquoi cette question ?"
+      table_title: "Tableau de confirmation"
+      table_hint: "Une ligne par question. « DEMO » = valeur par défaut, à confirmer avec le maître d'ouvrage."
+      col_group: "Groupe"
+      col_question: "Question"
+      col_value: "Valeur"
+      col_origin: "Origine"
+      col_source: "Source"
+      assumptions: "Hypothèses retenues (valeurs DEMO par défaut)"
+      errors: "Données à corriger avant confirmation"
+      confirm: "Je confirme ces données"
+      download: "Télécharger reservoir_project.yaml"
+      launch: "Lancer l'étude avec ces données"
+      launch_hint: "Le calcul (environ 4 min) ne démarre qu'avec ce bouton. Sinon, enregistrez le fichier puis lancez :"
+      file_command: "python -m hydra_etudes nouveau-reservoir reservoir_project.yaml"
+      waiting: "Lecture de la réponse…"
+      waiting_hint: "Le modèle local peut prendre jusqu'à 1 min."
+      by: "Lu par {by}"
+      notice: "Remarque"
+      unit: "unité : {unit}"
+    besoin:
+      title: "Besoin & niveaux"
+      lead: "Le besoin en eau du village, le volume adopté, son fonctionnement sur 24 h, puis la cote du radier qui assure la pression au point critique. Chaque chiffre ouvre son calcul."
+      need: "Besoin et volume"
+      levels: "Niveaux"
+      day: "Fonctionnement sur 24 h"
+      checks: "Vérifications"
+      col_step: "Grandeur"
+      kpi_pop: "Population à l'horizon"
+      kpi_need: "Besoin du jour de pointe (avec pertes)"
+      kpi_volume: "Volume adopté"
+      kpi_volume_detail: "{n} cuve(s), besoin calculé {need} m³"
+      kpi_cr: "Cote du radier"
+      kpi_cr_detail: "{hs} m au-dessus du terrain"
+      kpi_vmin: "Volume minimal sur 24 h"
+      kpi_vmin_detail: "Réserve d'incendie jamais entamée"
+      line_volume: "Volume dans la cuve (m³)"
+      line_pump: "Pompage de l'heure (m³)"
+      line_use: "Consommation de l'heure (m³)"
+      hour: "Heure"
+      volume: "m³"
+    types:
+      title: "Types possibles"
+      lead: "Les quatre types de réservoir étudiés, faisables ou non sur ce site, et ceux retenus pour l'optimisation. Les raisons viennent des règles de config/reservoir_selection.yaml."
+      retained: "Retenu"
+      feasible: "Faisable, non retenu"
+      not_feasible: "Non faisable"
+      level: "Position du réservoir"
+    variantes:
+      title: "Variantes"
+      lead: "Chaque point est une variante calculée en entier (dimensionnement, vérifications, durabilité, coût). Vert : toutes les vérifications sont conformes ; rouge : au moins une ne l'est pas. Les points cerclés forment le front de Pareto."
+      x: "Plus petite marge structurelle (%)"
+      y: "Coût global sur {years} ({currency})"
+      y_short: "Coût global ({currency})"
+      ok: "Conforme"
+      ko: "Rejetée"
+      pareto: "Front de Pareto"
+      filter_type: "Type"
+      filter_status: "Statut"
+      filter_check: "Vérification en échec"
+      all: "Tous"
+      count: "{n} variantes affichées sur {total}"
+      summary: "{n} variantes calculées : {ok} conformes, {ko} rejetées. Classement par {rank}."
+      rank_names: {lifecycle_cost: "coût global (premier établissement + entretien)", first_cost: "coût de premier établissement"}
+      col_rank: "Rang"
+      col_type: "Type"
+      col_first: "Premier établissement"
+      col_life: "Coût global"
+      col_margin: "Marge min."
+      col_status: "Statut"
+      col_failing: "Vérifications en échec"
+      detail: "Variante sélectionnée"
+      click: "Cliquer sur un point ou une ligne pour voir la variante."
+      shown_rows: "Les {n} premières lignes du filtre sont listées."
+    comparaison:
+      title: "Comparaison"
+      lead: "Les trois finalistes côte à côte, puis la conception de démonstration aux mêmes prix. Les montants sont des prix DEMO (config/costs.yaml) : à remplacer par un bordereau réel."
+      finalist: "Finaliste {n}"
+      rows:
+        type: "Type"
+        rank: "Rang au classement"
+        first: "Premier établissement"
+        life: "Coût global"
+        per_m3: "Coût par m³"
+        margin: "Plus petite marge"
+        margin_check: "Vérification la plus juste"
+        D: "Diamètre intérieur"
+        Hw: "Hauteur d'eau"
+        concrete: "Béton"
+        steel: "Acier"
+      params: "Paramètres de la variante"
+      dims: "Dimensions finales"
+      demo: "Conception de démonstration (mêmes prix)"
+      demo_ok: "conforme"
+      demo_ko: "non conforme : {reason}"
+      saving: "La variante retenue coûte {pct} % de moins que la conception de démonstration."
+      cheapest: "Moins chère conforme par type"
+      paragraphs: "Explication (règles intégrées, sans IA)"
+    retenue:
+      title: "Variante retenue"
+      lead: "La variante classée première, en 3D. Cliquer sur un élément (ou sur son nom) pour voir ses vérifications ; chaque valeur ouvre son calcul."
+      elements: "Éléments"
+      element_checks: "Vérifications de l'élément : {name}"
+      pick: "Choisissez un élément sur la vue 3D ou dans la liste."
+      others: "Autres vérifications de la variante"
+      kpi_type: "Type"
+      kpi_cost: "Coût global"
+      kpi_D: "Diamètre intérieur"
+      kpi_H: "Hauteur sous cuve"
+      no_3d: "La vue 3D ne peut pas s'afficher (connexion internet ou carte graphique). La liste des éléments reste disponible."
+      loading_3d: "Chargement de la vue 3D…"
+      tools: {left: "Tourner à gauche", right: "Tourner à droite", spin: "Rotation automatique", home: "Vue initiale"}
+      aria: "Vue 3D de la variante retenue, {type} : cuve de {D} m de diamètre intérieur. Flèches du clavier pour tourner."
+      none: "Aucune variante conforme : pas de variante retenue à dessiner."
+    sensibilite:
+      title: "Sensibilité"
+      lead: "Les dimensions finales des trois finalistes sont vérifiées à nouveau avec une donnée moins favorable (sol, séisme, vent) ou d'autres prix. Rien n'est extrapolé : chaque cas est un calcul du moteur."
+      col_case: "Cas"
+      col_ok: "Vérifié"
+      col_change: "Variation du coût"
+      col_raft: "Radier nécessaire / construit"
+      col_note: "Remarque"
+      chart: "Variation du coût global par cas (%)"
+    risques:
+      title: "Risques & durabilité"
+      lead: "Les vérifications de durabilité (enrobages, toiture, trop-plein, vidange, ventilation, ceintures) de la variante retenue, les règles appliquées sans calcul, et les motifs de rejet des autres variantes."
+      checks: "Vérifications de durabilité"
+      rules: "Règles appliquées (sans calcul)"
+      rejects: "Motifs de rejet des variantes (première vérification en échec)"
+      failing: "Vérifications en échec, toutes variantes"
+      col_reason: "Vérification"
+      col_count: "Variantes"
+    revue:
+      title: "Revue ingénieur"
+      lead: "Ce qu'un ingénieur doit contrôler avant tout usage : les marges les plus faibles, les valeurs DEMO, les risques couverts par une règle seulement, et les questions au maître d'ouvrage."
+      margins: "Marges les plus faibles (variante retenue)"
+      col_margin: "Marge"
+      demo: "Valeurs DEMO à confirmer"
+      risks: "Risques couverts par une règle seulement"
+      questions: "Questions au maître d'ouvrage"
+      paragraph: "Synthèse"
+      ask_ai: "Rédiger la synthèse avec l'assistant IA"
+    livrables:
+      title: "Livrables"
+      lead: "Les fichiers écrits par le moteur pour cette étude. Prototype : aucun de ces documents ne doit servir à construire ni à commander."
+      preview: "Aperçu"
+      download: "Télécharger"
+      docx_hint: "Aperçu du texte du document Word (titres, paragraphes, tableaux). La mise en page et les figures sont dans le fichier."
+  files:                         # files of outputs/nouveau-reservoir-<nom>/ served to the Studio, in this order
+    - {key: note, name: note_reservoir.docx, label: "Note de justification (.docx)", content: "Présentation, choix du type, comparaison, sensibilité, durabilité, puis chaque étape de calcul."}
+    - {key: workbook, name: annexes_reservoir.xlsx, label: "Annexes (.xlsx)", content: "Variantes, classement, BOQ, estimation, cycle de vie, sensibilité, valeurs à confirmer."}
+    - {key: drawing, name: plan_variante.dxf, label: "Plan de la variante retenue (.dxf)", content: "Coupe et vue en plan, schématique (pas d'armatures pour les poteaux et le sol)."}
+    - {key: review, name: fiche_revue.docx, label: "Fiche de revue (.docx)", content: "Une page pour l'ingénieur : marges, valeurs DEMO, risques, questions."}
+    - {key: results, name: results.json, label: "Résultats (.json)", content: "Classement, Pareto, finalistes, sensibilité, toutes les variantes."}
+    - {key: ranking, name: ranking.csv, label: "Classement (.csv)", content: "Les variantes conformes par coût, séparateur « ; »."}
+    - {key: trace, name: trace.json, label: "Trace de calcul (.json)", content: "Chaque étape de l'étude préliminaire et de la variante retenue."}
+  # M2 element of the chosen variant -> label, shape of the 3D view (drawing only) and its checks (step id prefixes; {i} = number at the end of the element name)
+  elements:
+    roof: {label: "Couverture", shape: disc, checks: ["M5.ROOF.", "M12.DUR.ROOF."]}
+    top_ring_beam: {label: "Ceinture supérieure", shape: annulus, checks: ["M5.RING.top."]}
+    wall: {label: "Voile de la cuve", shape: annulus, checks: ["M5.WALL.", "M2.GEO.check_V", "M3.SEIS.check_freeboard", "M12.DUR.COVER.check_water", "M12.DUR.OVER.", "M12.DUR.DRAIN.", "M12.DUR.VENT."]}
+    partition: {label: "Voile de séparation", shape: partition, checks: ["M5.PART."]}
+    bottom_ring_beam: {label: "Ceinture inférieure", shape: annulus, checks: ["M5.RING.bottom."]}
+    bottom_slab: {label: "Dalle de fond", shape: disc, checks: ["M5.SLAB."]}
+    shaft: {label: "Fût", shape: shaft, checks: ["M5.SHAFT.", "M4.DISP.", "M4.FE.", "M4.MODAL."]}
+    columns: {label: "Poteaux", shape: columns, checks: ["M5.COL.", "M4.COL.", "M4.DISP.", "M4.FE.", "M4.MODAL.", "M12.DUR.COVER.check_other"]}
+    "bracing_{i}": {label: "Ceinture {i}", shape: ring, checks: ["M5.BEAM.brace_{i}.", "M12.DUR.COL.check_brace_{i}"]}
+    radial_beams: {label: "Ceinture sous cuve et poutres radiales", shape: radial, checks: ["M5.BEAM.ring.", "M5.BEAM.radial."]}
+    raft: {label: "Radier", shape: disc, checks: ["M6.SOIL.", "M6.STAB.", "M6.RAFT.", "M6.PUNCH.", "M6.UPLIFT.", "M12.DUR.COVER.check_foundation"]}
+    ring_raft: {label: "Radier annulaire", shape: ring_raft, checks: ["M6.RING.", "M6.SOIL.", "M6.STAB.", "M6.UPLIFT.", "M12.DUR.COVER.check_foundation"]}
+    footings: {label: "Semelles", shape: footings, checks: ["M6.FOOT.", "M6.SOIL.", "M6.STAB.", "M6.UPLIFT.", "M12.DUR.COVER.check_foundation"]}
+    tie_beams: {label: "Longrines", shape: ring, checks: ["M6.TIE."]}
+  # sidebar counts and view contents: step id prefixes (the views list these steps)
+  steps:
+    need: ["M12.NEED.", "M1.POP.", "M1.NEED.", "M1.PEAK.", "M1.CAP."]
+    levels: ["M12.LEV.", "M1.LEV."]
+    day: ["M11.RES."]
+    types: ["M12.TYPE."]
+    durability: ["M12.DUR."]
+    sensitivity: ["M12.SENS."]
+    optimiser: ["M12.OPT."]
+
+  assistant:                     # panel « Assistant » on every view of the group (POST /api/assistant/chat, /explain, /review)
+    title: "Assistant"
+    open: "Poser une question sur cette étude"
+    status: "Répond : {by}"
+    status_loading: "Lecture du fournisseur…"
+    placeholder: "Exemple : pourquoi ce type ? Et si le sol est à 1,5 bar ?"
+    ask: "Demander"
+    explain: "Expliquer le choix"
+    examples: ["Pourquoi ce type de réservoir ?", "Quels sont les risques ?", "Et si le sol est à 1,5 bar ?"]
+    waiting: "L'assistant prépare sa réponse…"
+    waiting_hint: "Le modèle local peut prendre jusqu'à 1 min."
+    by: "Répondu par {by}"
+    seconds: "en {s} s"
+    notice: "Remarque"
+    proposal: "Modification proposée (aucun résultat n'est calculé par l'assistant)"
+    col_question: "Donnée"
+    col_current: "Actuelle"
+    col_proposed: "Proposée"
+    run_hint: "« Relancer » écrit une copie des données avec cette modification puis lance le moteur (environ 4 min). Rien ne part sans ce clic."
+    rejected: "Nombres écartés par le contrôle (absents des résultats) : {numbers}"
+    you: "Vous"
+    empty: "Écrivez d'abord une question."
+  presentation:                  # chapter « Nouveau réservoir » of the Présentation mode (stored results only, never a model)
+    besoin: "Pour {pop} habitants à l'horizon du projet, le moteur adopte une cuve de {v} m³ ; la réserve d'incendie de {fire} m³ n'est jamais entamée sur 24 h."
+    variantes: "{n} variantes calculées en entier : {ok} conformes, {ko} rejetées. La moins chère est sur la gauche du nuage, les points cerclés forment le front de Pareto."
+    comparaison: "Les trois finalistes côte à côte. La première coûte {cost} {currency} sur la durée de vie, {saving} % de moins que la conception de démonstration."
+    retenue: "La variante retenue : {type}, cuve de {D} m. Chaque élément ouvre ses vérifications : {ok} sur {n} sont conformes."
+    revue: "Avant tout usage, un ingénieur contrôle {m} marges faibles, {d} valeurs DEMO et {r} risques couverts par une règle seulement. Ce n'est qu'un prototype."
