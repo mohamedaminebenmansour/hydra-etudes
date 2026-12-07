@@ -50,6 +50,8 @@ REPLACED_BY_INPUT = {
     "seismic.default_soil_class",
     "wind.q10_normal_kpa",
 }
+# config blocks read only by the M12 workflow (new reservoir), not by the demo tank study
+NOT_IN_TANK_STUDY = ("costs.reservoir",)
 
 
 def to_contract(study: StudyResult, validation: Mapping[str, Any] | None = None) -> Json:
@@ -146,7 +148,7 @@ def demo_assumptions(study: StudyResult) -> list[Json]:
         for name in CONFIG_NAMES
         if name != "ui_fr"
         for d in demo_values(name)
-        if d["key"] not in REPLACED_BY_INPUT
+        if d["key"] not in REPLACED_BY_INPUT and not d["key"].startswith(NOT_IN_TANK_STUDY)
     ]
     inputs = study.inputs.model_dump(mode="json")
     for d in demo_values("ui_fr"):

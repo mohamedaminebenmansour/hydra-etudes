@@ -27,6 +27,10 @@ data/demo/nouveau_reservoir.yaml):
 - `need`: M1 need and capacity, adopted volume class, cells, M11 24 h simulation of the volume;
 - `levels`: M1 radier / overflow levels, critical node from an M11 network, ground types' margins;
 - `candidates`: feasible types with French reasons (config/reservoir_selection.yaml rules).
+Step N5 (§2), cost model (`cost.run(design, durability_result)`, `cost.run_project(p)`): M8
+quantities and cost (called) + formwork, earthworks, waterproofing, waterstop, equipment per DN,
+access, site %; life-cycle over N years; cost per m3; steel ratios vs typical ranges (remarks).
+Prices: costs.yaml `reservoir` (DEMO, TND). Called by the M12 workflow only.
 Every function returns (result, list[CalcStep]); coefficients in config/columns.yaml,
 config/ground_tank.yaml, config/durability.yaml, config/intake_reservoir.yaml and
 config/reservoir_selection.yaml.

@@ -11,3 +11,95 @@ currency: TND
 unit_prices:
   concrete_per_m3: 350.0       # DEMO: reinforced concrete C25/30, supplied and placed
   steel_per_kg: 4.5            # DEMO: HA bars, supplied, cut, bent and placed
+
+# =====================================================================
+# reservoir: cost model of a new reservoir (spec_M12_nouveau_reservoir §2, step N5).
+# Read by m12_reservoir.cost only (the M12 workflow); the demo shaft study keeps M8.COST with
+# unit_prices above, unchanged (these keys are not listed among its DEMO values). TND, SI units.
+# Every price: DEMO – to confirm with a real BPU (bordereau des prix unitaires).
+# =====================================================================
+reservoir:
+  # concrete class: surcharge on unit_prices.concrete_per_m3 (C25/30), key = fc28 [MPa]
+  concrete_class_extra_per_m3:   # DEMO – to confirm (BPU)
+    25: 0.0
+    30: 35.0
+    35: 70.0
+  # steel grade: surcharge on unit_prices.steel_per_kg (FeE400), key = fe [MPa]
+  steel_grade_extra_per_kg:      # DEMO – to confirm (BPU)
+    400: 0.0
+    500: 0.3
+  lean_concrete_per_m3: 220.0    # DEMO – to confirm: béton de propreté under the foundations
+  lean_concrete_thickness_m: 0.10  # DEMO – to confirm
+  formwork_flat_per_m2: 28.0     # DEMO – to confirm: coffrage plan (slabs, beams, footings)
+  formwork_curved_per_m2: 45.0   # DEMO – to confirm: coffrage courbe (walls, shaft, round columns, raft edge)
+  excavation_per_m3: 12.0        # DEMO – to confirm: fouilles en terrain meuble
+  backfill_per_m3: 9.0           # DEMO – to confirm: remblai compacté (excavated soil)
+  spoil_removal_per_m3: 8.0      # DEMO – to confirm: évacuation des déblais excédentaires
+  excavation_margin_m: 0.50      # DEMO – to confirm: working space around each foundation, vertical sides
+  roof_waterproofing_per_m2: 40.0      # DEMO – to confirm: étanchéité multicouche de la toiture
+  internal_coating_per_m2: 25.0        # DEMO – to confirm: enduit étanche intérieur (wall + floor wet faces)
+  buried_coating_per_m2: 15.0          # DEMO – to confirm: badigeon bitumineux, buried outer face of the wall
+  waterstop_per_m: 55.0                # DEMO – to confirm: joint waterstop PVC
+  # hydraulic set per pipe (puddle flange + valve + fittings), price of the smallest DN >= DN [mm]
+  equipment_set_per_DN:          # DEMO – to confirm (BPU)
+    60: 1500.0
+    100: 2000.0
+    150: 2800.0
+    200: 3800.0
+    300: 5500.0
+    400: 7500.0
+    600: 11000.0
+  # vertical / connecting pipe per m (ductile iron, laid), price of the smallest DN >= DN [mm]
+  pipe_per_m_per_DN:             # DEMO – to confirm (BPU)
+    60: 55.0
+    100: 75.0
+    150: 110.0
+    200: 150.0
+    300: 230.0
+    400: 330.0
+    600: 520.0
+  pipe_extra_length_m: 5.0       # DEMO – to confirm: per pipe, from the tank to the chamber at the foot
+  ladder_per_m: 180.0            # DEMO – to confirm: galvanised ladder (with cage outside)
+  hatch_each: 900.0              # DEMO – to confirm: trappe d'accès étanche cadenassable, one per cell
+  railing_per_m: 120.0           # DEMO – to confirm: garde-corps on the roof edge
+  site_installation_pct: 8.0     # DEMO – to confirm: installation de chantier, % of the works
+  # life-cycle (cost over N years; discount rate 0 = simple sum)
+  lifecycle:
+    years: 30                    # DEMO – to confirm: study period
+    discount_rate: 0.0           # DEMO – to confirm: present value factor 1 / (1 + r)^t, t = 1..N
+    inspection_per_year:         # DEMO – to confirm: yearly inspection (elevated = access by height)
+      shaft: 1200.0
+      columns: 1200.0
+      ground: 800.0
+      semi_buried: 800.0
+    cleanings_per_year: 1        # DEMO – to confirm
+    cleaning_per_m2: 3.0         # DEMO – to confirm: wet faces (wall + floor + partition)
+    roof_waterproofing_every_years: 10   # DEMO – to confirm: renewals at k X < N
+    internal_coating_every_years: 15     # DEMO – to confirm: renewals at k X < N
+    # crack repair allowance, % of the first cost per year, by the smallest margin of the cracking
+    # checks (FTP steel stress, watertightness) of the design (first band whose margin_below_pct is
+    # above the margin; last band = no limit)
+    crack_repair_bands:          # DEMO – to confirm
+      - {margin_below_pct: 10.0, rate_pct_per_year: 0.30}
+      - {margin_below_pct: 25.0, rate_pct_per_year: 0.20}
+      - {margin_below_pct: null, rate_pct_per_year: 0.10}
+    margin_checks:               # DEMO – to confirm: checks whose smallest margin sets the band
+      prefix: "M5."
+      suffixes: ["check_sigma_s", "check_watertight"]
+  # typical steel ratios kg/m3 per element (sanity remark, no check); key = M2 element (bracing_<j> -> bracing)
+  steel_ratio_range_kg_m3:       # DEMO – to confirm by engineer
+    roof: [30.0, 120.0]
+    top_ring_beam: [40.0, 200.0]
+    wall: [50.0, 150.0]
+    bottom_ring_beam: [40.0, 200.0]
+    bottom_slab: [60.0, 180.0]
+    partition: [50.0, 150.0]
+    shaft: [30.0, 120.0]
+    columns: [80.0, 250.0]
+    bracing: [80.0, 200.0]
+    radial_beams: [80.0, 200.0]
+    raft: [30.0, 120.0]
+    footings: [20.0, 100.0]
+    ring_raft: [30.0, 120.0]
+    tie_beams: [40.0, 150.0]
+    total: [40.0, 150.0]

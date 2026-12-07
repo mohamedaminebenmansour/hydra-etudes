@@ -394,3 +394,10 @@ V6 FINISHED: E1-E8 GREEN.
 - Intake: 34 questions in 6 groups (data only); answers {value, origin, source}; out-of-range refused with every problem listed; missing = DEMO default listed « hypothèse retenue ».
 - Demo input: 900 inh. -> 1477 at 25 y, peak day 276.5 m3/d, supply 20 h from 23 h (outside STEG peak); regulation 69.1 + fire 30 = 99.1 -> 100 m3, 1 tank; min volume 30.9 m3 (fire never used); radier 105 + 10 + 5 = 120.0 m, ground 100 m -> 20.0 m: elevated. Feasible: shaft (= `demo` design), columns 4/6/8 vertical or 1:10; ground and semi-buried not feasible (site 20 / 22 m too low). Chaâmba critical node 18, losses 11.03 m.
 - OPEN: type-rule thresholds DEMO (classes, footprints, tower limits 40 / 25 m, groundwater margin 0.5 m); real supply regime (owner); high groundwater refuses semi-buried although N2 can design against uplift.
+
+## N5: cost model
+- Status: GREEN (0 fix attempts; sub-agent stopped once by the usage limit, resumed) | Tests: 908 passed | Validation: PASS, 0 exact RED; ref_01-08 unchanged | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m; demo M8.COST unchanged
+- Files: m12_reservoir/cost.py, tests/test_m12_cost.py (new); config/costs.yaml (new `reservoir:` block only, existing prices untouched), serialize.py (NOT_IN_TANK_STUDY: M12 prices kept out of the demo DEMO list, reviewed), m12_reservoir/__init__.py
+- `cost.run(design, durability)` (M12.COST.*, M12.LCC.*, note 11.9) reuses m8.quantities / cost / steel_ratios; `run_project(p)` = design -> M1 -> durability -> cost (N6 baseline). Life-cycle 30 y, discount 0 (simple sum), all DEMO.
+- 100 m3, same DEMO prices (TND, first / life-cycle): demo shaft 20 m 160,628 / 220,600; columns ×6 128,084 / 182,261; ground 55,723 / 95,729; semi-buried 60,205 / 100,346.
+- OPEN: real BPU + height surcharge for elevated work (not in yet: favours nothing explicitly but elevated types are under-priced); columns steel 46.7 kg/m3 (< 1 %) and bottom slabs 265-279 kg/m3 to review before ranking; life-cycle settings to confirm.
