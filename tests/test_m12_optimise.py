@@ -98,6 +98,7 @@ def run_a(prelim):
     return op.run(prelim, op.optimiser_config("validation"), sensitivity=False)
 
 
+@pytest.mark.slow
 def test_same_seed_same_ranking(prelim, run_a):
     a = run_a[0]
     b, _, _ = op.run(prelim, op.optimiser_config("validation"), use_cache=False,
@@ -197,6 +198,7 @@ def test_sensitivity_case(prelim, run_a):
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.slow
 def test_cli_smoke(tmp_path, monkeypatch, capsys):
     from hydra_etudes import config
 

@@ -16,6 +16,8 @@ from hydra_etudes.models import ProjectInput
 from hydra_etudes.trace import Trace
 from hydra_etudes.validation_registry import get_adapter
 
+pytestmark = pytest.mark.slow  # heavy module fixtures: runs at R10 / full suite
+
 CC = load_config("columns")
 DEMO = load_config("ui_fr")["demo_project"]
 E_KPA = 11000 * 25 ** (1 / 3) * 1000  # BAEL Eij = 11000 fc28^(1/3), fc28 = 25 MPa

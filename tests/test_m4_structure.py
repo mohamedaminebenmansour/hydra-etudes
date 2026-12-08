@@ -176,6 +176,7 @@ def test_modal_periods(demo, loads):
     assert d.check is None and "distributed" in d.note
 
 
+@pytest.mark.timing
 def test_files_and_runtime(demo):
     res, _ = demo
     with open(res.files["nvm_diagrams"], "rb") as f:

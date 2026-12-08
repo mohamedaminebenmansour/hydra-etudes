@@ -120,6 +120,7 @@ def test_no_outputs_message_and_command(ports):
 # ---- contract ----
 
 
+@pytest.mark.timing
 @needs_run
 def test_index_and_contract(ports, roots):
     st.clear_cache()

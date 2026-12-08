@@ -15,6 +15,8 @@ from hydra_etudes.m12_reservoir import durability
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.trace import Trace
 
+pytestmark = pytest.mark.slow  # heavy module fixtures: runs at R10 / full suite
+
 PI = math.pi
 REL = 0.01
 DEMO = load_config("ui_fr")["demo_project"]

@@ -80,6 +80,7 @@ def test_input_errors_in_french():
     assert "usager critique" in ui.input_errors(e.value)[0]
 
 
+@pytest.mark.slow
 def test_validation_report_is_generated(tmp_path):
     from hydra_etudes.validation import reference_files
 

@@ -460,3 +460,20 @@ V6 FINISHED: E1-E8 GREEN.
 - Speed: shaft 4.28 /s, columns 0.27 /s (target 10 /s not reached). Studio API on own port 8781 (stopped): /api/reservoir 200, /study 200 (805 Ko), /api/assistant/status 200 « ollama · llama3 »; port 8765 (other process) not touched.
 - OPEN: no loader / test for data/real/reservoirs/ yet; number without unit matches any value; cover rule decides 100 of 102 rejections.
 V7 FINISHED: N1-N10 GREEN.
+
+# V8 « Réseau depuis la carte » (docs/NEXT_STEPS_V8.md, spec_M13_reseau_carte.md)
+
+## PHASE 0: setup
+- Status: GREEN (0 fix attempts) | Tests: 1057 passed | Validation: PASS, 0 exact RED; ref_01-08 unchanged (ref_07 225 OK, ref_08 12 OK); ref_09 0/27 (all NOT IMPLEMENTED) | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m (unchanged)
+- The pack folder is `-pack-v8/` (not `_pack_v8`); both names gitignored. Copied: spec_M13_reseau_carte.md, V8_IDEE_4_APPLICATIONS.md, NEXT_STEPS_V8.md -> docs/; ref_09 -> tests/reference/.
+- Privacy: git tracks only the 7 data/real/chaamba files; pl_pdf, profiles, zaghdoud stay ignored.
+- tests/test_references.py: PENDING_REFS = {ref_09_reseau_carte} (grey only). STEP R10 MUST EMPTY IT.
+- Ollama: running. Installed: deepseek-coder:6.7b, qwen2.5-coder:7b, llama3, mistral, llama2. gemma4:12b and qwen3.5:4b not installed -> model stays **llama3** (coder excluded, no :cloud). config/ai.yaml unchanged.
+
+## Test speed (owner request, 2026-12-08; no test removed or skipped, no limit changed)
+- pytest-xdist 3.8.0 (dev dependency in pyproject). Markers registered in pyproject: `slow` (116 tests: modules test_m12_durability / columns / report / cost, test_review, test_outputs; the six ref_07 full-validation tests, test_app validation report, test_api validation, m11 cp1252 CLI, m12 same-seed + CLI smoke, m10 batch errors) and `timing` (7 tests asserting a wall-clock limit: they failed under parallel load, demo 11.4 s > 10 s, so they run without -n).
+- Timings (12 logical cores, optimiser cache warm):
+  - full suite serial (before): 1057 passed in 265 s (V7 N10 cold cache: 48 min)
+  - full suite parallel (after): `pytest -n auto -q -m "not timing"` 1050 passed in 174 s + `pytest -q -m timing` 7 passed in 19 s = about 193 s
+  - fast check R1-R9: `pytest -n auto -q -m "not slow and not timing"` 934 passed in 75 s + timing 19 s = about 94 s
+- Rule R1-R9: fast check + tests of the module touched + validate + step commands. Full suite (slow included) at R10 and before the final push.

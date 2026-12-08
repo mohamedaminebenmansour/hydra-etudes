@@ -19,6 +19,8 @@ from hydra_etudes.models import ColumnFoundation, ProjectInput, SoilClass, Suppo
 from hydra_etudes.pipeline import slugify
 from hydra_etudes.serialize import to_contract
 
+pytestmark = pytest.mark.slow  # heavy module fixtures: runs at R10 / full suite
+
 ROOT = Path(__file__).resolve().parents[1]
 REL = 0.01
 DEMO = load_config("ui_fr")["demo_project"]

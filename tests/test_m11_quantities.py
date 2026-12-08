@@ -126,6 +126,7 @@ def test_chaamba_rising_main_and_cost(chaamba):
     assert math.isfinite(res.distribution.total)
 
 
+@pytest.mark.slow
 def test_ref_07_quantities():
     report = validation.run()
     items = {i.key: i for i in report.items if i.block == "quantities"}

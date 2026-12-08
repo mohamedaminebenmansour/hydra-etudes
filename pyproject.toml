@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "pytest-xdist", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -36,6 +36,12 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+# Fast check (steps R1-R9): pytest -n auto -q -m "not slow and not timing"  then  pytest -q -m "timing and not slow"
+# Full suite (R10, final push): pytest -n auto -q -m "not timing"  then  pytest -q -m timing
+markers = [
+    "slow: long test (full validation run or heavy module fixture); runs in the full suite only",
+    "timing: asserts a wall-clock limit; run without -n (parallel load would distort the time)",
+]
 
 [tool.ruff]
 line-length = 100

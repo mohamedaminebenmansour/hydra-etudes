@@ -170,6 +170,7 @@ def test_chaamba_flow_input_and_steps(chaamba):
         wh.run_water_hammer("chaamba", CHAAMBA, q_l_s=0.0)
 
 
+@pytest.mark.slow
 def test_ref_07_water_hammer():
     report = validation.run()
     items = {i.key: i for i in report.items if i.block == "water_hammer"}

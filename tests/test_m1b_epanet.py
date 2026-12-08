@@ -46,6 +46,7 @@ def demo(tmp_path_factory):
 # --- Part A ------------------------------------------------------------------
 
 
+@pytest.mark.timing
 def test_net1_validation():
     v = m1b.validate_network("Net1", 24, 3600)
     assert v.simulation_runs and v.error == ""
@@ -131,6 +132,7 @@ def test_files(demo):
     assert "Pump PUMP Closed IF Tank TANK above 3.37" in inp  # 0.95 * 3.55 m, in metres
 
 
+@pytest.mark.timing
 def test_runtime(demo):
     assert demo[0].runtime_s < 3.0
 

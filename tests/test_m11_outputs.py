@@ -226,6 +226,7 @@ def test_cli_errors(tmp_path):
     assert main(["etude-aep", str(other / "project.yaml"), "--out", str(tmp_path)]) == 1
 
 
+@pytest.mark.slow
 def test_cli_cp1252_output_does_not_crash(tmp_path):
     """A cp1252 console or redirected output (Windows) must not stop the run on « ≤ »."""
     import os

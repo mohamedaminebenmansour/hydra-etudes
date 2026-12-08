@@ -25,6 +25,8 @@ from hydra_etudes.m12_reservoir import preliminary, report_drawing, report_note,
 from hydra_etudes.m12_reservoir.optimise_outputs import results_json
 from hydra_etudes.m12_reservoir.report_bundle import make_bundle
 
+pytestmark = pytest.mark.slow  # heavy module fixtures: runs at R10 / full suite
+
 CFG = load_config("reservoir_outputs")
 LABEL_AI = load_config("ai")["assistant"]["label_ai"]
 LABEL_RULES = load_config("ai")["assistant"]["label_rules"]

@@ -285,6 +285,7 @@ def test_chaamba_both_exponents_epanet_and_hi():
     assert [n.key for n in net.notes] == ["distribution.total_length_m", "distribution.pn_rule"]
 
 
+@pytest.mark.slow
 @private
 def test_ref_07_network_items():
     """All network items green, except pn_choice: not compared (INCONSISTENT in the study,

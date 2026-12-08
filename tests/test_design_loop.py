@@ -59,6 +59,7 @@ def test_final_run_has_full_m4(demo):
     assert demo.structure.T_fe_full_s is not None
 
 
+@pytest.mark.timing
 def test_steps_and_runtime(demo):
     t = Trace()
     t.add(*demo.steps)  # unique ids across M2..M6 + LOOP

@@ -1,0 +1,13 @@
+# Idea V8: learning from EPANET, QWater, Giswater, QGIS (7–8 Dec 2026)
+
+## Features per application
+- **EPANET** (public domain / MIT): pipes, junctions, pumps, valves (PRV/PSV/FCV/TCV/GPV), tanks, reservoirs; extended-period simulation; multiple demand categories + patterns; simple and rule-based controls; pressure-driven demand (PDA, 2.2); emitters / leakage (2.3); head loss Hazen-Williams / Darcy-Weisbach / Chezy-Manning; water quality (age, chemical, source tracing); toolkit API. Weak point: basic GUI, no map, no design automation, cryptic warnings.
+- **QWater** (QGIS plugin, GPL v3), tools read in its source code: Settings, Make Model (creates layers/fields), Rename (numbering of nodes/pipes), Fill Fields (defaults), Calc Flow (demand distributed along pipes: unit flow × half the length of the connected pipes; or by hydraulic zone polygons), Run EPANET (embedded) and load results, Write INP, Get Elevation (from DEM), Update DN, economic diameter (iterative, diameter list + max head loss), Static Head, Profile tool, Curve editor, DXF export, Create fittings, Pipe swap, sample projects. Pains: long manual set-up (create shapefiles, set CRS, enable snapping, label expressions), pipes must be drawn upstream→downstream, node naming by hand, DEM extraction failures, valve export errors, units unclear, existing data hard to reuse.
+- **Giswater** (QGIS + PostgreSQL/PostGIS, GPL v3): asset inventory (supply, sewer, drainage), planned / in service / obsolete assets, documents per asset, EPANET + SWMM (+ IBER 2D), what-if scenarios (dscenario, psector with cost), result selector/comparison, profile tool, data quality checks and repair, topology health, mincut, visits, financial planning. Pains: heavy installation, version mismatches, import of existing data, EPA desktop apps Windows only.
+- **QGIS** (GPL): CRS (Tunisia EPSG 22391 / 22332), snapping and topological editing, DEM rasters, processing, georeferencing scanned plans, PostGIS, print layouts, plugins, DXF/SHP/GPKG/KML. Pains: performance with many layers, plugin compatibility, GIS↔CAD transfer imperfect.
+
+## What a bureau d'études delivers (APD for CRDA/SONEDE)
+Need study, network on a plan, hydraulic calculation (static + dynamic), reservoir behaviour, pumping, longitudinal profiles, equipment, PN, water hammer, quantities and estimate, justified note, synoptic + profiles + structures drawings. Validation by the client.
+
+## Rules for Hydra
+Learn features and bugs from GPL projects, rewrite our own way (no GPL code copied). EPANET/WNTR used directly. Every known pain becomes a test (ref_09). One simple app: no QGIS / PostgreSQL to install.

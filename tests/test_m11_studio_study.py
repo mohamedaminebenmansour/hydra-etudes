@@ -65,6 +65,7 @@ def study():
 # ---- route and JSON contract ----
 
 
+@pytest.mark.timing
 @needs_data
 def test_route_json_contract(tmp_path):
     """GET /api/etude/chaamba/study: 200, the sections of the study, the texts of ui_fr.yaml, the

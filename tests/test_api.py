@@ -60,6 +60,7 @@ def demo(server):
     return json.loads(data), time.perf_counter() - t0
 
 
+@pytest.mark.timing
 def test_demo_under_10_s(demo):
     d, seconds = demo
     assert seconds < 10
@@ -383,6 +384,7 @@ def test_post_errors_in_french(server):
     assert status == 501 and "poteaux" in json.loads(data)["detail"][0]
 
 
+@pytest.mark.slow
 def test_validation(server, demo):
     from hydra_etudes.validation import reference_files
 

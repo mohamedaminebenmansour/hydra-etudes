@@ -195,6 +195,7 @@ def test_chaamba_steps_unique_and_traced(chaamba):
     assert all(s.module == "M11" and s.reference for s in trace.steps)
 
 
+@pytest.mark.slow
 def test_ref_07_pumping_hmt():
     report = validation.run()
     items = {i.key: i for i in report.items if i.block == "pumping_hmt"}

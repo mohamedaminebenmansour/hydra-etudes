@@ -1,0 +1,62 @@
+# Reference 09: "Réseau depuis la carte" (M13)
+# Hand values (Hydra chat, 8 Dec 2026) + required properties + the known pains of QWater / Giswater / EPANET
+# turned into tests. Never modify this file to make a test pass.
+
+id: ref_09_reseau_carte
+source: "hand calculation + features/complaints of EPANET, QWater, Giswater, QGIS (Hydra research, Dec 2026)"
+
+distributed_demand:
+  module: m13_reseau.demand_along_pipes
+  inputs: {chain: [{from: A, to: B, length_m: 100}, {from: B, to: C, length_m: 200}, {from: C, to: D, length_m: 300}],
+           source_node: A, total_flow_l_s: 6.0}
+  expected:
+    unit_flow_l_s_per_m: {value: 0.01, tol: 0.001, status: exact}
+    demand_B_l_s: {value: 2.0, tol: 0.001, status: exact, note: "0.5 + 1.0 + source share 0.5 moved to B"}
+    demand_C_l_s: {value: 2.5, tol: 0.001, status: exact}
+    demand_D_l_s: {value: 1.5, tol: 0.001, status: exact}
+    total_l_s:    {value: 6.0, tol: 0.0001, status: exact}
+
+economic_diameter:
+  module: m13_reseau.economic_diameter
+  inputs: {Q_l_s: 5.0, catalogue_internal_mm: [51, 64, 74, 90], hw_c: 120, hw_exponent: 1.852, v_min_m_s: 0.3}
+  expected:
+    case_Jmax_12_Vmax_1_5:  {value: 90, status: exact, note: "J(90) = 10.21 m/km"}
+    case_Jmax_30_Vmax_1_5:  {value: 74, status: exact, note: "J(74) = 26.48 m/km, V = 1.16 m/s"}
+    case_Jmax_60_Vmax_1_5:  {value: 74, status: exact, note: "64 has J 53.7 <= 60 but V 1.55 > 1.5 -> rejected"}
+    case_Jmax_5:            {value: null, status: exact, note: "no DN satisfies -> explicit failure with the best candidate, never a silent choice"}
+
+chaamba_round_trip:
+  module: m13_reseau.chaamba_rebuild
+  inputs: {from: data/real/chaamba (pipes.csv, nodes.csv, nodes_xy.csv if present else synthetic geometry with the study lengths)}
+  expected:
+    pressures_vs_ref_07_m: {max: 0.15, status: exact, note: "network built through the M13 model and the EPANET path, HW exponent 1.85"}
+    lengths_kept:          {status: exact, note: "study lengths override geometric lengths when given, flagged"}
+
+inp_round_trip:
+  module: m13_reseau.inp_round_trip
+  inputs: {models: [Net1, Net3]}
+  expected:
+    same_results: {status: exact, note: "import INP -> M13 model -> export INP -> EPANET: heads equal within 0.01 m, all ids kept"}
+    coordinates_kept: {status: exact}
+
+topology_checks:
+  module: m13_reseau.topology
+  expected:
+    disconnected_component_found: {status: exact, note: "synthetic network with an island -> 1 failure naming the nodes"}
+    dangling_end_found:           {status: exact, note: "pipe end 0.4 m from a node, snap tolerance 0.5 m -> warning + auto-fix merges"}
+    duplicate_nodes_found:        {status: exact}
+    zero_length_pipe_found:       {status: exact}
+    missing_elevation_found:      {status: exact}
+    clean_network_passes:         {status: exact}
+
+known_pains_of_other_tools:   # each pain must be impossible in Hydra (from QWater / Giswater / EPANET users)
+  module: m13_reseau.pains
+  expected:
+    auto_naming_500_pipes:        {status: exact, note: "QWater users name pipe end nodes by hand: Hydra names 500 pipes automatically, flow order from source, no duplicate"}
+    dem_elevation_extraction:     {status: exact, note: "QWater DTM elevation extraction fails: Hydra fills every node from a test grid, reports nodes outside the grid"}
+    valve_properties_in_inp:      {status: exact, note: "QWater valve export wrote wrong fields: Hydra PRV setting / diameter / type round-trip through INP unchanged"}
+    units_explicit:               {status: exact, note: "every input field shows its unit; L/s vs m3/h mismatch detected"}
+    reuse_existing_data:          {status: exact, note: "import a shapefile / KML with existing pipes -> model without retyping"}
+    negative_pressure_flagged:    {status: exact, note: "Giswater export with valves gave negative pressures: Hydra flags negative pressure with node and value, never hides it"}
+    non_convergence_reported:     {status: exact, note: "EPANET non-convergence -> French warning, result marked invalid"}
+    simple_install:               {status: exact, note: "no QGIS / PostgreSQL needed: pip install + studio command"}

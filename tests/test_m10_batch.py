@@ -87,6 +87,7 @@ def _cells(data, name):
 # Errors -----------------------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_errors_do_not_stop_the_batch(res, data):
     assert {r.name: r.state for r in res.rows} == {
         "a_valley": "done", "b_broken": "error", "c_variant": "done", "d_hill": "done",

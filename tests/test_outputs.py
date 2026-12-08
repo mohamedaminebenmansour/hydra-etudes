@@ -23,6 +23,8 @@ from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import run_study, slugify
 from hydra_etudes.trace import check, step
 
+pytestmark = pytest.mark.slow  # heavy module fixtures: runs at R10 / full suite
+
 REL = 0.01
 DEMO = ProjectInput(
     project_name="Démo Château 100 m3",
