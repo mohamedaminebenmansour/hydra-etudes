@@ -56,6 +56,37 @@ design:
   pn_margin_kpa: 0.0             # DEMO: PN rule: static pressure + surge + margin <= PN [kPa]
   iteration_limit: 20            # DEMO: maximum passes of the automatic design loop [-]
 
+# Automatic design (spec_M13 §7, step R7: m13_reseau/design.py). Numeric rules (J_max, V_min / V_max, P_min / P_max,
+# PN margin, iteration limit, cover) are the `design` block above (copied into each project); this block holds the
+# catalogue and the options of the design loop. Every automatic choice is a CalcStep with its reason in French.
+design_auto:
+  # DE offered to the economic diameter (config/pipes.yaml series of the PN of the pipe: Di = DE - 2 e)
+  de_catalogue_mm: [63, 75, 90, 110, 125, 160, 200, 250, 315]   # DEMO – to confirm: DE stocked by the project
+  upsizing_limit: 20             # DEMO: maximum EPANET passes of the pressure-driven upsizing [-]
+  # PN of each pipe from its static envelope (M10 profile, static case): `catalogue` = smallest PN of config/pipes.yaml
+  # with P_stat_max + design.pn_margin_kpa <= PN; `m11` = rule of config/etude_aep.yaml pn_rule (threshold in m).
+  pn_rule: catalogue
+  # The M10 checks of each pipe (m10_reseau.hydraulics) run with the M13 rules (design block) and the head loss of the
+  # network calculation: Hazen-Williams, no singular loss (EPANET of M13 has none).
+  m10_head_loss_method: hazen_williams
+  m10_singular_pct: 0.0          # DEMO: singular losses of the M10 pipe checks [% of the linear losses]
+  min_flow_m3_s: 1.0e-6          # numerical flow of a pipe without flow in the M10 checks [m3/s]
+  profile_label: "profil issu des cotes du modèle (nœuds et sommets)"   # profile from the model elevations
+  # Cost-optimal option (machinery of m12_reservoir.optimise: Latin hypercube, neighbours, rank, Pareto front, cache
+  # by variant key). Axes = pipes upsized for pressure and pipes upstream of the critical nodes; levels around the
+  # designed DE. Compliant = valid EPANET run, P >= p_min at the demand nodes, V <= v_max and J <= j_max.
+  optimiser:
+    enabled: true
+    seed: 20261208               # DEMO: random seed of the Latin hypercube (deterministic results)
+    samples: 16                  # DEMO: Latin hypercube samples [-]
+    refine_rounds: 2             # DEMO: rounds of one-level neighbours around the best compliant options [-]
+    refine_best: 2               # DEMO: compliant options refined per round [-]
+    refine_max: 12               # DEMO: neighbours evaluated per round at most (cheapest first) [-]
+    levels_down: 1               # DEMO: DE steps below the designed DE (never below the economic DE) [-]
+    levels_up: 1                 # DEMO: DE steps above the designed DE [-]
+    max_axes: 12                 # DEMO: pipes varied at most (largest head loss first) [-]
+    top: 5                       # options shown [-]
+
 # Pipe defaults of a new pipe (catalogue: config/pipes.yaml).
 pipe_defaults:
   material: PE100                # DEMO: material of a drawn pipe

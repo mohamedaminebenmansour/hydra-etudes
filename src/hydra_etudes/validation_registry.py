@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import re
 from collections.abc import Callable, Mapping
 from functools import cache
 from pathlib import Path
@@ -1162,6 +1163,49 @@ def m13_topology_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+# ref_09 economic_diameter: the cases are named by their limits (J_max in m/km, V_max in m/s, "_" =
+# decimal point); a case without V_max uses design.v_max_m_s of config/network_design.yaml.
+ECONOMIC_CASES = ("case_Jmax_12_Vmax_1_5", "case_Jmax_30_Vmax_1_5", "case_Jmax_60_Vmax_1_5",
+                  "case_Jmax_5")  # fmt: skip
+_ECO_CASE = re.compile(r"^case_Jmax_(\d+(?:_\d+)?)(?:_Vmax_(\d+(?:_\d+)?))?$")
+
+
+def economic_case_limits(key: str, v_max_default: float) -> tuple[float, float]:
+    """'case_Jmax_12_Vmax_1_5' -> (J_max 0.012 m/m, V_max 1.5 m/s)."""
+    mt = _ECO_CASE.match(key)
+    if mt is None:
+        raise ValueError(f"Cas {key!r} : nom case_Jmax_<m/km>[_Vmax_<m/s>] attendu")
+    j = float(mt[1].replace("_", ".")) / 1000.0
+    return j, float(mt[2].replace("_", ".")) if mt[2] else v_max_default
+
+
+def m13_economic_diameter_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_09 economic_diameter (spec_M13 §7, step R7): m13_reseau.design.economic_diameter on the
+    catalogue of internal diameters; value = chosen internal diameter [mm] as written in the
+    catalogue, None = no diameter satisfies (explicit failure, best candidate in the note)."""
+    known = {"Q_l_s", "catalogue_internal_mm", "hw_c", "hw_exponent", "v_min_m_s", "v_max_m_s"}
+    _reject_unknown(inputs, known, "m13_reseau.economic_diameter")
+    from hydra_etudes.m13_reseau import design, units
+
+    cfg = load_config("network_design")["design"]
+    q = units.to_si(float(inputs["Q_l_s"]), "L/s", "demand_m3_s")
+    cat = list(inputs["catalogue_internal_mm"])
+    v_min = float(inputs.get("v_min_m_s", cfg["v_min_m_s"]))
+    v_max_default = float(inputs.get("v_max_m_s", cfg["v_max_m_s"]))
+    out: dict[str, Any] = {}
+    notes: dict[str, str] = {}
+    for key in ECONOMIC_CASES:
+        j_max, v_max = economic_case_limits(key, v_max_default)
+        r = design.economic_diameter(q, [float(d) for d in cat], float(inputs["hw_c"]),
+                                     float(inputs["hw_exponent"]), v_min, v_max, j_max)
+        out[key] = None if r.index is None else cat[[float(d) for d in cat].index(r.di_mm)]
+        a = r.adopted
+        notes[key] = (f"{'chosen' if r.found else 'NONE, best candidate'} Di {a.di_mm:g} mm: "
+                      f"J = {a.J_m_per_m * 1000:.2f} m/km, V = {a.V_m_s:.3f} m/s; {r.reason}")
+    out["_notes"] = notes
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -1197,6 +1241,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m12_reservoir.llm_guard": m12_llm_guard_adapter,
     "m13_reseau.chaamba_rebuild": m13_chaamba_rebuild_adapter,
     "m13_reseau.demand_along_pipes": m13_demand_along_pipes_adapter,
+    "m13_reseau.economic_diameter": m13_economic_diameter_adapter,
     "m13_reseau.inp_round_trip": m13_inp_round_trip_adapter,
     "m13_reseau.pains": m13_pains_adapter,
     "m13_reseau.topology": m13_topology_adapter,

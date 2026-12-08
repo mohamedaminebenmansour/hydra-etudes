@@ -22,4 +22,9 @@ Step R5 (§4), `demand`: point, zone, along pipes, from an M11 study; peak / sta
 Step R6 (§6), `calc`: EPANET via WNTR (+ M11 tree solver when tree), peak / static / 24 h, H-W
 exponent 1.852 or another by equivalent C, D-W, PDA, leakage, French alerts, a failed run never
 shown as a result; `rebuild`: an M11 study (Chaâmba) rebuilt and calculated as an M13 project.
+
+Step R7 (§7), `design`: economic diameter (smallest DE with J <= J_max, V_min <= V <= V_max, else
+explicit failure with the best candidate) iterated with EPANET, pressure-driven upsizing, cost-
+optimal option (M12 optimiser machinery), PN from the static envelope, BC / reducer proposals,
+M10 per pipe (slopes, cover, ventouses, vidanges, water hammer of rising mains), M11 quantities.
 """
