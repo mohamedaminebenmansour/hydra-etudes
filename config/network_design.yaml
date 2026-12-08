@@ -26,6 +26,18 @@ names:
 snap:
   tolerance_px: 10               # DEMO: snapping distance on screen [pixels]
   tolerance_m: 0.5               # DEMO: snapping distance on the ground [m] (ref_09 dangling end: 0.5 m)
+  split_on_pipe: true            # DEMO option: a drawn pipe ending on another pipe splits it at a new junction (spec §2)
+
+# Scanned plan georeferenced on the map (spec_M13 §2, step R9: m13_reseau/edit.py affine_fit).
+plan:
+  min_points: 2                  # 2 points = similarity (scale, rotation, translation)
+  max_points: 4                  # 3 = exact affine, 4 = least squares
+  residual_warn_m: 2.0           # DEMO: RMS of the control points above it = check not satisfied [m]
+  max_image_bytes: 8000000       # largest image accepted by the Studio (PNG / JPEG)
+
+# Studio editor (spec_M13 §9, step R9: m13_reseau/studio.py). Screen behaviour only, no engineering.
+editor:
+  undo_depth: 50                 # project states kept for « Annuler » (server side, in memory)
 
 # Elevations from a DEM (spec_M13 §3, step R4: m13_reseau/elevation.py). A DEM is a screening tool,
 # not a survey: survey > user > DEM > missing for every node and pipe vertex.

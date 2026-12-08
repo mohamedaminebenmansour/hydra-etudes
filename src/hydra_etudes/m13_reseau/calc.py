@@ -896,6 +896,29 @@ def summary(result: CaseResult) -> str:
 # --------------------------------------------------------------------------- #
 
 
+def result_limits(project: m.Project, cfg: Mapping[str, Any] | None = None) -> dict[str, float]:
+    """Limits of the result classes: velocities [m/s] and pressures [m of water] of the project
+    rules (kPa / gamma_w), negative pressure of config `calc`."""
+    c = _cfg(cfg)
+    rules = project.rules or c["design"]
+    gamma = io_inp._gamma_w()
+    return {"v_min": float(rules["v_min_m_s"]), "v_max": float(rules["v_max_m_s"]),
+            "p_min": float(rules["p_min_kpa"]) / gamma, "p_max": float(rules["p_max_kpa"]) / gamma,
+            "p_neg": float(c["calc"]["negative_pressure_m"])}  # fmt: skip
+
+
+def pipe_class(v_m_s: float, lim: Mapping[str, float]) -> str:
+    """slow (|V| < V_min) | fast (|V| > V_max) | ok."""
+    v = abs(v_m_s)
+    return "slow" if v < lim["v_min"] else "fast" if v > lim["v_max"] else "ok"
+
+
+def node_class(p_m: float, lim: Mapping[str, float]) -> str:
+    """negative (P < P_neg) | low (P < P_min) | high (P > P_max) | ok."""
+    return ("negative" if p_m < lim["p_neg"] else "low" if p_m < lim["p_min"]
+            else "high" if p_m > lim["p_max"] else "ok")  # fmt: skip
+
+
 def result_colours(project: m.Project, result: CaseResult,
                    cfg: Mapping[str, Any] | None = None) -> tuple[dict[str, str], dict[str, str]]:  # fmt: skip
     """(pipe id -> KML colour by velocity, node id -> KML colour by pressure) of a steady case.
@@ -905,24 +928,16 @@ def result_colours(project: m.Project, result: CaseResult,
                          "couleurs de résultats")  # fmt: skip
     c = _cfg(cfg)
     col = c["calc"]["kml_colours"]
-    rules = project.rules or c["design"]
-    gamma = io_inp._gamma_w()
-    v_min, v_max = float(rules["v_min_m_s"]), float(rules["v_max_m_s"])
-    p_min, p_max = float(rules["p_min_kpa"]) / gamma, float(rules["p_max_kpa"]) / gamma
-    p_neg = float(c["calc"]["negative_pressure_m"])
+    lim = result_limits(project, c)
     pipes: dict[str, str] = {}
     for lk in result.links.values():
         if lk.kind == "pipe" and lk.id in project.pipes:
-            v = abs(lk.velocity_m_s)
-            pipes[lk.id] = col["pipe_slow"] if v < v_min else (
-                col["pipe_fast"] if v > v_max else col["pipe_ok"])  # fmt: skip
+            pipes[lk.id] = col[f"pipe_{pipe_class(lk.velocity_m_s, lim)}"]
     nodes: dict[str, str] = {}
     for nd in result.nodes.values():
         if nd.id is None or nd.kind not in io_inp.JUNCTION_KINDS:
             continue
-        p = nd.pressure_m
-        nodes[nd.id] = (col["node_negative"] if p < p_neg else col["node_low"] if p < p_min
-                        else col["node_high"] if p > p_max else col["node_ok"])  # fmt: skip
+        nodes[nd.id] = col[f"node_{node_class(nd.pressure_m, lim)}"]
     return pipes, nodes
 
 

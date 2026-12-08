@@ -37,6 +37,7 @@ from hydra_etudes.m11_etude_aep.studio import (
 )
 from hydra_etudes.m11_etude_aep.studio_study import study_contract
 from hydra_etudes.m12_reservoir import studio as reservoir_studio
+from hydra_etudes.m13_reseau import studio as carte_studio
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -134,6 +135,7 @@ def create_app(
     etude_root: Path = ETUDE_ROOT,
     dem_cache: Path | None = None,
     reservoir_launch: Callable[[Path, Path, Path], Any] | None = None,
+    carte: carte_studio.Workspace | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
     network = NetworkData(out_root, profiles_dir, network_demo_dir)
@@ -415,6 +417,143 @@ def create_app(
     @app.get("/api/reservoir/{name}/preview/{file}")
     def get_reservoir_preview(name: str, file: str) -> JSONResponse:
         return preview_of(lambda: reservoir_studio.preview(name, file, out_root))
+
+    # Réseau depuis la carte (spec_M13 §2, §9): one project being edited, held by the server (memory) with
+    # its undo / redo states; « Enregistrer » writes outputs/reseau-carte-entrees/<name>.json. Every POST is
+    # JSON only (a form of another site cannot change the project, start a DEM request or write files).
+    ws = carte or carte_studio.Workspace(out_root, dem_cache=dem_cache)
+
+    async def carte_body(request: Request) -> dict[str, Any]:
+        carte_studio.require_json(request.headers.get("content-type", ""))
+        try:
+            body = json.loads(await request.body() or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            raise NetworkError(422, [carte_studio.texts()["messages"]["body"]]) from None
+        if not isinstance(body, dict):
+            raise NetworkError(422, [carte_studio.texts()["messages"]["body"]])
+        return body
+
+    @app.get("/api/carte")
+    def get_carte() -> JSONResponse:
+        return JSONResponse(ws.contract())
+
+    @app.post("/api/carte/demo")
+    async def post_carte_demo(request: Request) -> JSONResponse:
+        await carte_body(request)
+        return JSONResponse(ws.load_demo())
+
+    @app.post("/api/carte/load")
+    async def post_carte_load(request: Request) -> JSONResponse:
+        return JSONResponse(ws.load_project((await carte_body(request)).get("project")))
+
+    @app.post("/api/carte/import")
+    async def post_carte_import(request: Request) -> JSONResponse:
+        b = await carte_body(request)
+        return JSONResponse(ws.import_file(str(b.get("name", "")), str(b.get("content_b64", ""))))
+
+    @app.post("/api/carte/save")
+    async def post_carte_save(request: Request) -> JSONResponse:
+        await carte_body(request)
+        return JSONResponse(ws.save())
+
+    @app.get("/api/carte/project.json")
+    def get_carte_project() -> Response:
+        name = f"{slugify(ws.project.name)}.json"
+        return Response(carte_studio.m.to_json(ws.project), media_type="application/json",
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+    @app.post("/api/carte/edit")
+    async def post_carte_edit(request: Request) -> JSONResponse:
+        return JSONResponse(ws.edit(await carte_body(request)))
+
+    @app.post("/api/carte/undo")
+    async def post_carte_undo(request: Request) -> JSONResponse:
+        await carte_body(request)
+        return JSONResponse(ws.undo())
+
+    @app.post("/api/carte/redo")
+    async def post_carte_redo(request: Request) -> JSONResponse:
+        await carte_body(request)
+        return JSONResponse(ws.redo())
+
+    @app.post("/api/carte/plan")
+    async def post_carte_plan(request: Request) -> JSONResponse:
+        return JSONResponse(ws.set_plan(await carte_body(request)))
+
+    @app.post("/api/carte/plan/fit")
+    async def post_carte_plan_fit(request: Request) -> JSONResponse:
+        return JSONResponse(ws.fit_plan(await carte_body(request)))
+
+    @app.post("/api/carte/plan/clear")
+    async def post_carte_plan_clear(request: Request) -> JSONResponse:
+        await carte_body(request)
+        return JSONResponse(ws.clear_plan())
+
+    @app.get("/api/carte/plan/image")
+    def get_carte_plan_image() -> Response:
+        data, mime = ws.plan_image()
+        return Response(data, media_type=mime)
+
+    @app.get("/api/carte/checks")
+    def get_carte_checks() -> JSONResponse:
+        return JSONResponse(ws.checks())
+
+    @app.post("/api/carte/fix")
+    async def post_carte_fix(request: Request) -> JSONResponse:
+        return JSONResponse(ws.fix((await carte_body(request)).get("action") or {}))
+
+    @app.get("/api/carte/elevations")
+    def get_carte_elevations() -> JSONResponse:
+        return JSONResponse(ws.elevations())
+
+    @app.post("/api/carte/elevations")
+    async def post_carte_elevations(request: Request) -> JSONResponse:
+        """Click « Grille locale » or « MNT en ligne »: only here may the server ask OpenTopography."""
+        return JSONResponse(ws.assign(await carte_body(request)))
+
+    @app.get("/api/carte/demands")
+    def get_carte_demands() -> JSONResponse:
+        return JSONResponse(ws.demands())
+
+    @app.get("/api/carte/calc")
+    def get_carte_calc() -> JSONResponse:
+        """Peak, static and 24 h of the drawn network: computed on the first request, kept until the
+        project changes."""
+        return JSONResponse(ws.calc())
+
+    @app.get("/api/carte/design")
+    def get_carte_design() -> JSONResponse:
+        """Whole chain (outputs.run_chain on the saved project): kept until the project changes."""
+        return JSONResponse(ws.design())
+
+    @app.get("/api/carte/profile/{pipe_id}")
+    def get_carte_profile(pipe_id: str) -> JSONResponse:
+        return JSONResponse(ws.profile(pipe_id))
+
+    @app.get("/api/carte/outputs")
+    def get_carte_outputs() -> JSONResponse:
+        return JSONResponse(ws.files())
+
+    @app.post("/api/carte/outputs")
+    async def post_carte_outputs(request: Request) -> JSONResponse:
+        await carte_body(request)
+        return JSONResponse(ws.run_outputs())
+
+    @app.get("/api/carte/files/{kind}")
+    def get_carte_file(kind: str) -> FileResponse:
+        path = ws.file_path(kind)
+        return FileResponse(path, filename=path.name)
+
+    @app.post("/api/carte/assistant")
+    async def post_carte_assistant(request: Request) -> JSONResponse:
+        """Click « Demander »: the configured model may be asked (number guard, fixes = actions)."""
+        question = str((await carte_body(request)).get("question", "")).strip()
+        if not question:
+            raise HTTPException(422, [carte_studio.texts()["messages"]["empty_question"]])
+        if len(question) > load_config("ai")["max_text_chars"]:
+            raise HTTPException(422, [load_config("ui_fr")["ai"]["errors"]["too_long"].format(
+                limit=load_config("ai")["max_text_chars"])])  # fmt: skip
+        return JSONResponse(ws.assistant(question))
 
     # only pages of this computer: a web site cannot reach the API through its own domain name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

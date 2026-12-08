@@ -1052,3 +1052,50 @@ button.badge-button:hover { text-decoration: underline; }
 .nr-docx p { margin: 4px 0; }
 @container main (max-width: 900px) { .nr-variants-grid, .nr-chosen { grid-template-columns: 1fr; } }
 .view-nouveau-reservoir-retenue .kpi:first-child p.value { font: 600 18px/24px var(--font); white-space: normal; }
+
+/* Réseau depuis la carte (V8 R9): editor and result maps (own SVG, studio/js/viz/netedit.js) */
+.watermark-inline { color: var(--error); font-weight: 600; font-size: 0.85rem; margin: 0 0 var(--s2); }
+.rc-toolbar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.rc-toolbar .rc-hint { flex-basis: 100%; margin: 0; }
+.rc-toolbar input[type=checkbox] { width: auto; height: auto; margin: 0 4px 0 0; }
+.rc-buttons { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
+.rc-editor { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s2); align-items: start; }
+@media (max-width: 900px) { .rc-editor { grid-template-columns: 1fr; } }
+.rc-side h3 { margin-top: 0; }
+.rc-fields { display: grid; gap: var(--s1); }
+.rc-fields label { display: grid; gap: 2px; font-size: 0.9rem; }
+.rc-map { position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--bg); }
+.rc-map svg { display: block; width: 100%; cursor: grab; touch-action: none; user-select: none; }
+.rc-map svg[data-mode="draw"], .rc-map svg[data-mode="node"], .rc-map svg[data-mode="split"] { cursor: crosshair; }
+.rc-map svg[data-mode="delete"] { cursor: not-allowed; }
+.rc-map .map-credit { position: absolute; right: 4px; bottom: 2px; margin: 0; font-size: 11px; background: var(--surface); padding: 0 4px; }
+.rc-pipe { fill: none; stroke: var(--water); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.rc-pipe-hit { fill: none; stroke: transparent; stroke-width: 14; }
+.rc-pipe-g.selected .rc-pipe, .rc-pipe.changed { stroke: var(--accent); stroke-width: 6; }
+.rc-pipe.v-slow { stroke: var(--velocity-low); }
+.rc-pipe.v-ok { stroke: var(--ok); }
+.rc-pipe.v-fast { stroke: var(--error); stroke-width: 5; }
+.rc-node { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+.rc-node.kind-reservoir, .rc-node.kind-tank, .rc-node.kind-source { fill: var(--water); }
+.rc-node.kind-standpipe, .rc-node.kind-connection, .rc-node.demand { fill: var(--consumption); }
+.rc-node.kind-pump, .rc-node.kind-valve, .rc-node.kind-bc { fill: var(--steel); }
+.rc-node.p-negative, .rc-dot.negative { fill: var(--error); background: var(--error); }
+.rc-node.p-low, .rc-dot.low { fill: var(--warning); background: var(--warning); }
+.rc-node.p-ok, .rc-dot.ok { fill: var(--ok); background: var(--ok); }
+.rc-node.p-high, .rc-dot.high { fill: var(--pressure-high); background: var(--pressure-high); }
+.rc-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.rc-line { display: inline-block; width: 22px; height: 4px; margin-right: 6px; vertical-align: middle; }
+.rc-line.slow { background: var(--velocity-low); } .rc-line.ok { background: var(--ok); } .rc-line.fast { background: var(--error); }
+.rc-node-g.selected .rc-node { stroke: var(--accent); stroke-width: 4; }
+.rc-label { font: 11px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; pointer-events: none; }
+.rc-label.pipe { fill: var(--muted); }
+.rc-draft { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 4; }
+.rc-vertex { fill: var(--accent); }
+.rc-snap, .rc-mark { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.rc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--s2); }
+.rc-kpi .value { font-size: 1.3rem; font-weight: 600; margin: 0; }
+.rc-kpi.error .value { color: var(--error); } .rc-kpi.ok .value { color: var(--ok); }
+.rc-plan-img { max-width: 100%; cursor: crosshair; border: 1px solid var(--line); }
+.rc-actions button { margin: 0 var(--s1) var(--s1) 0; }
+tr.changed td { background: var(--accent-soft); }
+tr.sev-failure td:first-child { border-left: 4px solid var(--error); }

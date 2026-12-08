@@ -32,4 +32,11 @@ Step R8 (§8), `outputs` + `report`: whole chain on a project file (JSON or any 
 Excel annexes (Chaâmba layout), synoptic DXF, M10 profile DXF per pipe, INP dynamic / static, KML
 with result colours, GeoJSON with results, results / trace (CLI `reseau-carte`); `demo_village`:
 synthetic DEMO village of data/demo/reseau_carte_demo.json.
+
+Step R9 (§2, §9), `edit` + `studio`: map editor operations (draw with snapping, automatic nodes and
+names, split on a pipe, move with lengths recalculated, delete, values typed with their unit),
+georeferencing of a scanned plan (affine transform from 2-4 control points); the Studio group
+« Réseau depuis la carte » (project held by the server with undo / redo, checks + auto-fix,
+elevations, demands, EPANET with 24 h, design, M10 profiles, deliverables, assistant with the
+number guard).
 """

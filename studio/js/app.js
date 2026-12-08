@@ -41,6 +41,7 @@ import * as overview from "./views/overview.js";
 import { initPresentation, start } from "./views/presentation.js";
 import * as project from "./views/project.js";
 import * as rc from "./views/rc.js";
+import * as rcViews from "./views/rcviews.js";
 import * as structure from "./views/structure.js";
 import * as validation from "./views/validation.js";
 
@@ -50,6 +51,7 @@ import * as validation from "./views/validation.js";
 // of the whole study (GET /api/etude/<name>/study) whose checks are summed up (empty: no check), else the network's
 // `reservoir` = a view of a new reservoir study (outputs/nouveau-reservoir-<name>/, GET /api/reservoir/<name>/study);
 // `checks` = step ids of that study whose checks are summed up (none: no count)
+// `carte` = a view of the group « Réseau depuis la carte » (project being edited, held by the server, GET /api/carte)
 const ROUTES = [
   { path: "projet", name: "Projet", view: project },
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
@@ -88,6 +90,16 @@ const ROUTES = [
   { path: "nouveau-reservoir-risques", name: "Risques & durabilité", view: nrRisques, reservoir: true, checks: ["M12.DUR."] },
   { path: "nouveau-reservoir-revue", name: "Revue ingénieur", view: nrRevue, reservoir: true },
   { path: "nouveau-reservoir-livrables", name: "Livrables", title: "Livrables du nouveau réservoir", view: nrLivrables, reservoir: true },
+  { path: "reseau-carte", name: "Carte", title: "Réseau depuis la carte – éditeur", view: rcViews.carte, carte: true, group: "Réseau depuis la carte" },
+  { path: "reseau-carte-controles", name: "Contrôles", title: "Contrôles du dessin", view: rcViews.controles, carte: true },
+  { path: "reseau-carte-altitudes", name: "Altitudes", view: rcViews.altitudes, carte: true },
+  { path: "reseau-carte-demandes", name: "Demandes", view: rcViews.demandes, carte: true },
+  { path: "reseau-carte-calcul", name: "Calcul", title: "Calcul du réseau dessiné", view: rcViews.calcul, carte: true },
+  { path: "reseau-carte-dimensionnement", name: "Dimensionnement", view: rcViews.dimensionnement, carte: true },
+  { path: "reseau-carte-profils", name: "Profils", title: "Profils en long du réseau", view: rcViews.profils, carte: true },
+  { path: "reseau-carte-equipements", name: "Équipements & PN", view: rcViews.equipements, carte: true },
+  { path: "reseau-carte-quantites", name: "Quantités & coût", view: rcViews.quantites, carte: true },
+  { path: "reseau-carte-livrables", name: "Livrables", title: "Livrables du réseau dessiné", view: rcViews.livrables, carte: true },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -96,6 +108,7 @@ let leave = null; // cleanup of the current view
 let current = null;
 
 function stepStatus(route) {
+  if (route.carte) return null; // the group « Réseau depuis la carte » shows its own counts in its views
   if (route.reservoir) {
     const checks = route.checks && state.reservoir
       ? Object.values(state.reservoir.steps).filter((s) => s.check && route.checks.some((p) => s.id.startsWith(p))) : [];
@@ -171,7 +184,7 @@ function navigate() {
   drawStepper();
   main.className = `view-${route.path}`;
   setReservoirScope(Boolean(route.reservoir));
-  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !state.study) {
+  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !route.carte && !state.study) {
     main.innerHTML = html`
       <h1 tabindex="-1">${route.title ?? route.name}</h1>
       <div class="card empty">

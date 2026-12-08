@@ -129,6 +129,15 @@ def _demands(project: m.Project) -> tuple[m.Project, list[CalcStep]]:
     return demand.store(project, total), steps + s
 
 
+def prepare(project: m.Project, *, dem_grid: elevation.DemGrid | None = None
+            ) -> tuple[m.Project, list[CalcStep], list[topology.Finding]]:  # fmt: skip
+    """Elevations (values of the project, + the grid if given) then demands stored on the model:
+    the project the calculation runs on (before design). (project, steps, DEM findings)."""
+    el = elevation.assign_elevations(project, dem_grid=dem_grid)
+    out, s = _demands(el.project)
+    return out, [*el.steps, *s], list(el.findings)
+
+
 def run_chain(path: str | Path, *, dem_grid: elevation.DemGrid | None = None,
               optimise: bool | None = None) -> Chain:  # fmt: skip
     """Whole chain on one file (see the module text). Raises FileNotFoundError / ValueError when
@@ -143,11 +152,9 @@ def run_chain(path: str | Path, *, dem_grid: elevation.DemGrid | None = None,
         ch.stopped = (f"{len(bad)} contrôle(s) topologique(s) bloquant(s) : calcul arrêté avant le "
                       "dimensionnement. Corriger le dessin (voir le rapport des contrôles).")  # fmt: skip
         return ch
-    el = elevation.assign_elevations(loaded, dem_grid=dem_grid)
-    ch.steps += el.steps
-    ch.findings += el.findings
-    project, s = _demands(el.project)
+    project, s, found = prepare(loaded, dem_grid=dem_grid)
     ch.steps += s
+    ch.findings += found
     ch.project = project
     ch.before, s = calc.run(project, ("peak", "static"))
     ch.steps += s
@@ -360,13 +367,52 @@ def _pipe_profile(ch: Chain, pid: str) -> tuple[Profile, str, str] | None:
     return prof, up, down
 
 
-def write_profiles(ch: Chain, folder: Path, date: str) -> dict[str, Path]:
-    """One M10 profile drawing per pipe (m10_reseau.drawing): the profile of the model elevations,
-    DE / PN designed, Q and H0 of the peak case, Hs of the static case. The M10 run is for the
-    drawing only (its steps are not in the trace: the M13.DESIGN.<pipe>.M10 steps are)."""
-    from hydra_etudes.m10_reseau import drawing as m10_drawing
+def profile_bundle(ch: Chain, pid: str, tmp: Path, date: str,
+                   ncfg: Mapping[str, Any] | None = None) -> tuple[str, Any] | None:  # fmt: skip
+    """M10 bundle of one designed PE100 pipe (file name, NetworkBundle): the profile of the model
+    elevations, DE / PN designed, Q and H0 of the peak case, Hs of the static case (M10 run for
+    the drawing and the Studio Profils view). None: no profile or not PE100. `tmp` = a folder for
+    the M10 input files."""
     from hydra_etudes.m10_reseau.bundle import make_bundle
     from hydra_etudes.m10_reseau.scenarios import run_profile
+
+    r = ch.result
+    if r is None or pid not in r.project.pipes:
+        return None
+    if ncfg is None:
+        ncfg = {**load_config("network_outputs"), "notice": ch.cfg["notice"],
+                "notice_en": ch.cfg["notice_en"]}  # fmt: skip
+    got = _pipe_profile(ch, pid)
+    if got is None:
+        return None
+    prof, up, down = got
+    p = r.project.pipes[pid]
+    if str(p.material.value) != "PE100":
+        return None  # M10 drawings: PE100 catalogue only
+    name = re.sub(r"[^\w.-]", "_", p.name)
+    csv = Path(tmp) / f"{name}.csv"
+    csv.write_text(elevation.profile_csv(prof), encoding="utf-8")
+    nu, nd = r.project.nodes[up], r.project.nodes[down]
+    meta = {"title": f"{p.name} – PEHD DE {float(p.de_mm.value):g} PN "  # type: ignore[arg-type]
+                     f"{float(p.pn_bar.value):g} ({r.project.name})",  # type: ignore[arg-type]
+            "plan": r.project.name, "from": nu.name, "to": nd.name,
+            "status": "synthétique",
+            "flags": [f"profil issu des cotes du modèle M13 ({ch.cfg['notice']})"]}  # fmt: skip
+    (Path(tmp) / f"{name}.meta.json").write_text(json.dumps(meta, ensure_ascii=False),
+                                                 encoding="utf-8")  # fmt: skip
+    Q = abs(design._flow(r.peak, p))
+    over = {"DE_mm": float(p.de_mm.value), "PN_bar": float(p.pn_bar.value),  # type: ignore[arg-type]
+            "Q_l_s": max(1000.0 * Q, 1e-3),
+            "H0_m_ngt": r.peak.nodes[design._end_name(r.project, p, up)].head_m,
+            "Hs_m_ngt": r.static.nodes[design._end_name(r.project, p, up)].head_m}  # fmt: skip
+    study, steps = run_profile(csv, over, epanet=False)
+    return name, make_bundle(name, study, steps, meta, date, ncfg)
+
+
+def write_profiles(ch: Chain, folder: Path, date: str) -> dict[str, Path]:
+    """One M10 profile drawing per pipe (m10_reseau.drawing, `profile_bundle`). The M10 run is for
+    the drawing only (its steps are not in the trace: the M13.DESIGN.<pipe>.M10 steps are)."""
+    from hydra_etudes.m10_reseau import drawing as m10_drawing
 
     r = ch.result
     if r is None:
@@ -378,34 +424,13 @@ def write_profiles(ch: Chain, folder: Path, date: str) -> dict[str, Path]:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         for pid in sorted(r.project.pipes, key=lambda i: topology.natural_key(
                 r.project.pipes[i].name)):  # fmt: skip
-            got = _pipe_profile(ch, pid)
+            got = profile_bundle(ch, pid, Path(tmp), date, ncfg)
             if got is None:
                 continue
-            prof, up, down = got
-            p = r.project.pipes[pid]
-            if str(p.material.value) != "PE100":
-                continue  # M10 drawings: PE100 catalogue only
-            name = re.sub(r"[^\w.-]", "_", p.name)
-            csv = Path(tmp) / f"{name}.csv"
-            csv.write_text(elevation.profile_csv(prof), encoding="utf-8")
-            nu, nd = r.project.nodes[up], r.project.nodes[down]
-            meta = {"title": f"{p.name} – PEHD DE {float(p.de_mm.value):g} PN "  # type: ignore[arg-type]
-                             f"{float(p.pn_bar.value):g} ({r.project.name})",  # type: ignore[arg-type]
-                    "plan": r.project.name, "from": nu.name, "to": nd.name,
-                    "status": "synthétique",
-                    "flags": [f"profil issu des cotes du modèle M13 ({ch.cfg['notice']})"]}  # fmt: skip
-            (Path(tmp) / f"{name}.meta.json").write_text(json.dumps(meta, ensure_ascii=False),
-                                                         encoding="utf-8")  # fmt: skip
-            Q = abs(design._flow(r.peak, p))
-            over = {"DE_mm": float(p.de_mm.value), "PN_bar": float(p.pn_bar.value),  # type: ignore[arg-type]
-                    "Q_l_s": max(1000.0 * Q, 1e-3),
-                    "H0_m_ngt": r.peak.nodes[design._end_name(r.project, p, up)].head_m,
-                    "Hs_m_ngt": r.static.nodes[design._end_name(r.project, p, up)].head_m}  # fmt: skip
-            study, steps = run_profile(csv, over, epanet=False)
-            b = make_bundle(name, study, steps, meta, date, ncfg)
+            name, b = got
             path = folder / f"{name}.dxf"
             m10_drawing.write_dxf(b, path)
-            out[f"profile_{p.name}"] = path
+            out[f"profile_{r.project.pipes[pid].name}"] = path
     return out
 
 

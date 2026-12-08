@@ -491,7 +491,8 @@ def test_presentation_chaamba_chapter_scenes():
     real study 12 s, reservoir over 24 h 15 s (the animation runs 24 h / 2 h/s = 12 s), standpipes
     (dynamic) 9 s, static pressure then PN class 14 s, map 10 s = 60 s."""
     scenes = _scenes()
-    assert len(scenes) == 28 and scenes[0][0] == "Le projet" and scenes[-1][0] == "La validation"
+    # 28 scenes until V7 N9, + 5 of the chapter « Réseau depuis la carte » (V8 R9)
+    assert len(scenes) == 33 and scenes[0][0] == "Le projet" and scenes[-1][0] == "La validation"
     chapter = [s for s in scenes if s[3]]
     assert [p for _, p, _, _ in chapter] == [
         "etude-chaamba-comparaison", "etude-chaamba-reservoir", "etude-chaamba-schema",
@@ -502,7 +503,8 @@ def test_presentation_chaamba_chapter_scenes():
     first = scenes.index(chapter[0])
     assert scenes[first - 1][1] == "livrables-reseau" and scenes[first + 5][1] == "nouveau-reservoir-besoin"
     assert all(t.startswith("Chaâmba : ") for t, *_ in chapter)
-    assert sum(s for _, _, s, _ in scenes) == 180 + 60 + 60 + 60  # tank story, M10, this one, new reservoir (N9)
+    # tank story, M10, this one, new reservoir (N9), network drawn on the map (V8 R9)
+    assert sum(s for _, _, s, _ in scenes) == 180 + 60 + 60 + 60 + 60
     app = (JS / "app.js").read_text(encoding="utf-8")
     assert {p for _, p, _, _ in scenes} <= set(re.findall(r'path: "([a-z-]+)"', app))
     # the reservoir animation fits in its scene: 24 h at the configured rate

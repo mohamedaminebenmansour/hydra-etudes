@@ -350,7 +350,8 @@ def test_presentation_chapter_60_s():
     assert sum(s for _, _, s, _ in chapter) == 60
     assert all(t.startswith("Nouveau réservoir : ") for t, *_ in chapter)
     first = scenes.index(chapter[0])
-    assert scenes[first - 1][1] == "etude-chaamba-carte" and scenes[first + 5][0] == "La validation"
+    # followed by the chapter « Réseau depuis la carte » (V8 R9), then « La validation »
+    assert scenes[first - 1][1] == "etude-chaamba-carte" and scenes[first + 5][1] == "reseau-carte"
     # captions from the config, every key used; stored results only: no model, no click that asks one
     assert set(re.findall(r"\bR\.(\w+)", text)) == set(T["presentation"])
     assert not re.search(r"askAssistant|reviewStudy|explainStudy|data-ask-ai|data-explain|/api/assistant|startReservoirRun|data-run", text)

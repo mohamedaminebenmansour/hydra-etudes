@@ -1032,7 +1032,7 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     """ref_09 known_pains_of_other_tools: one synthetic check per pain, None = cannot happen in
     Hydra. Step R2: valve_properties_in_inp, reuse_existing_data; step R3: auto_naming_500_pipes,
     units_explicit; step R4: dem_elevation_extraction; step R6: negative_pressure_flagged,
-    non_convergence_reported (the others: later steps, grey)."""
+    non_convergence_reported; step R9: simple_install."""
     _reject_unknown(inputs, set(), "m13_reseau.pains")
     from hydra_etudes.m13_reseau import pains
 
@@ -1044,6 +1044,7 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
         "dem_elevation_extraction": pains.dem_elevation_extraction(),
         "negative_pressure_flagged": pains.negative_pressure_flagged(),
         "non_convergence_reported": pains.non_convergence_reported(),
+        "simple_install": pains.simple_install(),
         "_notes": {
             "valve_properties_in_inp": "PRV / PSV / PBV / FCV / TCV: type, diameter, setting "
                                        "through INP -> model -> INP",
@@ -1063,6 +1064,9 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
             "non_convergence_reported": "loop of 4 junctions, EPANET iterations limited to 1: "
                                         "French alert (iterations, flow change), result invalid "
                                         "without values, CONV check failed; converges with 40",
+            "simple_install": "README section « Simple install » of 5 lines (pip install -e ., "
+                              "python -m hydra_etudes studio, no QGIS / PostgreSQL); pyproject "
+                              "without QGIS / PostGIS / GDAL; studio command present",
         },
     }
 

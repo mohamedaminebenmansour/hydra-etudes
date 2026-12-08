@@ -1,8 +1,9 @@
 // Presentation mode (spec_studio 6): a 3-minute story that opens the real views, one after the other, and
 // starts their own animations, then 1 minute on the pipe profile of the section Réseau and 1 minute on the Étude
 // Chaâmba (comparison with the real study, reservoir over 24 h, network, map), then 1 minute on the new reservoir
-// (need, variants, finalists, chosen variant in 3D, review). Every number of the captions comes from the study, the
-// profile, the AEP study or the stored results of the new reservoir (never a model).
+// (need, variants, finalists, chosen variant in 3D, review), then 1 minute on the network drawn on the map (demo village:
+// drawing, checks, 24 h, design, deliverables). Every number of the captions comes from the study, the profile, the AEP
+// study, the stored results of the new reservoir or the results of the engine for the drawn network (never a model).
 
 import { html, number, reducedMotion } from "../format.js";
 import { state } from "../state.js";
@@ -12,6 +13,7 @@ import { model } from "./aepschema.js";
 import { loadGrid, loadIndex, loadProfile, net } from "./netparts.js";
 import { comboName } from "./parts.js";
 import * as project from "./project.js";
+import { rc } from "./rcstudy.js";
 
 const TICK_MS = 100;
 const $ = (selector) => document.querySelector(selector);
@@ -162,6 +164,26 @@ const SCENES = [
   { title: "Nouveau réservoir : la revue", path: "nouveau-reservoir-revue", seconds: 10, frame: ".nr-body", reservoir: true,
     caption: () => reservoir((d, R) => fill(R.revue, { m: d.review.marges.length, d: d.review.valeurs_demo.length,
       r: d.review.risques_regles.length })) },
+  // Réseau depuis la carte: the demo village held by the server; captions from ui_fr.yaml carte.presentation. No tile, no
+  // model, no file written: the background stays offline, the assistant panel closed, « Produire » is not clicked.
+  { title: "Réseau depuis la carte : le dessin", path: "reseau-carte", seconds: 12, frame: ".rc-editor", carte: true,
+    caption: () => carte((d, C) => fill(C.carte, { nodes: d.project.nodes.length, pipes: d.project.pipes.length,
+      length: number(d.project.length_m, 0) })) },
+  { title: "Réseau depuis la carte : les contrôles", path: "reseau-carte-controles", seconds: 10, frame: ".rc-body", carte: true,
+    caption: () => carte((d, C) => (rc.checks ? fill(C.controles, { counts: fill(d.meta.labels.checks.counts, { failure: rc.checks.counts.failure ?? 0,
+      warning: rc.checks.counts.warning ?? 0, info: rc.checks.counts.info ?? 0 }) }) : "…")) },
+  { title: "Réseau depuis la carte : le calcul sur 24 h", path: "reseau-carte-calcul", seconds: 14, frame: ".rc-body", carte: true,
+    caption: () => carte((d, C) => C.calcul),
+    run: (stage) => {
+      stage.radio("rc-case", "extended");
+      stage.play(".rc-player");
+    } },
+  { title: "Réseau depuis la carte : le dimensionnement", path: "reseau-carte-dimensionnement", seconds: 12, frame: ".rc-body", carte: true,
+    caption: () => carte((d, C) => (rc.design?.sections ? fill(C.dimensionnement, {
+      changed: rc.design.sections.filter((s) => s.de_after !== s.de_before).length, n: rc.design.n_iterations,
+      cost: number(rc.design.total_cost, 0), currency: rc.design.currency }) : "…")) },
+  { title: "Réseau depuis la carte : les livrables", path: "reseau-carte-livrables", seconds: 12, frame: ".rc-body", carte: true,
+    caption: () => carte((d, C) => C.livrables) },
   { title: "La validation", path: "validation", seconds: 12, frame: "h1",
     caption: ({ validation: v }) => `${v ? `Le moteur refait ${v.summary.length} calculs de référence connus, ${v.ok ? "sans écart bloquant"
       : "avec des écarts à corriger"}.` : "Le moteur refait des calculs de référence connus."} Cette étude reste un prototype : un
@@ -275,6 +297,24 @@ function retenueCaption(d, R) {
   const ok = ids.filter((id) => d.steps[id]?.check?.ok).length;
   const best = d.results.finalistes[0];
   return fill(R.retenue, { type: d.meta.types[best?.type] ?? best?.type ?? "–", D: number(d.geometry.D, 2), ok, n: ids.length });
+}
+
+/* The group « Réseau depuis la carte » reads the project held by the server (the demo village at the start); without it
+   (server error), the first scene shows the message of the view and the next ones are skipped. */
+const FIRST_CARTE = SCENES.findIndex((s) => s.carte);
+const carteState = { missing: false, message: "" };
+const carte = (write) => (rc.data ? write(rc.data, rc.data.meta.labels.presentation)
+  : carteState.missing ? carteState.message : "…");
+const skippedCarte = (i) => SCENES[i]?.carte && carteState.missing && i !== FIRST_CARTE;
+
+/** Waits until the view of the group has drawn its body; false if the project could not be read. */
+async function carteReady(mine) {
+  while (stillHere(mine) && document.querySelector("#view .rc-body .loading")) {
+    await new Promise((resolve) => { setTimeout(resolve, TICK_MS); });
+  }
+  carteState.missing = !rc.data;
+  carteState.message = document.querySelector("#view .rc-body .errors")?.textContent.trim().replace(/\s+/g, " ") ?? "";
+  return !carteState.missing;
 }
 
 /** Waits until the view has read the new reservoir study; false without results (the view says why). */
@@ -435,6 +475,16 @@ async function show(next) {
       return;
     }
   }
+  if (scene.carte) {
+    const ready = await carteReady(mine);
+    if (!stillHere(mine)) return;
+    frame(ready ? scene.frame : ".rc-body");
+    drawCaption();
+    if (!ready) {
+      mine.ready = true;
+      return;
+    }
+  }
   await scene.run?.(stageOf(mine));
   if (!stillHere(mine)) return;
   if (!canLeave()) { // the calculation failed: the form explains why
@@ -451,7 +501,7 @@ const skipped = (i) => SCENES[i]?.etude && etudeState.missing && i !== FIRST_ETU
 function go(step) {
   let next = index + step;
   while (skipped(next)) next += step;
-  while (skippedReservoir(next) || skipped(next)) next += step;
+  while (skippedReservoir(next) || skippedCarte(next) || skipped(next)) next += step;
   if (next < 0 || next >= SCENES.length || (step > 0 && !canLeave())) return;
   show(next);
 }

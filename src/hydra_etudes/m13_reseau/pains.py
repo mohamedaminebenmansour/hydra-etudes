@@ -4,7 +4,7 @@ folder (no private data) and returns None when the pain cannot happen in Hydra, 
 
 Step R2: valve_properties_in_inp, reuse_existing_data. Step R3: auto_naming_500_pipes,
 units_explicit. Step R4: dem_elevation_extraction. Step R6: negative_pressure_flagged,
-non_convergence_reported. The other pains come with later steps.
+non_convergence_reported. Step R9: simple_install (README, pyproject, studio command).
 """
 
 from __future__ import annotations
@@ -428,4 +428,47 @@ def non_convergence_reported() -> str | None:
         wrong.append("vérification de convergence absente ou réussie")
     if not good.valid or len(good.nodes) != len(p.nodes):
         wrong.append(f"le même réseau ne converge pas avec la limite normale : {good.invalid_reason}")
+    return "; ".join(wrong) or None
+
+
+# Step R9: simple_install (QGIS / Giswater need QGIS, PostgreSQL / PostGIS, GDAL; Hydra does not)
+ROOT = Path(__file__).resolve().parents[3]
+HEAVY_GIS = ("qgis", "psycopg", "postgis", "gdal", "osgeo", "fiona", "geopandas", "rasterio",
+             "sqlalchemy")  # server or C-library GIS stacks the users of other tools must install
+INSTALL_HEADING = "## Simple install"
+INSTALL_COMMANDS = ("pip install -e .", "python -m hydra_etudes studio")
+
+
+def simple_install(root: Path = ROOT) -> str | None:
+    """README has a section « Simple install » of exactly 5 lines (pip install, studio command,
+    no QGIS / PostgreSQL); pyproject.toml has no heavy GIS dependency; the `studio` command and its
+    server dependencies exist."""
+    import tomllib
+
+    wrong: list[str] = []
+    lines = (root / "README.md").read_text(encoding="utf-8").splitlines()
+    start = next((i for i, x in enumerate(lines) if x.startswith(INSTALL_HEADING)), None)
+    if start is None:
+        return f"README : section « {INSTALL_HEADING[3:]} » absente"
+    body = []
+    for x in lines[start + 1:]:
+        if x.startswith("#"):
+            break
+        if x.strip():
+            body.append(x)
+    if len(body) != 5:
+        wrong.append(f"README : {len(body)} lignes dans la section au lieu de 5")
+    text = "\n".join(body)
+    wrong += [f"README : commande « {c} » absente" for c in INSTALL_COMMANDS if c not in text]
+    if "QGIS" not in text or "PostgreSQL" not in text:
+        wrong.append("README : « sans QGIS / PostgreSQL » non dit")
+    deps = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    names = [d.lower() for d in deps["dependencies"]]
+    for heavy in HEAVY_GIS:
+        wrong += [f"pyproject : dépendance {d}" for d in names if heavy in d]
+    if not any(d.startswith(("fastapi", "uvicorn")) for d in names):
+        wrong.append("pyproject : serveur du Studio (fastapi / uvicorn) absent")
+    main = (root / "src" / "hydra_etudes" / "__main__.py").read_text(encoding="utf-8")
+    if 'add_parser("studio"' not in main:
+        wrong.append("commande « studio » absente")
     return "; ".join(wrong) or None

@@ -26,6 +26,14 @@ pytest
 
 (PowerShell: `$env:PYTHONUTF8 = "1"` instead of `set`.)
 
+## Simple install (network drawn on the map)
+
+1. Python 3.11 or more, then in the folder of the project: `pip install -e .`
+2. Start the Studio: `python -m hydra_etudes studio`, then open the group « Réseau depuis la carte ».
+3. No QGIS, no PostgreSQL / PostGIS, no GDAL: every file format (INP, KML, Shapefile, GeoPackage, DXF) is read in Python.
+4. The map and every calculation work offline; map tiles and OpenTopography are asked only after a click.
+5. Free AI assistant (optional): Ollama on this computer; without it, the integrated rules texts answer.
+
 ## Commands
 
 | Command | What it does |

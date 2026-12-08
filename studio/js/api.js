@@ -122,3 +122,12 @@ export const runStudy = (project) => request("/api/study", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(project),
 });
+
+/* Réseau depuis la carte (spec_M13 §2, §9) --------------------------------------------------- */
+
+/** GET of the group: /api/carte, /api/carte/checks, /api/carte/calc, /api/carte/design ... (the server calculates
+ *  on the first request and keeps the result until the project changes). */
+export const carteGet = (path = "") => request(`/api/carte${path}`);
+
+/** Explicit action of the user (edit, undo, fix, elevations, outputs, assistant): JSON POST only. */
+export const cartePost = (path, body = {}) => post(`/api/carte${path}`, body);
