@@ -11,6 +11,7 @@ from typing import Any
 
 import pyproj
 from pyproj import CRS, Transformer
+from pyproj.enums import TransformDirection
 
 from hydra_etudes.config import load_config
 
@@ -46,6 +47,23 @@ def to_wgs84(xy: Sequence[XY], epsg: int, cfg: Mapping[str, Any] | None = None) 
         lon, lat = Transformer.from_crs(crs, crs.geodetic_crs, always_xy=True).transform(x, y)
         lat, lon = _datum_operation(code).transform(lat, lon)  # order of the registry: lat, lon
     return [(float(a), float(b)) for a, b in zip(lon, lat, strict=True)]
+
+
+def from_wgs84(lonlat: Sequence[XY], epsg: int, cfg: Mapping[str, Any] | None = None) -> list[XY]:
+    """(east, north) in metres of points (longitude, latitude) in degrees: inverse of `to_wgs84`.
+
+    Same datum operation as `to_wgs84` (run backwards), so both functions round-trip.
+    """
+    cfg = cfg or load_config("network_dxf")
+    code = cfg["epsg"]["systems"][epsg]["datum_operation"]
+    crs = CRS.from_epsg(epsg)
+    lon, lat = [p[0] for p in lonlat], [p[1] for p in lonlat]
+    if code is not None:
+        lat, lon = _datum_operation(code).transform(lat, lon, direction=TransformDirection.INVERSE)
+        x, y = Transformer.from_crs(crs.geodetic_crs, crs, always_xy=True).transform(lon, lat)
+    else:
+        x, y = Transformer.from_crs(WGS84, crs, always_xy=True).transform(lon, lat)
+    return [(float(a), float(b)) for a, b in zip(x, y, strict=True)]
 
 
 def in_area(xy: Sequence[XY], epsg: int, cfg: Mapping[str, Any] | None = None) -> bool:

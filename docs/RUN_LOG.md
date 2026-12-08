@@ -477,3 +477,10 @@ V7 FINISHED: N1-N10 GREEN.
   - full suite parallel (after): `pytest -n auto -q -m "not timing"` 1050 passed in 174 s + `pytest -q -m timing` 7 passed in 19 s = about 193 s
   - fast check R1-R9: `pytest -n auto -q -m "not slow and not timing"` 934 passed in 75 s + timing 19 s = about 94 s
 - Rule R1-R9: fast check + tests of the module touched + validate + step commands. Full suite (slow included) at R10 and before the final push.
+
+## R1: data model
+- Status: GREEN (0 fix attempts) | Fast tests: 950 passed (68 s) + timing 7 passed | test_m13_model + test_config: 53 passed | Validation: PASS, 0 exact RED; ref_01-08 unchanged; ref_09 27 NOT IMPLEMENTED (pending) | Demo: 1147 steps, 119 checks, 0 fail, raft 8.45 m
+- Files: m13_reseau/{__init__,model}.py, config/network_design.yaml (all DEMO, commented), m10_reseau/geo.py (`from_wgs84`, reverse of `to_wgs84`, same EPSG:1130 path, < 1 mm round trip), config.py (MAP_NETWORK_CONFIG_NAMES kept out of the tank Studio DEMO list), tests/test_m13_model.py (15 tests), tests/test_config.py
+- Decisions: frozen pydantic models, every edit returns a new Project; Sourced values (user / survey / dem / import / demo + `calc` for engine values); append-only history with caller-given `at` (deterministic); ids node-1 / pipe-1, names N1 / P1 from config prefixes; Di from M10 pipes.select (steps M10.PIPE.*, deduplicated); L_geom = step M13.PIPE.<id>.L_geom, study length overrides and is flagged; DE / PN only through set_pipe_section; `local=True` for INP without CRS.
+- Hand values: 3-4-5 pipe 500 m, corner 700 m, 0.01° lat at 36° N 1109.1 m (22391 and 22332); Di DE110 PN10 96.8 mm, DE90 PN16 73.6 mm, DE160 PN16 130.8 mm.
+- Note: any new file under src empties the optimiser cache: the next full suite (R10) will be long.

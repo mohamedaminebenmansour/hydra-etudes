@@ -1,0 +1,59 @@
+# =====================================================================
+# network_design.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m13_reseau (spec_M13 « Réseau depuis la carte »): data model, drawing, checks, design.
+# Units: SI (m, m3/s, kPa, s); pixels only for the screen snapping tolerance.
+# Every value below is a DEMO default to be confirmed by the engineer for each project.
+# =====================================================================
+meta:
+  status: DEMO
+
+# Coordinate systems of a network project (EPSG codes; transformations: config/network_dxf.yaml).
+crs:
+  default_epsg: 22391            # DEMO: Carthage / Nord Tunisie (Lambert), land north of 34 deg 39'
+  allowed: [22391, 22332]        # DEMO: Nord Tunisie (Lambert) or Carthage / UTM 32N; null = local plane coordinates (import)
+
+# Stable ids (never change, never shown) and automatic names (shown, renumbered in flow order).
+ids:
+  node: "node-"                  # DEMO: prefix of the stable id of a node (node-1, node-2 ...)
+  pipe: "pipe-"                  # DEMO: prefix of the stable id of a pipe
+  zone: "zone-"                  # DEMO: prefix of the stable id of a zone
+names:
+  node: "N"                      # DEMO: automatic name of a node (N1, N2 ...), custom prefix per zone allowed
+  pipe: "P"                      # DEMO: automatic name of a pipe (P1, P2 ...)
+  zone: "Z"                      # DEMO: automatic name of a zone (Z1, Z2 ...)
+
+# Drawing on the map (spec_M13 §2).
+snap:
+  tolerance_px: 10               # DEMO: snapping distance on screen [pixels]
+  tolerance_m: 0.5               # DEMO: snapping distance on the ground [m] (ref_09 dangling end: 0.5 m)
+
+# Elevations from a DEM (spec_M13 §3).
+dem:
+  sample_step_m: 10.0            # DEMO: distance between two elevation samples along a pipe [m]
+
+# Design rules (spec_M13 §7); a project keeps a copy of this block when it is created.
+design:
+  cover_m: 0.80                  # DEMO: cover above the top of the pipe [m]
+  j_max_m_per_m: 0.010           # DEMO: maximum head loss gradient [m/m] (10 m/km)
+  v_min_m_s: 0.30                # DEMO: minimum velocity at peak [m/s]
+  v_max_m_s: 1.50                # DEMO: maximum velocity at peak [m/s]
+  p_min_kpa: 100.0               # DEMO: minimum service pressure at peak [kPa] (about 10 m)
+  p_max_kpa: 600.0               # DEMO: maximum static pressure [kPa] (about 60 m)
+  pn_margin_kpa: 0.0             # DEMO: PN rule: static pressure + surge + margin <= PN [kPa]
+  iteration_limit: 20            # DEMO: maximum passes of the automatic design loop [-]
+
+# Pipe defaults of a new pipe (catalogue: config/pipes.yaml).
+pipe_defaults:
+  material: PE100                # DEMO: material of a drawn pipe
+  pn_bar: 10                     # DEMO: PN of a drawn pipe [bar, trade designation]
+  de_mm: 110                     # DEMO: outer diameter of a drawn pipe [mm, trade designation]
+  status: open                   # DEMO: open | closed | cv (check valve)
+
+# French wording of the source of a value (shown next to each value).
+sources:
+  user: "valeur saisie"
+  survey: "levé topographique"
+  dem: "modèle numérique de terrain"
+  import: "import de fichier"
+  demo: "valeur DEMO à confirmer"
+  calc: "calculé par le moteur"
