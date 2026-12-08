@@ -1056,6 +1056,26 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def m13_demand_along_pipes_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_09 distributed_demand (spec_M13 §4, step R5): « débit en route » on a chain of pipes,
+    the source end takes no demand (its half share goes to the other end). Flows in L/s:
+    unit_flow_l_s_per_m, demand_<node>_l_s of every node with a demand, total_l_s."""
+    _reject_unknown(inputs, {"chain", "source_node", "total_flow_l_s"},
+                    "m13_reseau.demand_along_pipes")  # fmt: skip
+    from hydra_etudes.m13_reseau import demand, units
+
+    pipes = [(f"P{i}", str(p["from"]), str(p["to"]), float(p["length_m"]))
+             for i, p in enumerate(inputs["chain"], start=1)]  # fmt: skip
+    q_total = units.to_si(float(inputs["total_flow_l_s"]), "L/s", "demand_m3_s")
+    r = demand.demand_along_pipes(pipes, q_total, [str(inputs["source_node"])])
+    l_s = 1.0 / units.to_si(1.0, "L/s", "demand_m3_s")
+    out: dict[str, Any] = {"unit_flow_l_s_per_m": r.unit_flow_m3_s_per_m * l_s}
+    out |= {f"demand_{nid}_l_s": v * l_s for nid, v in r.demands_m3_s.items()}
+    out["total_l_s"] = sum(r.demands_m3_s.values()) * l_s
+    out["_notes"] = {"demand_B_l_s": f"part de la source reportée : {r.moved}"}
+    return out
+
+
 def m13_topology_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     """ref_09 topology_checks (spec_M13 §5, step R3): small synthetic networks built in code, each
     must give the expected finding only (None = property holds, else what was found)."""
@@ -1109,6 +1129,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m12_reservoir.uplift": m12_uplift_adapter,
     "m12_reservoir.optimise": m12_optimiser_adapter,
     "m12_reservoir.llm_guard": m12_llm_guard_adapter,
+    "m13_reseau.demand_along_pipes": m13_demand_along_pipes_adapter,
     "m13_reseau.inp_round_trip": m13_inp_round_trip_adapter,
     "m13_reseau.pains": m13_pains_adapter,
     "m13_reseau.topology": m13_topology_adapter,

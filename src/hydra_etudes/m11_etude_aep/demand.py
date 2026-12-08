@@ -98,6 +98,21 @@ def project_population(P0: float, r: float, n: int) -> float:
     return P0 * (1.0 + r) ** n
 
 
+def domestic_need(P_agg: float, d_agg: float, P_disp: float = 0.0, d_disp: float = 0.0) -> float:
+    """Q_dom = (P_agg d_agg + P_disp d_disp) / 1000 [m3/d] (dotations in L/hab/d)."""
+    return (P_agg * d_agg + P_disp * d_disp) / 1000.0
+
+
+def mean_day(Q_cons: float, p: float) -> float:
+    """Q_moy = Q_cons (1 + p / 100) [m3/d], p = losses in %."""
+    return Q_cons * (1.0 + p / 100.0)
+
+
+def peak_day(Kj: float, Q_moy: float) -> float:
+    """Q_jmax = Kj Q_moy [m3/d]."""
+    return Kj * Q_moy
+
+
 def demand_year(
     project: ProjectData, year: int, cfg: Mapping[str, Any]
 ) -> tuple[DemandYear, list[CalcStep]]:
@@ -132,8 +147,7 @@ def demand_year(
         "Q_dom", SECTION, f"Besoin domestique {year}",
         "Q_dom = (P_agg * d_agg + P_disp * d_disp) / 1000",
         {"P_agg": P_agg, "d_agg": d_agg, "P_disp": P_disp, "d_disp": d_disp},
-        lambda P_agg, d_agg, P_disp, d_disp: (P_agg * d_agg + P_disp * d_disp) / 1000.0,
-        "m3/d", "project.yaml demand.dotation_grouped_l_d, dotation_dispersed_l_d",
+        domestic_need, "m3/d", "project.yaml demand.dotation_grouped_l_d, dotation_dispersed_l_d",
     )  # fmt: skip
     liv = d["livestock"]
     N = (
@@ -168,11 +182,11 @@ def demand_year(
     Q_moy = rec(
         "Q_moy", SECTION, f"Besoin moyen journalier (pertes comprises) {year}",
         "Q_moy = Q_cons * (1 + p / 100)", {"Q_cons": Q_cons, "p": d["losses_pct"]},
-        lambda Q_cons, p: Q_cons * (1.0 + p / 100.0), "m3/d", "etude_aep.demand.losses_pct (DEMO)",
+        mean_day, "m3/d", "etude_aep.demand.losses_pct (DEMO)",
     )  # fmt: skip
     Q_jmax = rec(
         "Q_jmax", SECTION, f"Besoin du jour de pointe {year}", "Q_jmax = Kj * Q_moy",
-        {"Kj": d["peak_day_coef"], "Q_moy": Q_moy}, lambda Kj, Q_moy: Kj * Q_moy, "m3/d",
+        {"Kj": d["peak_day_coef"], "Q_moy": Q_moy}, peak_day, "m3/d",
         "etude_aep.demand.peak_day_coef (DEMO)",
     )  # fmt: skip
     Q_jmax_l_s = rec(

@@ -181,3 +181,26 @@ units:
     "L/s": 1000.0
     "m3/h": 3600.0
     "m3/j": 86400.0
+
+# Demand allocation to the nodes (spec_M13 §4, step R5: m13_reseau/demand.py). Model in SI (m3/s);
+# typed flows in L/s here (converted by m13_reseau.units.to_si). Formulas of population x dotation,
+# losses and peak day (Kj) are those of M11 (m11_etude_aep.demand, config/etude_aep.yaml demand).
+demand:
+  point_l_s:                     # 1. point demand of a delivery point without a typed value [L/s]
+    standpipe: 0.5               # DEMO: borne fontaine (same as the M11 study design_rules.standpipe_flow_l_s 0.5)
+    connection: 0.05             # DEMO – to confirm: branchement privé
+    potence: 2.0                 # DEMO – to confirm: potence (filling of tankers), a standpipe marked as potence
+  zone:
+    dotation_l_hab_d: 50.0       # DEMO – to confirm: dotation of a zone without a typed demand [L/hab/d]
+    split: length                # equal (same share to each node inside) | length (share = half length of its pipes)
+    # losses and peak day: config/etude_aep.yaml demand.losses_pct and demand.peak_day_coef (M11, DEMO)
+  # 3. Distributed along pipes: node kinds that never take a demand; their half share goes to the other end
+  # of the pipe (so the sum of the node demands = Q_total). Pipes between two such nodes carry no demand.
+  no_demand_kinds: [source, reservoir, tank, bc, valve, pump, air_valve, drain]
+  # Calculation cases: node demand x coefficient (as the M11 study: dynamic case peak coefficient 1 with the
+  # standpipes at 0.5 L/s at once, static case coefficient 0.01: reservoir level nearly everywhere).
+  # A project.yaml of M11 that gives distribution.design_rules peak_coef_dynamic / peak_coef_static wins.
+  cases:
+    peak: 1.0                    # DEMO: coefficient of the peak (dynamic) case
+    static: 0.01                 # DEMO: coefficient of the static case (M11 study design_rules.peak_coef_static)
+  m11_cases: {peak: dynamic, static: static}   # M13 case -> case of etude_aep.yaml projects.<name>.cases
