@@ -13,4 +13,7 @@ known pains checks).
 Step R3 (§2 automatic names, §5 checks): `topology` (checks with fix suggestions, auto-fixes
 merge / split / delete recorded in the history), `naming` (renumbering in flow order from the
 source, custom prefix per zone), `units` (unit of every input field, L/s vs m3/h mismatch rule).
+
+Step R4 (§3), `elevation`: node and vertex elevations survey > user > DEM > missing (local AAIGrid
+or OpenTopography through M11), DEM vs typed check, pipe profiles from the DEM for M10.
 """

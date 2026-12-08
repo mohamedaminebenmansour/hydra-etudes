@@ -3,7 +3,7 @@
 folder (no private data) and returns None when the pain cannot happen in Hydra, else the reason.
 
 Step R2: valve_properties_in_inp, reuse_existing_data. Step R3: auto_naming_500_pipes,
-units_explicit. The other pains come with later steps.
+units_explicit. Step R4: dem_elevation_extraction. The other pains come with later steps.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import math
 import tempfile
 from pathlib import Path
 
-from hydra_etudes.m13_reseau import io_gis, io_inp, naming, topology, units
+from hydra_etudes.m13_reseau import elevation, io_gis, io_inp, naming, topology, units
 from hydra_etudes.m13_reseau import model as m
 
 # Small network: reservoir -> pipe -> one valve of each kind in series -> pipe -> demand. SI (LPS).
@@ -264,4 +264,75 @@ def units_explicit() -> str | None:
         wrong.append(f"confusion m3/h / L/s non détectée : {[f.message for f in bad]}")
     if good:
         wrong.append(f"fausse alerte d'unités : {good[0].message}")
+    return "; ".join(wrong) or None
+
+
+# --------------------------------------------------------------------------- #
+# Step R4: elevations from a DEM
+# --------------------------------------------------------------------------- #
+
+# Synthetic grid in the projected CRS (EPSG 22391): 4 x 3 cells of 100 m, lower-left corner
+# (500000, 400000), cell centres x 500050 ... 500350, y 400050 ... 400250. Ground = plane
+# z = 100 + 0.01 (x - 500000) + 0.02 (y - 400000): a bilinear read of a plane is exact.
+DEM_X0, DEM_Y0, DEM_CELL = 500000.0, 400000.0, 100.0
+
+
+def _plane(x: float, y: float) -> float:
+    return 100.0 + 0.01 * (x - DEM_X0) + 0.02 * (y - DEM_Y0)
+
+
+def dem_grid_text() -> str:
+    nr, nc = 3, 4
+    rows = []
+    for r in range(nr):  # north row first
+        y = DEM_Y0 + DEM_CELL * (nr - 1 - r + 0.5)
+        rows.append(" ".join(f"{_plane(DEM_X0 + DEM_CELL * (c + 0.5), y):.4f}" for c in range(nc)))
+    head = [f"ncols {nc}", f"nrows {nr}", f"xllcorner {DEM_X0}", f"yllcorner {DEM_Y0}",
+            f"cellsize {DEM_CELL}", "NODATA_value -9999"]  # fmt: skip
+    return "\n".join([*head, *rows]) + "\n"
+
+
+def dem_elevation_extraction() -> str | None:
+    """A grid dropped as a file (synthetic AAIGrid in a temporary folder) fills the elevation of
+    every node inside it (source dem, value = the plane), a pipe vertex too; a node outside the
+    grid gets no value and is reported by name; a surveyed node keeps its survey value."""
+    p = m.new_project("ref_09 dem_elevation_extraction (synthétique)")
+    inside = {(500100.0, 400100.0), (500200.0, 400150.0), (500300.0, 400220.0),
+              (500060.0, 400060.0)}  # fmt: skip
+    ids: dict[tuple[float, float], str] = {}
+    for xy in sorted(inside):
+        p, ids[xy], _ = m.add_node(p, "junction", xy=xy)
+    p, out_id, _ = m.add_node(p, "junction", xy=(500900.0, 400100.0))
+    p, surv, _ = m.add_node(p, "junction", xy=(500150.0, 400200.0))
+    a, b = ids[(500100.0, 400100.0)], ids[(500300.0, 400220.0)]
+    p, pid, _ = m.add_pipe(p, a, b, vertices_xy=[(500250.0, 400120.0)], de_mm=110, pn_bar=10,
+                           material="PE100")  # fmt: skip
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "mnt.asc"
+        path.write_text(dem_grid_text(), encoding="ascii")
+        grid = elevation.load_local_dem(path)
+    res = elevation.assign_elevations(p, dem_grid=grid, survey={surv: 150.0})
+    q = res.project
+    wrong: list[str] = []
+    if grid.crs != "project":
+        wrong.append(f"grille lue en {grid.crs}")
+    for xy, nid in ids.items():
+        z = q.nodes[nid].props.get("elevation_m")
+        if z is None or z.source != "dem" or not math.isclose(float(z.value), _plane(*xy),
+                                                              rel_tol=1e-9):  # fmt: skip
+            wrong.append(f"{q.nodes[nid].name} : {z} au lieu de {_plane(*xy):.3f} (MNT)")
+    vz = q.pipes[pid].vertices[1].z
+    if vz is None or not math.isclose(float(vz.value), _plane(500250.0, 400120.0), rel_tol=1e-9):
+        wrong.append(f"sommet de conduite : {vz}")
+    if "elevation_m" in q.nodes[out_id].props:
+        wrong.append("nœud hors grille avec une cote")
+    name = q.nodes[out_id].name
+    if res.outside != [name] or not any(f.code == "outside_dem" and name in f.message
+                                        for f in res.findings):  # fmt: skip
+        wrong.append(f"nœud hors grille non signalé : {res.outside}")
+    zs = q.nodes[surv].props["elevation_m"]
+    if zs.source != "survey" or zs.value != 150.0:
+        wrong.append(f"levé remplacé : {zs}")
+    if not any(f.code == "dem_mismatch" and surv in f.objects for f in res.findings):
+        wrong.append("écart levé / MNT (150 m contre 107 m) non signalé")
     return "; ".join(wrong) or None

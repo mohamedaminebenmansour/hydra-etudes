@@ -27,9 +27,23 @@ snap:
   tolerance_px: 10               # DEMO: snapping distance on screen [pixels]
   tolerance_m: 0.5               # DEMO: snapping distance on the ground [m] (ref_09 dangling end: 0.5 m)
 
-# Elevations from a DEM (spec_M13 §3).
+# Elevations from a DEM (spec_M13 §3, step R4: m13_reseau/elevation.py). A DEM is a screening tool,
+# not a survey: survey > user > DEM > missing for every node and pipe vertex.
 dem:
   sample_step_m: 10.0            # DEMO: distance between two elevation samples along a pipe [m]
+  sampling: bilinear             # bilinear (4 cell centres around the point) or nearest; same read as M11
+  local_dir: "data/dem"          # folder (relative to the repository) where the user drops a grid (.asc, .tif)
+  # A local grid in degrees (WGS 84) or in metres (projected CRS of the project): degrees when the
+  # cell is smaller than this and the corners are valid longitudes / latitudes (auto-detection).
+  wgs84_max_cell_deg: 1.0
+  diff_warn_m: 10.0              # DEMO: |z DEM - z typed| above it = warning on the node [m] (as M11 elevation_diff_warn_m)
+  # Priority of the sources of an elevation (higher wins, equal replaces): a value is never replaced
+  # by one of a lower source. survey > user (and file import) > DEM > interpolated (calc) > DEMO.
+  priority: {survey: 5, user: 4, import: 4, dem: 3, calc: 2, demo: 1}
+  severity:                      # findings of the DEM step (same meaning as topology.severity)
+    dem_mismatch: warning
+    outside_dem: warning
+  profile_label: "profil issu du MNT – à remplacer par le levé"
 
 # Design rules (spec_M13 §7); a project keeps a copy of this block when it is created.
 design:

@@ -89,7 +89,10 @@ class Sourced(BaseModel):
 
 
 class Point(BaseModel):
-    """A point: projected (x, y) [m] and WGS 84 (lon, lat) [deg]; lon / lat None without CRS."""
+    """A point: projected (x, y) [m] and WGS 84 (lon, lat) [deg]; lon / lat None without CRS.
+
+    `z`: ground elevation of an interior pipe vertex with its source (m13_reseau.elevation, step
+    R4); None on node points and pipe ends (a node's elevation is `props["elevation_m"]`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -97,6 +100,7 @@ class Point(BaseModel):
     y: float
     lon: float | None = None
     lat: float | None = None
+    z: Sourced | None = None
 
 
 class Change(BaseModel):

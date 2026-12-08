@@ -19,7 +19,7 @@ import os
 import tempfile
 import urllib.request
 import zipfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, quote_plus, urlencode
@@ -251,6 +251,34 @@ def redact(text: str, key: str) -> str:
     return text
 
 
+BILINEAR_FORMULA = (
+    "z_DEM = (1 - t) * (1 - u) * z_00 + t * (1 - u) * z_10 + (1 - t) * u * z_01 + t * u * z_11"
+)
+NEAREST_FORMULA = "z_DEM = z_ij"
+
+
+def bilinear(z_00: float, z_10: float, z_01: float, z_11: float, t: float, u: float) -> float:
+    """Bilinear read between the 4 cell centres (inputs of `Grid.sample`)."""
+    return (1 - t) * (1 - u) * z_00 + t * (1 - u) * z_10 + (1 - t) * u * z_01 + t * u * z_11
+
+
+def nearest(z_ij: float) -> float:
+    return z_ij
+
+
+def read_method(method: str) -> tuple[str, Callable[..., float], str]:
+    """(formula, function, French note) of a DEM read: shared by M11 and m13_reseau.elevation."""
+    if method == "nearest":
+        return NEAREST_FORMULA, nearest, "Centre de cellule le plus proche du nœud."
+    return (
+        BILINEAR_FORMULA,
+        bilinear,
+        "Interpolation bilinéaire entre les 4 centres de cellule autour du nœud : "
+        "00 = nord-ouest, "
+        "10 = à l'est, 01 = au sud ; t vers l'est, u vers le sud (0 à 1).",
+    )
+
+
 def dem_steps(
     node: str,
     inputs: Mapping[str, float],
@@ -261,26 +289,7 @@ def dem_steps(
 ) -> tuple[float, float, list[CalcStep]]:
     """Steps M11.MAP.DEM.N<node> (elevation read on the DEM) and M11.MAP.DEMDIFF.N<node>
     (DEM - study). No Check: display only."""
-    if method == "nearest":
-        formula = "z_DEM = z_ij"
-        note = "Centre de cellule le plus proche du nœud."
-
-        def func(z_ij: float) -> float:
-            return z_ij
-    else:
-        formula = (
-            "z_DEM = (1 - t) * (1 - u) * z_00 + t * (1 - u) * z_10 "
-            "+ (1 - t) * u * z_01 + t * u * z_11"
-        )
-        note = (
-            "Interpolation bilinéaire entre les 4 centres de cellule autour du nœud : "
-            "00 = nord-ouest, "
-            "10 = à l'est, 01 = au sud ; t vers l'est, u vers le sud (0 à 1)."
-        )
-
-        def func(z_00: float, z_10: float, z_01: float, z_11: float, t: float, u: float) -> float:
-            return (1 - t) * (1 - u) * z_00 + t * (1 - u) * z_10 + (1 - t) * u * z_01 + t * u * z_11
-
+    formula, func, note = read_method(method)
     s_dem = step(
         f"M11.MAP.DEM.N{node}",
         f"Altitude du sol au nœud {node} lue sur le MNT {dataset_label}",

@@ -19,8 +19,8 @@ Checks (thresholds: network_design.yaml `snap` and `topology`):
 - zero_length_pipe (length used < zero_length_m; auto-fix: merge its two nodes), short_pipe.
 - crossing_without_node: two pipes crossing away from their nodes (warning only: may be a bridge).
 - missing_elevation (a reservoir with a fixed head needs none), missing_de_pn (DE or PN still the
-  DEMO default), elevation_jump (|dz| between consecutive points of known elevation; today the
-  two end nodes, the DEM samples of step R4 add the vertices), demand_at_supply,
+  DEMO default), elevation_jump (|dz| between consecutive points of known elevation: end nodes
+  and interior vertices with an elevation, step R4), demand_at_supply,
   units_mismatch (rule in m13_reseau.units), loop_count (info: independent loops = E - V + C).
 
 Auto-fix functions are pure: they return a new Project (history appended: every fix is recorded)
@@ -468,13 +468,25 @@ def _check_segments(ctx: _Ctx, dup_pipes: set[frozenset[str]]) -> None:
 
 
 def profile(project: m.Project, pipe: m.Pipe) -> list[tuple[float, float]]:
-    """(chainage [m], elevation [m]) of the points of known elevation along the pipe: today its two
-    end nodes (the DEM samples of step R4 add the vertices)."""
+    """(chainage [m], elevation [m]) of the points of known elevation along the pipe, in order: its
+    two end nodes and the interior vertices with an elevation (`Point.z`, step R4: survey, user or
+    DEM). Vertex chainage = geometric chainage x length used / geometric length."""
+    xy = _xy(pipe.vertices)
+    L_geom = m.polyline_length(xy)
+    scale = pipe.length_m / L_geom if L_geom > 0 else 0.0
     out: list[tuple[float, float]] = []
-    for s, nid in ((0.0, pipe.from_node), (pipe.length_m, pipe.to_node)):
-        z = project.nodes[nid].props.get("elevation_m")
-        if z is not None:
-            out.append((s, float(z.value)))  # type: ignore[arg-type]
+    z0 = project.nodes[pipe.from_node].props.get("elevation_m")
+    if z0 is not None:
+        out.append((0.0, float(z0.value)))  # type: ignore[arg-type]
+    s = 0.0
+    for i in range(1, len(pipe.vertices) - 1):
+        s += math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1])
+        zv = pipe.vertices[i].z
+        if zv is not None:
+            out.append((s * scale, float(zv.value)))  # type: ignore[arg-type]
+    z1 = project.nodes[pipe.to_node].props.get("elevation_m")
+    if z1 is not None:
+        out.append((pipe.length_m, float(z1.value)))  # type: ignore[arg-type]
     return out
 
 

@@ -28,3 +28,5 @@ _pack_v7/
 -pack-v7/
 _pack_v8/
 -pack-v8/
+# DEM grids dropped by the user for the network elevations (m13_reseau.elevation, can be large)
+data/dem/

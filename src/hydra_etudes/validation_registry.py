@@ -1030,7 +1030,7 @@ def m13_inp_round_trip_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     """ref_09 known_pains_of_other_tools: one synthetic check per pain, None = cannot happen in
     Hydra. Step R2: valve_properties_in_inp, reuse_existing_data; step R3: auto_naming_500_pipes,
-    units_explicit (the others: later steps, grey)."""
+    units_explicit; step R4: dem_elevation_extraction (the others: later steps, grey)."""
     _reject_unknown(inputs, set(), "m13_reseau.pains")
     from hydra_etudes.m13_reseau import pains
 
@@ -1039,6 +1039,7 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
         "reuse_existing_data": pains.reuse_existing_data(),
         "auto_naming_500_pipes": pains.auto_naming_500_pipes(),
         "units_explicit": pains.units_explicit(),
+        "dem_elevation_extraction": pains.dem_elevation_extraction(),
         "_notes": {
             "valve_properties_in_inp": "PRV / PSV / PBV / FCV / TCV: type, diameter, setting "
                                        "through INP -> model -> INP",
@@ -1048,6 +1049,9 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
                                      "renumber: N1 = reservoir, Pk feeds N(k+1), no duplicate",
             "units_explicit": "every model field has an SI + display unit; zone 10 L/s, nodes "
                               "typed in m3/h read as L/s -> units_mismatch (ratio 3.6)",
+            "dem_elevation_extraction": "synthetic AAIGrid file 4 x 3 cells of 100 m (plane): "
+                                        "4 nodes + 1 vertex filled (source dem), 1 node outside "
+                                        "reported by name, survey kept, DEM gap flagged",
         },
     }
 

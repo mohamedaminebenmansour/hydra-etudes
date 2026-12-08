@@ -403,7 +403,7 @@ def test_ref09_adapters_green():
     pains_out = m13_pains_adapter({})
     assert pains_out["valve_properties_in_inp"] is None
     assert pains_out["reuse_existing_data"] is None
-    assert "dem_elevation_extraction" not in pains_out  # later steps (R4): grey
+    assert pains_out["dem_elevation_extraction"] is None  # R4: green
 
 
 def test_pains_files_are_synthetic(tmp_path):
