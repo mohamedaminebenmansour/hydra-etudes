@@ -57,3 +57,60 @@ sources:
   import: "import de fichier"
   demo: "valeur DEMO à confirmer"
   calc: "calculé par le moteur"
+
+# Imports / exports of a network (spec_M13 §8, step R2). Field names are not coefficients: they are the
+# exchange format of Hydra (same names in GeoJSON, KML, Shapefile and GeoPackage; at most 10 characters
+# for the Shapefile). Import: the first of [written name, accepted names...] found (case ignored) is read.
+exchange:
+  layers: {nodes: noeuds, pipes: conduites}   # GeoPackage tables, Shapefile name ends, KML folders
+  node_fields:
+    id: [id, hydra_id]
+    name: [nom, name, numero, label]
+    kind: [type, kind, nature]
+    ends: [extremites, ends]                  # in-line valve / pump: "id amont;id aval"
+    elevation_m: [z_m, elevation, altitude, z, cote_tn, tn]
+    demand_m3_s: [q_m3s, demand_m3s, demande]
+    head_m: [charge_m, head_m]
+    init_level_m: [niv_ini_m, init_lvl]
+    min_level_m: [niv_min_m, min_lvl]
+    max_level_m: [niv_max_m, max_lvl]
+    diameter_m: [diam_m, diameter]
+    volume_m3: [vol_m3, volume]
+    static_level_m: [niv_sta_m]
+    dynamic_level_m: [niv_dyn_m]
+    yield_m3_s: [debit_m3s, yield_m3s]
+    overflow_level_m: [niv_tp_m]
+    valve_type: [vanne, valve_type]
+    pressure_setting_kpa: [cons_kpa, setting_kpa]
+    flow_setting_m3_s: [cons_m3s, setting_m3s]
+    loss_coefficient: [k_perte, loss_coef]
+    power_w: [puiss_w, power_w]
+    head_curve: [courbe, head_curve]         # JSON text [[Q m3/s, H m], ...]
+  pipe_fields:
+    id: [id, hydra_id]
+    name: [nom, name, label]
+    from_node: [noeud_am, from_node, node1]   # node id (or name) upstream; else the end of the line is snapped
+    to_node: [noeud_av, to_node, node2]
+    material: [materiau, material, mat]
+    de_mm: [de_mm, de, dn, dext]
+    pn_bar: [pn_bar, pn]
+    di_m: [di_m, dint_m]
+    roughness_m: [rugos_m, roughness]
+    hw_c: [hw_c, chw]
+    status: [etat, status]
+    length_study_m: [long_etu_m, longueur, length]
+    length_geom_m: [long_geo_m]               # written for information, never read back (geometry decides)
+  # DXF synoptic (read back by the M10 importer: blocks with attributes NUMERO / TN, polylines)
+  dxf:
+    pipes_layer: M13_CONDUITES
+    nodes_layer: M13_NOEUDS
+    node_block: M13_NOEUD
+    tags: {name: NUMERO, elevation_m: TN}     # tags of config/network_dxf.yaml attributes
+  # EPANET export of a project without INP data (a drawn network). DEMO until R6 (calculation).
+  inp:
+    units: LPS                     # DEMO: flow unit of the written .inp (EPANET reads SI back from it)
+    headloss: H-W                  # DEMO: H-W (uses hw_c) or D-W (uses roughness_m)
+  # Round trip (ref_09 inp_round_trip, spec_M13 §8): what "kept" means
+  round_trip:
+    head_tol_m: 0.01               # EPANET heads before / after import -> model -> export [m]
+    xy_tol_m: 0.01                 # coordinates of nodes and vertices [m]

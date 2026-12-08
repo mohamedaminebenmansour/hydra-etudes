@@ -40,7 +40,8 @@ PipeStatus = Literal["open", "closed", "cv"]
 Value = bool | int | float | str | list[tuple[float, float]]
 XY = tuple[float, float]
 
-VALVE_TYPES = ("PRV", "PSV", "FCV", "TCV", "isolation", "check")
+VALVE_TYPES = ("PRV", "PSV", "PBV", "FCV", "TCV", "GPV", "isolation", "check")
+DEVICE_KINDS = ("valve", "pump")  # may be in-line devices between two nodes (`Node.ends`)
 PIPE_STATUSES = ("open", "closed", "cv")
 
 # Properties of each node type: key -> SI unit. `elevation_m` = ground level of the node.
@@ -123,11 +124,20 @@ class Node(BaseModel):
     kind: NodeKind
     point: Point
     props: dict[str, Sourced] = {}
+    # in-line device (valve, pump) between these two nodes (EPANET link, e.g. an INP import);
+    # None = a node of the drawing
+    ends: tuple[str, str] | None = None
 
     @model_validator(mode="after")
     def _known_props(self) -> Node:
         for key, sv in self.props.items():
             _check_node_prop(self.kind, key, sv)
+        if self.ends is not None:
+            if self.kind not in DEVICE_KINDS:
+                raise ValueError(f"Nœud {self.id} : seule une vanne ou une pompe relie deux "
+                                 "nœuds")  # fmt: skip
+            if self.ends[0] == self.ends[1] or self.id in self.ends:
+                raise ValueError(f"Nœud {self.id} : extrémités {self.ends} invalides")
         return self
 
 
@@ -202,6 +212,9 @@ class Project(BaseModel):
     zones: dict[str, Zone] = {}
     counters: dict[str, int] = {}  # last id / name number per object class
     history: list[Change] = []
+    # EPANET data the map model does not hold (options, patterns, curves, controls, per-element
+    # extras such as demand patterns or minor losses), kept by an INP import for the export
+    epanet: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _links(self) -> Project:
@@ -209,6 +222,10 @@ class Project(BaseModel):
             for end in (p.from_node, p.to_node):
                 if end not in self.nodes:
                     raise ValueError(f"Conduite {p.id} : nœud {end} absent du projet")
+        for n in self.nodes.values():
+            for end in n.ends or ():
+                if end not in self.nodes:
+                    raise ValueError(f"Nœud {n.id} : nœud {end} absent du projet")
         ids = [*self.nodes, *self.pipes, *self.zones]
         if len(ids) != len(set(ids)):
             raise ValueError("Identifiants en double dans le projet")
@@ -377,9 +394,11 @@ def add_node(
     at: str | None = None,
     id: str | None = None,
     name: str | None = None,
+    ends: tuple[str, str] | None = None,
     cfg: Mapping[str, Any] | None = None,
 ) -> Added:
-    """New node; `id` / `name` given only by an import (else automatic)."""
+    """New node; `id` / `name` given only by an import (else automatic). `ends` = the two nodes
+    of an in-line valve or pump (EPANET link)."""
     c = _cfg(cfg)
     if kind not in NODE_PROPS:
         raise ValueError(f"Type de nœud {kind!r} inconnu ({', '.join(NODE_PROPS)})")
@@ -387,7 +406,10 @@ def add_node(
                            xy=None if xy is None else [xy])  # fmt: skip
     counters, nid, nname, auto = _identity(project, "node", id, name, c)
     sv = {k: _sourced(NODE_PROPS[kind], k, v, source) for k, v in (props or {}).items()}
-    node = Node(id=nid, name=nname, name_auto=auto, kind=kind, point=point, props=sv)
+    for end in ends or ():
+        if end not in project.nodes:
+            raise ValueError(f"Nœud {end} absent du projet")
+    node = Node(id=nid, name=nname, name_auto=auto, kind=kind, point=point, props=sv, ends=ends)
     entries = [_entry(nid, "create", "*", None, kind, source, by, at)]
     entries += [_entry(nid, "set", k, None, s.value, s.source, by, at) for k, s in sv.items()]
     new = project.model_copy(update={

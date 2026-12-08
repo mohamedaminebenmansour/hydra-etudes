@@ -988,6 +988,64 @@ def m12_llm_guard_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M13 network from the map (ref_09). Items written without value: the adapter returns None when the
+# property holds (GREEN), else the text of what is wrong (RED, shown).
+# --------------------------------------------------------------------------- #
+
+
+@cache
+def _inp_round_trips(models: tuple[str, ...]) -> tuple[Any, ...]:
+    from hydra_etudes.m13_reseau import io_inp
+
+    return tuple(io_inp.inp_round_trip(io_inp.library_inp(name)) for name in models)
+
+
+def m13_inp_round_trip_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_09 inp_round_trip (spec_M13 §8, step R2): WNTR example INP -> M13 model -> JSON file ->
+    INP -> EPANET on both files: heads within head_tol_m, every node and link id kept, coordinates
+    and vertices within xy_tol_m (network_design.yaml exchange.round_trip)."""
+    _reject_unknown(inputs, {"models"}, "m13_reseau.inp_round_trip")
+    trips = _inp_round_trips(tuple(str(x) for x in inputs.get("models", ["Net1", "Net3"])))
+
+    def verdict(attr: str, value: str) -> str | None:
+        bad = [f"{t.model}: {getattr(t, value)}" + (f", ids {t.ids_missing}" if t.ids_missing
+               else "") for t in trips if not getattr(t, attr)]  # fmt: skip
+        return "; ".join(bad) or None
+
+    def note(value: str, tol: str) -> str:
+        return "; ".join(f"{t.model} {t.n_nodes} nodes / {t.n_links} links, max "
+                         f"{getattr(t, value):.2g} m (tol {getattr(t, tol)} m), ids kept "
+                         f"{t.ids_kept}" for t in trips)  # fmt: skip
+
+    return {
+        "same_results": verdict("same_results", "head_diff_max_m"),
+        "coordinates_kept": verdict("coordinates_kept", "xy_diff_max_m"),
+        "_notes": {
+            "same_results": "heads: " + note("head_diff_max_m", "head_tol_m"),
+            "coordinates_kept": "x, y: " + note("xy_diff_max_m", "xy_tol_m"),
+        },
+    }
+
+
+def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_09 known_pains_of_other_tools: one synthetic check per pain, None = cannot happen in
+    Hydra. Step R2: valve_properties_in_inp, reuse_existing_data (the others: later steps, grey)."""
+    _reject_unknown(inputs, set(), "m13_reseau.pains")
+    from hydra_etudes.m13_reseau import pains
+
+    return {
+        "valve_properties_in_inp": pains.valve_properties_in_inp(),
+        "reuse_existing_data": pains.reuse_existing_data(),
+        "_notes": {
+            "valve_properties_in_inp": "PRV / PSV / PBV / FCV / TCV: type, diameter, setting "
+                                       "through INP -> model -> INP",
+            "reuse_existing_data": "Shapefile (3 pipes, DN / PN / MATERIAU) and KML (2 paths) "
+                                   "-> model pipes, lengths 500 / 300 / 400 / 500 / 500 m",
+        },
+    }
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
@@ -1020,6 +1078,8 @@ REGISTRY: dict[str, Adapter | None] = {
     "m12_reservoir.uplift": m12_uplift_adapter,
     "m12_reservoir.optimise": m12_optimiser_adapter,
     "m12_reservoir.llm_guard": m12_llm_guard_adapter,
+    "m13_reseau.inp_round_trip": m13_inp_round_trip_adapter,
+    "m13_reseau.pains": m13_pains_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

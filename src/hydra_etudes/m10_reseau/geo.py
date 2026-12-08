@@ -73,3 +73,17 @@ def in_area(xy: Sequence[XY], epsg: int, cfg: Mapping[str, Any] | None = None) -
     return all(
         west <= lon <= east and south <= lat <= north for lon, lat in to_wgs84(xy, epsg, cfg)
     )
+
+
+def epsg_of_wkt(wkt: str) -> int | None:
+    """EPSG code of a WKT text (Shapefile .prj, GeoPackage definition); None if not found."""
+    try:
+        return CRS.from_wkt(wkt).to_epsg()
+    except pyproj.exceptions.CRSError:
+        return None
+
+
+def wkt_of_epsg(epsg: int, esri: bool = False) -> str:
+    """WKT text of an EPSG system (ESRI flavour for a Shapefile .prj)."""
+    version = "WKT1_ESRI" if esri else "WKT1_GDAL"
+    return CRS.from_epsg(epsg).to_wkt(version)
