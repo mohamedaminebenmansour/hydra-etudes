@@ -1030,7 +1030,8 @@ def m13_inp_round_trip_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     """ref_09 known_pains_of_other_tools: one synthetic check per pain, None = cannot happen in
     Hydra. Step R2: valve_properties_in_inp, reuse_existing_data; step R3: auto_naming_500_pipes,
-    units_explicit; step R4: dem_elevation_extraction (the others: later steps, grey)."""
+    units_explicit; step R4: dem_elevation_extraction; step R6: negative_pressure_flagged,
+    non_convergence_reported (the others: later steps, grey)."""
     _reject_unknown(inputs, set(), "m13_reseau.pains")
     from hydra_etudes.m13_reseau import pains
 
@@ -1040,6 +1041,8 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
         "auto_naming_500_pipes": pains.auto_naming_500_pipes(),
         "units_explicit": pains.units_explicit(),
         "dem_elevation_extraction": pains.dem_elevation_extraction(),
+        "negative_pressure_flagged": pains.negative_pressure_flagged(),
+        "non_convergence_reported": pains.non_convergence_reported(),
         "_notes": {
             "valve_properties_in_inp": "PRV / PSV / PBV / FCV / TCV: type, diameter, setting "
                                        "through INP -> model -> INP",
@@ -1052,6 +1055,69 @@ def m13_pains_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
             "dem_elevation_extraction": "synthetic AAIGrid file 4 x 3 cells of 100 m (plane): "
                                         "4 nodes + 1 vertex filled (source dem), 1 node outside "
                                         "reported by name, survey kept, DEM gap flagged",
+            "negative_pressure_flagged": "reservoir 120 m - PRV drawn as a node (20 m) - 500 m "
+                                         "of Di 50 mm - junction z 110 m, 2 L/s: P = -9.15 m kept "
+                                         "in the results, French alert with node and value, "
+                                         "P_NEG check failed, KML colour « négative »",
+            "non_convergence_reported": "loop of 4 junctions, EPANET iterations limited to 1: "
+                                        "French alert (iterations, flow change), result invalid "
+                                        "without values, CONV check failed; converges with 40",
+        },
+    }
+
+
+# ref_07 sources of the pressures of the Chaâmba study (network_dynamic / network_static pressure_m)
+_REF07_PRESSURE_COLUMN = {"dynamic": "p_dyn_m", "static": "p_stat_m"}
+
+
+@cache
+def _chaamba_rebuild(folder: str) -> Any:
+    from hydra_etudes.m13_reseau import rebuild
+
+    return rebuild.rebuild(Path(folder).name, _ROOT / folder)[0]
+
+
+def m13_chaamba_rebuild_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_09 chaamba_round_trip (spec_M13 §6, step R6): the Chaâmba study rebuilt from its input
+    files (pipes.csv, nodes.csv; nodes_xy.csv if every node is placed, else synthetic plan) as an
+    M13 project, calculated by m13_reseau.calc (EPANET path, exponent of the study 1.85 by
+    equivalent C); pressures of each case vs the study's (nodes.csv p_dyn_m / p_stat_m, as ref_07);
+    lengths_kept: the calculation length of every pipe is the study length (flagged), not the
+    plan length."""
+    # ref_09 writes `{from: data/real/chaamba (pipes.csv, nodes.csv, ...)}`: YAML reads the words
+    # after each comma as keys without value (description of the folder, nothing to use)
+    described = {k for k, v in inputs.items() if v is None}
+    _reject_unknown(inputs, {"from"} | described, "m13_reseau.chaamba_rebuild")
+    folder = str(inputs.get("from", "data/real/chaamba")).split()[0]
+    r = _chaamba_rebuild(folder)
+    with open(_ROOT / folder / "nodes.csv", encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    worst, where = 0.0, ""
+    bad: list[str] = []
+    for case, res in r.cases.items():
+        col = _REF07_PRESSURE_COLUMN[r.m11_case[case]]
+        if not res.valid:
+            bad.append(f"{case} invalide : {res.invalid_reason}")
+            continue
+        for row in rows:
+            got = res.nodes.get(row["node"])
+            if got is None:
+                bad.append(f"{case} : nœud {row['node']} sans valeur")
+                continue
+            d = abs(got.pressure_m - float(row[col]))
+            if d > worst:
+                worst, where = d, f"{case} node {row['node']} ({got.pressure_m:.3f} vs {row[col]})"
+    tree = "; ".join(f"{c} EPANET vs M11 tree {x.tree_check.max_diff_m:.1e} m"
+                     for c, x in r.cases.items() if x.tree_check)  # fmt: skip
+    return {
+        "pressures_vs_ref_07_m": float("inf") if bad else worst,
+        "lengths_kept": "; ".join(r.lengths_wrong) or None,
+        "_notes": {
+            "pressures_vs_ref_07_m": "; ".join(bad) or (
+                f"max at {where}; geometry {r.geometry}; HW exponent {r.hw_exponent:g} "
+                f"(equivalent C); {tree}"),  # fmt: skip
+            "lengths_kept": "every pipe calculated at the study length (length_study_m, "
+                            f"flagged); {r.lengths_overridden} longer on the plan",
         },
     }
 
@@ -1129,6 +1195,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m12_reservoir.uplift": m12_uplift_adapter,
     "m12_reservoir.optimise": m12_optimiser_adapter,
     "m12_reservoir.llm_guard": m12_llm_guard_adapter,
+    "m13_reseau.chaamba_rebuild": m13_chaamba_rebuild_adapter,
     "m13_reseau.demand_along_pipes": m13_demand_along_pipes_adapter,
     "m13_reseau.inp_round_trip": m13_inp_round_trip_adapter,
     "m13_reseau.pains": m13_pains_adapter,

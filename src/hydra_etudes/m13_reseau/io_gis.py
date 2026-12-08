@@ -524,8 +524,10 @@ def _kml_text(value: Any) -> str:
 
 
 def export_kml(project: m.Project, path: str | Path, *, colours: Mapping[str, str] | None = None,
+               node_colours: Mapping[str, str] | None = None,
                cfg: Mapping[str, Any] | None = None) -> Path:  # fmt: skip
-    """KML (or KMZ if the name ends with .kmz). `colours`: pipe id -> KML colour aabbggrr."""
+    """KML (or KMZ if the name ends with .kmz). `colours`: pipe id -> KML colour aabbggrr;
+    `node_colours`: node id -> colour (results: m13_reseau.calc.result_colours)."""
     _need_crs(project, "KML")
     layers = _ex(cfg)["layers"]
     ET.register_namespace("", KML_NS)
@@ -549,7 +551,11 @@ def export_kml(project: m.Project, path: str | Path, *, colours: Mapping[str, st
     folder = ET.SubElement(doc, f"{q}Folder")
     ET.SubElement(folder, f"{q}name").text = layers["nodes"]
     for n, row in zip(project.nodes.values(), _node_rows(project, cfg), strict=True):
-        pt = ET.SubElement(placemark(folder, n.name, row), f"{q}Point")
+        pm = placemark(folder, n.name, row)
+        if node_colours and n.id in node_colours:
+            style = ET.SubElement(ET.SubElement(pm, f"{q}Style"), f"{q}IconStyle")
+            ET.SubElement(style, f"{q}color").text = node_colours[n.id]
+        pt = ET.SubElement(pm, f"{q}Point")
         ET.SubElement(pt, f"{q}coordinates").text = coords([n.point])
     folder = ET.SubElement(doc, f"{q}Folder")
     ET.SubElement(folder, f"{q}name").text = layers["pipes"]

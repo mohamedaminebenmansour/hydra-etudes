@@ -63,17 +63,37 @@ def _set_times(wn: Any, duration_h: float, hydraulic_timestep_s: int) -> None:
 
 
 class EpanetError(RuntimeError):
-    """EPANET refused or could not solve the network."""
+    """EPANET refused or could not solve the network (`report` = text of EPANET's .rpt file)."""
+
+    def __init__(self, message: str, report: str = "") -> None:
+        super().__init__(message)
+        self.report = report
 
 
-def _run_epanet(wn: Any) -> Any:
+def _read_report(path: str) -> str:
+    try:
+        with open(path, encoding="latin-1") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def run_epanet_report(wn: Any) -> tuple[Any, str]:
+    """EPANET run (WNTR EpanetSimulator) -> (results, text of the EPANET report .rpt)."""
     # after an error EPANET keeps its report open: Windows cannot delete the folder, and that
     # second error would hide the first one
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        prefix = os.path.join(d, "sim")
         try:
-            return wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=os.path.join(d, "sim"))
+            results = wntr.sim.EpanetSimulator(wn).run_sim(file_prefix=prefix)
         except Exception as exc:
-            raise EpanetError(f"{type(exc).__name__}: {exc}") from exc
+            raise EpanetError(f"{type(exc).__name__}: {exc}",
+                              _read_report(prefix + ".rpt")) from exc  # fmt: skip
+        return results, _read_report(prefix + ".rpt")
+
+
+def _run_epanet(wn: Any) -> Any:
+    return run_epanet_report(wn)[0]
 
 
 def validate_network(
@@ -203,6 +223,12 @@ class EpanetResult(BaseModel):
     network: NetworkSeries
     files: dict[str, str]
     runtime_s: float
+
+
+def hourly_multipliers(hcfg: Mapping[str, Any], cls: str) -> list[float]:
+    """Demand multiplier of each hour = pct x 24 / 100 (hydraulics.yaml hourly_distribution_pct,
+    the daily pattern of M1: mean 1 over the day)."""
+    return [p * 24 / 100 for p in hcfg["hourly_distribution_pct"][cls]]
 
 
 def _node(r: int, c: int) -> str:
@@ -418,7 +444,7 @@ def run_demo(
         raise ValueError(f"Unknown source type {source_type!r}")
 
     cls = res.distribution_class
-    pattern = [p * 24 / 100 for p in hcfg["hourly_distribution_pct"][cls]]
+    pattern = hourly_multipliers(hcfg, cls)
     n_pump, start_h = res.pumping_hours, int(hcfg["pumping_start_hour"])
     on = {(start_h + i) % 24 for i in range(n_pump)}
     pump_pattern = None if n_pump == 24 else [1.0 if h in on else 0.0 for h in range(24)]

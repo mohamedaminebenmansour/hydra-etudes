@@ -16,4 +16,10 @@ source, custom prefix per zone), `units` (unit of every input field, L/s vs m3/h
 
 Step R4 (§3), `elevation`: node and vertex elevations survey > user > DEM > missing (local AAIGrid
 or OpenTopography through M11), DEM vs typed check, pipe profiles from the DEM for M10.
+
+Step R5 (§4), `demand`: point, zone, along pipes, from an M11 study; peak / static cases.
+
+Step R6 (§6), `calc`: EPANET via WNTR (+ M11 tree solver when tree), peak / static / 24 h, H-W
+exponent 1.852 or another by equivalent C, D-W, PDA, leakage, French alerts, a failed run never
+shown as a result; `rebuild`: an M11 study (Chaâmba) rebuilt and calculated as an M13 project.
 """

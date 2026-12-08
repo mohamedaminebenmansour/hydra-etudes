@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import math
 import tempfile
+import warnings
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -188,8 +189,96 @@ def _v(node: m.Node, key: str, default: Any = None) -> Any:
     return default if sv is None else sv.value
 
 
-def to_dict(project: m.Project, cfg: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """WNTR dictionary of the project (model values first, then the kept EPANET data)."""
+DRAWN_DEVICE_KINDS = ("valve", "pump", "bc")
+
+
+def drawn_devices(project: m.Project, errors: list[str] | None = None) -> dict[str, tuple[str, str]]:
+    """Valves, pumps and BC drawn as a node of the map (no `ends`): id -> (inlet pipe, outlet
+    pipe). EPANET needs a link: the node becomes an upstream junction (its name, the pipe that
+    arrives) and a downstream junction (name + exchange.inp.downstream_suffix, the pipe that
+    leaves), joined by the device. Exactly one pipe must arrive and one leave (else `errors`)."""
+    out: dict[str, tuple[str, str]] = {}
+    for nid, n in project.nodes.items():
+        if n.ends is not None or n.kind not in DRAWN_DEVICE_KINDS:
+            continue
+        inlet = [pid for pid, p in project.pipes.items() if p.to_node == nid]
+        outlet = [pid for pid, p in project.pipes.items() if p.from_node == nid]
+        if len(inlet) == 1 and len(outlet) == 1:
+            out[nid] = (inlet[0], outlet[0])
+        elif errors is not None:
+            errors.append(f"Export INP : {n.kind} {n.name} sans équivalent EPANET : une conduite "
+                          f"qui arrive et une conduite qui part attendues (trouvé {len(inlet)} / "
+                          f"{len(outlet)}, sens des conduites = sens de l'écoulement)")  # fmt: skip
+    return out
+
+
+def _roughness(p: m.Pipe, headloss: str) -> float | None:
+    """C of Hazen-Williams or roughness [m] of Darcy-Weisbach (None: other formula, kept)."""
+    if headloss == "H-W":
+        return float(p.hw_c.value)  # type: ignore[arg-type]
+    if headloss == "D-W":
+        return float(p.roughness_m.value)  # type: ignore[arg-type]
+    return None
+
+
+def _device_row(n: m.Node, row: dict[str, Any], base: Mapping[str, Any], outlet: m.Pipe | None,
+                curves: dict[str, Any], headloss: str, gamma: float, ex: Mapping[str, Any],
+                errors: list[str]) -> dict[str, Any]:  # fmt: skip
+    """EPANET link of a valve, pump or BC. BC (brise-charge) = PRV whose setting is the overflow
+    level above the node (0 if not given: free surface at the node). Isolation valve = TCV
+    (setting = loss coefficient, 0 if not given); check valve = short pipe with a check valve
+    (exchange.inp.device_length_m). Diameter: the device's, else the outlet pipe's."""
+    diameter = _v(n, "diameter_m")
+    if diameter is None and outlet is not None:
+        diameter = float(outlet.di_m.value)  # type: ignore[arg-type]
+    if n.kind == "pump":
+        row["link_type"] = "Pump"
+        if "head_curve" in n.props:
+            cname = base.get("pump_curve_name") or n.name
+            curves[cname] = {"name": cname, "curve_type": "HEAD",
+                             "points": [list(q) for q in _v(n, "head_curve")]}  # fmt: skip
+            row |= {"pump_type": "HEAD", "pump_curve_name": cname}
+        elif "power_w" in n.props:
+            row |= {"pump_type": "POWER", "power": _v(n, "power_w")}
+        else:
+            errors.append(f"Export INP : pompe {n.name} sans courbe ni puissance")
+        return row
+    if diameter is None:
+        errors.append(f"Export INP : {n.kind} {n.name} sans diamètre (diameter_m)")
+    if n.kind == "bc":
+        z, top = _v(n, "elevation_m", 0.0), _v(n, "overflow_level_m")
+        setting = 0.0 if top is None else top - z
+        if setting < 0.0:
+            errors.append(f"Export INP : brise-charge {n.name} : niveau de trop-plein {top} m "
+                          f"sous le terrain {z} m")  # fmt: skip
+        return row | {"link_type": "Valve", "valve_type": "PRV", "diameter": diameter,
+                      "initial_setting": setting}  # fmt: skip
+    vt = str(_v(n, "valve_type"))
+    if vt == "check":
+        if outlet is None:
+            errors.append(f"Export INP : clapet {n.name} entre deux nœuds sans conduite aval")
+            return row
+        return row | {"link_type": "Pipe", "length": float(ex["device_length_m"]),
+                      "diameter": diameter, "check_valve": True, "initial_status": "Open",
+                      "minor_loss": 0.0, "vertices": [],
+                      "roughness": _roughness(outlet, headloss)}  # fmt: skip
+    row |= {"link_type": "Valve", "valve_type": "TCV" if vt == "isolation" else vt,
+            "diameter": diameter}  # fmt: skip
+    if vt in PRESSURE_VALVES:
+        row["initial_setting"] = _v(n, "pressure_setting_kpa", 0.0) / gamma
+    elif vt == "FCV":
+        row["initial_setting"] = _v(n, "flow_setting_m3_s", 0.0)
+    elif vt in ("TCV", "isolation"):
+        row["initial_setting"] = _v(n, "loss_coefficient", 0.0)
+    elif vt != "GPV":
+        errors.append(f"Export INP : vanne {n.name} de type {vt} sans équivalent EPANET")
+    return row
+
+
+def to_dict(project: m.Project, cfg: Mapping[str, Any] | None = None, *,
+            headloss: str | None = None) -> dict[str, Any]:  # fmt: skip
+    """WNTR dictionary of the project (model values first, then the kept EPANET data).
+    `headloss` (H-W / D-W) replaces the formula of the file or of the config (calculation)."""
     ex = (cfg or load_config("network_design"))["exchange"]["inp"]
     ep = copy.deepcopy(project.epanet or {})
     gamma = _gamma_w()
@@ -199,9 +288,18 @@ def to_dict(project: m.Project, cfg: Mapping[str, Any] | None = None) -> dict[st
         options = ep["options"]
     else:
         options = {"hydraulic": {"inpfile_units": ex["units"], "headloss": ex["headloss"]}}
+    if headloss is not None:
+        options = {**options, "hydraulic": {**options["hydraulic"], "headloss": headloss}}
     headloss = options["hydraulic"]["headloss"]
     devices = {n.id for n in project.nodes.values() if n.ends}
     name = {nid: n.name for nid, n in project.nodes.items()}
+    drawn = drawn_devices(project, errors)
+    suffix = ex["downstream_suffix"]
+    by_pipe = project.pipes
+
+    def end_name(p: m.Pipe, end: str) -> str:
+        # a pipe leaving a drawn device starts at its downstream EPANET node
+        return f"{name[end]}{suffix}" if end in drawn and end == p.from_node else name[end]
 
     nodes: list[dict[str, Any]] = []
     for nid, n in project.nodes.items():
@@ -218,62 +316,58 @@ def to_dict(project: m.Project, cfg: Mapping[str, Any] | None = None) -> dict[st
             if "head_m" not in n.props:
                 errors.append(f"Export INP : réservoir {n.name} sans charge (head_m)")
             row |= {"node_type": "Reservoir", "base_head": _v(n, "head_m")}
+        elif n.kind == "source":
+            level = _v(n, "dynamic_level_m", _v(n, "static_level_m"))
+            if level is None:
+                errors.append(f"Export INP : source {n.name} sans niveau d'eau (niveau dynamique "
+                              "dynamic_level_m ou statique static_level_m)")  # fmt: skip
+            row |= {"node_type": "Reservoir", "base_head": level}
         elif n.kind == "tank":
             row |= {"node_type": "Tank", "elevation": _v(n, "elevation_m", 0.0)}
             row |= {k: _v(n, f"{k}_m") for k in ("init_level", "min_level", "max_level")}
             row["diameter"] = _v(n, "diameter_m", 0.0)
+        elif nid in drawn:  # drawn valve / pump / BC: upstream junction + downstream junction
+            z = _v(n, "elevation_m", 0.0)
+            row |= {"node_type": "Junction", "elevation": z,
+                    "demand_timeseries_list": [{"base_val": 0.0, "pattern_name": None,
+                                                "category": None}]}  # fmt: skip
+            nodes += [row, {**row, "name": f"{n.name}{suffix}"}]
+            continue
         else:
-            errors.append(f"Export INP : nœud {n.name} de type {n.kind} sans équivalent EPANET "
-                          "pour l'instant (traduction à l'étape R6)")  # fmt: skip
+            if n.kind not in DRAWN_DEVICE_KINDS:  # else already said by drawn_devices
+                errors.append(f"Export INP : nœud {n.name} de type {n.kind} sans équivalent "
+                              "EPANET")  # fmt: skip
             continue
         nodes.append(row)
 
     links: list[dict[str, Any]] = []
-    for pid, p in project.pipes.items():
+    for pid, p in by_pipe.items():
         for end in (p.from_node, p.to_node):
             if end in devices:
                 errors.append(f"Export INP : conduite {p.name} branchée sur l'appareil "
                               f"{name[end]} (vanne / pompe entre deux nœuds)")  # fmt: skip
         base = ep.get("links", {}).get(pid, {})
-        row = {**base, "name": p.name, "link_type": "Pipe", "start_node_name": name[p.from_node],
-               "end_node_name": name[p.to_node], "length": p.length_m,
+        row = {**base, "name": p.name, "link_type": "Pipe",
+               "start_node_name": end_name(p, p.from_node),
+               "end_node_name": end_name(p, p.to_node), "length": p.length_m,
                "diameter": float(p.di_m.value),  # type: ignore[arg-type]
                "check_valve": p.status.value == "cv",
                "initial_status": "Closed" if p.status.value == "closed" else "Open",
                "vertices": [[v.x, v.y] for v in p.vertices[1:-1]]}  # fmt: skip
-        if headloss == "H-W":
-            row["roughness"] = p.hw_c.value
-        elif headloss == "D-W":
-            row["roughness"] = p.roughness_m.value
+        rough = _roughness(p, headloss)
+        if rough is not None:
+            row["roughness"] = rough
         links.append(row)
-    for nid in devices:
+    for nid in [*devices, *drawn]:
         n = project.nodes[nid]
-        a, b = n.ends  # type: ignore[misc]
-        base = ep.get("links", {}).get(nid, {})
-        row = {**base, "name": n.name, "start_node_name": name[a], "end_node_name": name[b]}
-        if n.kind == "valve":
-            vt = str(_v(n, "valve_type"))
-            row |= {"link_type": "Valve", "valve_type": vt, "diameter": _v(n, "diameter_m")}
-            if vt in PRESSURE_VALVES:
-                row["initial_setting"] = _v(n, "pressure_setting_kpa", 0.0) / gamma
-            elif vt == "FCV":
-                row["initial_setting"] = _v(n, "flow_setting_m3_s", 0.0)
-            elif vt == "TCV":
-                row["initial_setting"] = _v(n, "loss_coefficient", 0.0)
-            elif vt != "GPV":
-                errors.append(f"Export INP : vanne {n.name} de type {vt} sans équivalent EPANET")
+        if nid in devices:
+            a, b = n.ends  # type: ignore[misc]
+            start, end, outlet = name[a], name[b], None
         else:
-            row["link_type"] = "Pump"
-            if "head_curve" in n.props:
-                cname = base.get("pump_curve_name") or n.name
-                curves[cname] = {"name": cname, "curve_type": "HEAD",
-                                 "points": [list(q) for q in _v(n, "head_curve")]}  # fmt: skip
-                row |= {"pump_type": "HEAD", "pump_curve_name": cname}
-            elif "power_w" in n.props:
-                row |= {"pump_type": "POWER", "power": _v(n, "power_w")}
-            else:
-                errors.append(f"Export INP : pompe {n.name} sans courbe ni puissance")
-        links.append(row)
+            start, end, outlet = n.name, f"{n.name}{suffix}", by_pipe[drawn[nid][1]]
+        base = ep.get("links", {}).get(nid, {})
+        row = {**base, "name": n.name, "start_node_name": start, "end_node_name": end}
+        links.append(_device_row(n, row, base, outlet, curves, headloss, gamma, ex, errors))
     _unique([r["name"] for r in nodes], "nœuds")
     _unique([r["name"] for r in links], "conduites / vannes / pompes")
     if errors:
@@ -288,14 +382,17 @@ def to_dict(project: m.Project, cfg: Mapping[str, Any] | None = None) -> dict[st
     return out
 
 
-def to_wntr(project: m.Project, cfg: Mapping[str, Any] | None = None) -> Any:
-    """WNTR model of the project."""
-    d = to_dict(project, cfg)
+def to_wntr(project: m.Project, cfg: Mapping[str, Any] | None = None, *,
+            headloss: str | None = None) -> Any:  # fmt: skip
+    """WNTR model of the project (`headloss`: see to_dict)."""
+    d = to_dict(project, cfg, headloss=headloss)
     wn = wntr.network.from_dict(d)
     if "options" not in d:
         ex = (cfg or load_config("network_design"))["exchange"]["inp"]
         wn.options.hydraulic.inpfile_units = ex["units"]
-        wn.options.hydraulic.headloss = ex["headloss"]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # WNTR: "units of the roughness" (values are SI)
+            wn.options.hydraulic.headloss = headloss or ex["headloss"]
     return wn
 
 

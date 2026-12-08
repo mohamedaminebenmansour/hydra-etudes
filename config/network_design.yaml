@@ -120,10 +120,14 @@ exchange:
     nodes_layer: M13_NOEUDS
     node_block: M13_NOEUD
     tags: {name: NUMERO, elevation_m: TN}     # tags of config/network_dxf.yaml attributes
-  # EPANET export of a project without INP data (a drawn network). DEMO until R6 (calculation).
+  # EPANET export of a project without INP data (a drawn network); the calculation options are in `calc` below.
   inp:
     units: LPS                     # DEMO: flow unit of the written .inp (EPANET reads SI back from it)
     headloss: H-W                  # DEMO: H-W (uses hw_c) or D-W (uses roughness_m)
+    # A valve, pump or brise-charge drawn as a node becomes two EPANET junctions (upstream = its name, downstream =
+    # its name + this suffix) joined by the device link (BC = PRV at the overflow level, isolation = TCV).
+    downstream_suffix: "_av"
+    device_length_m: 1.0           # DEMO: length of the short pipe that carries a drawn check valve (CV) [m]
   # Round trip (ref_09 inp_round_trip, spec_M13 §8): what "kept" means
   round_trip:
     head_tol_m: 0.01               # EPANET heads before / after import -> model -> export [m]
@@ -204,3 +208,52 @@ demand:
     peak: 1.0                    # DEMO: coefficient of the peak (dynamic) case
     static: 0.01                 # DEMO: coefficient of the static case (M11 study design_rules.peak_coef_static)
   m11_cases: {peak: dynamic, static: static}   # M13 case -> case of etude_aep.yaml projects.<name>.cases
+
+# Calculation (spec_M13 §6, step R6: m13_reseau/calc.py). EPANET 2.2 through WNTR; when the network is a tree the
+# M11 tree solver (m11_etude_aep.network) is run too and compared. Cases: peak (dynamic) and static = node demands
+# x demand.cases above; extended = 24 h with tanks and pumps. Never shown as a result: a run that did not converge.
+calc:
+  headloss: H-W                  # DEMO: H-W (Hazen-Williams, hw_c of the pipes) | D-W (Darcy-Weisbach, roughness_m; EPANET friction factor)
+  # Hazen-Williams exponent: key of etude_aep.yaml hazen_williams (default 1.852 = EPANET; legacy 1.85 = legacy
+  # Tunisian software, Chaâmba study) or a number. EPANET always uses 1.852: another exponent is run through EPANET
+  # with an equivalent C per pipe, C_eq = C_k (h_EPANET / h_HW)^(1 / 1.852) at the flow of the run, repeated until
+  # the flows no longer change (a tree: exact after one pass).
+  hw_exponent: default
+  equivalent_c: {max_passes: 20, flow_tol_rel: 1.0e-6, flow_zero_m3_s: 1.0e-9}
+  demand_model: DDA              # DEMO: DDA (demand-driven, default) | PDA (pressure-driven, EPANET 2.2)
+  pda:                           # DEMO – to confirm: pressure-driven demand (EPANET 2.2 PDA)
+    minimum_pressure_kpa: 0.0    # below it no water is delivered [kPa]
+    required_pressure_kpa: 100.0 # full demand delivered from it (design.p_min_kpa) [kPa]
+    pressure_exponent: 0.5       # [-]
+  leakage:                       # DEMO – to confirm: leakage as EPANET emitters q = C p^beta at the junctions
+    enabled: false
+    coefficient_m3_s_per_km: 2.0e-5   # DEMO: C per km of pipe [m3/s / m^beta per km]; node share = half length of its pipes
+    exponent: 0.5                # DEMO: beta [-]
+  epanet:
+    trials: 40                   # maximum iterations of EPANET (EPANET default)
+    accuracy: 1.0e-6             # convergence (same as etude_aep.yaml epanet.accuracy)
+    status_report: "YES"         # EPANET report: YES = convergence, status changes and warnings (read and translated)
+  extended:                      # 24 h extended period (tanks, pumps)
+    duration_h: 24
+    timestep_s: 3600             # hydraulic, pattern and report step [s]
+    distribution_class: rural    # DEMO: daily pattern hydraulics.yaml hourly_distribution_pct (multiplier = pct x 24 / 100, as M1b)
+    pattern_name: "M13_JOUR"
+    # Pumps feeding a tank follow the M11 rules of the reservoir (etude_aep.yaml reservoir_behaviour.auto_schedule):
+    # no pumping in the STEG peak hours, stop when the tank is full, start again below full - restart_below_full_m.
+    full_tol_m: 0.01             # tank "full" when level >= max level - this [m]
+    restart_below_full_m: 0.5    # DEMO: pump starts again when the level is this much below full [m]
+  # Rebuild of an M11 study as an M13 project (m13_reseau/rebuild.py, ref_09 chaamba_round_trip): without nodes_xy.csv
+  # the plan is synthetic (x = distance from the reservoir, one row per branch); geometry only, the study lengths are kept.
+  rebuild: {row_spacing_m: 100.0}
+  negative_pressure_m: 0.0       # pressure below it at a junction = flagged (node and value), never hidden [m]
+  max_warnings_per_code: 50      # display only: then « ... et n autres »
+  # Results colours of the KML export (KML colour aabbggrr). Pipes by velocity (design.v_min_m_s / v_max_m_s),
+  # nodes by pressure (negative / below design.p_min_kpa / above design.p_max_kpa).
+  kml_colours:
+    pipe_slow: "ffff9933"        # V < v_min (blue)
+    pipe_ok: "ff33aa33"          # v_min <= V <= v_max (green)
+    pipe_fast: "ff3333ff"        # V > v_max (red)
+    node_negative: "ff0000ff"    # P < negative_pressure_m (red)
+    node_low: "ff0099ff"         # P < p_min (orange)
+    node_ok: "ff33aa33"          # p_min <= P <= p_max (green)
+    node_high: "ffcc33cc"        # P > p_max (purple)

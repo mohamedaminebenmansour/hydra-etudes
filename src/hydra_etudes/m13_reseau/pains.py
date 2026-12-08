@@ -3,7 +3,8 @@
 folder (no private data) and returns None when the pain cannot happen in Hydra, else the reason.
 
 Step R2: valve_properties_in_inp, reuse_existing_data. Step R3: auto_naming_500_pipes,
-units_explicit. Step R4: dem_elevation_extraction. The other pains come with later steps.
+units_explicit. Step R4: dem_elevation_extraction. Step R6: negative_pressure_flagged,
+non_convergence_reported. The other pains come with later steps.
 """
 
 from __future__ import annotations
@@ -335,4 +336,96 @@ def dem_elevation_extraction() -> str | None:
         wrong.append(f"levé remplacé : {zs}")
     if not any(f.code == "dem_mismatch" and surv in f.objects for f in res.findings):
         wrong.append("écart levé / MNT (150 m contre 107 m) non signalé")
+    return "; ".join(wrong) or None
+
+
+# --------------------------------------------------------------------------- #
+# Step R6: calculation (negative pressure, non-convergence)
+# --------------------------------------------------------------------------- #
+
+
+def valve_network() -> m.Project:
+    """Reservoir R (head 120 m) - P1 (1000 m, Di 100 mm) - PRV V drawn as a node (z 95 m,
+    setting 196.2 kPa = 20 m) - P2 (500 m, Di 50 mm) - J (z 110 m, 2 L/s). Hand: head after the
+    PRV 115 m; J_HW = 10.67 x 0.002^1.852 / (130^1.852 x 0.05^4.87) = 0.0283 m/m -> 14.1 m on P2:
+    P(J) = 115 - 14.1 - 110 = -9.1 m (EPANET: -9.15 m). Plane coordinates."""
+    gamma = io_inp._gamma_w()
+    p = m.new_project("ref_09 negative_pressure_flagged (synthétique)", local=True)
+    p, r, _ = m.add_node(p, "reservoir", xy=(0.0, 0.0), props={"elevation_m": 100.0,
+                                                                 "head_m": 120.0})  # fmt: skip
+    p, v, _ = m.add_node(p, "valve", xy=(1000.0, 0.0), props={
+        "elevation_m": 95.0, "valve_type": "PRV", "diameter_m": 0.1,
+        "pressure_setting_kpa": 20.0 * gamma})  # fmt: skip
+    p, j, _ = m.add_node(p, "junction", xy=(1500.0, 0.0), props={"elevation_m": 110.0,
+                                                                  "demand_m3_s": 0.002})  # fmt: skip
+    p, _, _ = m.add_pipe(p, r, v, di_m=0.1, hw_c=130, de_mm=110, pn_bar=10, material="PE100")
+    p, _, _ = m.add_pipe(p, v, j, di_m=0.05, hw_c=130, de_mm=63, pn_bar=10, material="PE100")
+    return p
+
+
+def negative_pressure_flagged() -> str | None:
+    """A negative pressure downstream of a valve (the Giswater complaint) is calculated, kept in
+    the results with its value, flagged by a French alert naming the node and the value, and
+    fails the traced check; the KML colours mark the node as negative."""
+    from hydra_etudes.m13_reseau import calc
+
+    p = valve_network()
+    res, steps = calc.run_case(p, "peak")
+    wrong: list[str] = []
+    if not res.valid:
+        return f"résultat invalide : {res.invalid_reason}"
+    j = next(n for n in p.nodes.values() if n.kind == "junction")
+    got = res.nodes.get(j.name)
+    if got is None:
+        return f"nœud {j.name} absent des résultats (valeur cachée)"
+    if not got.pressure_m < 0.0:
+        wrong.append(f"P({j.name}) = {got.pressure_m:.2f} m, pression négative attendue")
+    alerts = [a for a in res.alerts_of("negative_pressure") if j.name in a.objects]
+    if len(alerts) != 1 or f"{got.pressure_m:.2f} m" not in alerts[0].message:
+        wrong.append(f"alerte absente ou sans valeur : {[a.message for a in alerts]}")
+    chk = next((s for s in steps if s.id.endswith(".P_NEG")), None)
+    if chk is None or chk.check is None or chk.check.ok or j.name not in chk.note:
+        wrong.append("vérification P_NEG absente, réussie ou sans le nom du nœud")
+    _, node_col = calc.result_colours(p, res)
+    if node_col.get(j.id) != calc._cfg(None)["calc"]["kml_colours"]["node_negative"]:
+        wrong.append("couleur KML du nœud non « pression négative »")
+    return "; ".join(wrong) or None
+
+
+def loop_network() -> m.Project:
+    """Reservoir (head 100 m) feeding a loop of 4 junctions (z 50 m, 10 L/s each)."""
+    p = m.new_project("ref_09 non_convergence_reported (synthétique)", local=True)
+    p, r, _ = m.add_node(p, "reservoir", xy=(0.0, 0.0), props={"elevation_m": 95.0,
+                                                                "head_m": 100.0})  # fmt: skip
+    ids = []
+    for xy in ((1000.0, 0.0), (1500.0, 0.0), (1000.0, 500.0), (1500.0, 500.0)):
+        p, nid, _ = m.add_node(p, "junction", xy=xy, props={"elevation_m": 50.0,
+                                                             "demand_m3_s": 0.01})  # fmt: skip
+        ids.append(nid)
+    for a, b, d in ((r, ids[0], 0.2), (ids[0], ids[1], 0.1), (ids[0], ids[2], 0.1),
+                    (ids[1], ids[3], 0.1), (ids[2], ids[3], 0.1)):  # fmt: skip
+        p, _, _ = m.add_pipe(p, a, b, di_m=d, hw_c=120, de_mm=110, pn_bar=10, material="PE100")
+    return p
+
+
+def non_convergence_reported() -> str | None:
+    """EPANET stopped before convergence (iterations limited to 1 on a loop): French alert with
+    the iteration count and the flow change, result marked invalid, no value given, failed
+    convergence check; the same network converges with the normal limit."""
+    from hydra_etudes.m13_reseau import calc
+
+    p = loop_network()
+    bad, steps = calc.run_case(p, "peak", calc.options(trials=1))
+    good, _ = calc.run_case(p, "peak")
+    wrong: list[str] = []
+    if bad.valid or bad.nodes or bad.links or bad.series is not None:
+        wrong.append("résultat non convergé présenté comme valide ou avec des valeurs")
+    nc = bad.alerts_of("non_convergence")
+    if not nc or "non convergé" not in nc[0].message or "itérations" not in nc[0].message:
+        wrong.append(f"alerte de non-convergence absente : {[a.message for a in bad.alerts]}")
+    conv = next((s for s in steps if s.id.endswith(".CONV")), None)
+    if conv is None or conv.check is None or conv.check.ok:
+        wrong.append("vérification de convergence absente ou réussie")
+    if not good.valid or len(good.nodes) != len(p.nodes):
+        wrong.append(f"le même réseau ne converge pas avec la limite normale : {good.invalid_reason}")
     return "; ".join(wrong) or None
