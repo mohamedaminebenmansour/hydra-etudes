@@ -114,3 +114,56 @@ exchange:
   round_trip:
     head_tol_m: 0.01               # EPANET heads before / after import -> model -> export [m]
     xy_tol_m: 0.01                 # coordinates of nodes and vertices [m]
+
+# Topology and data checks (spec_M13 §5, step R3). Run before any calculation; each finding is a
+# traced check with a French message, the objects, a location, a fix suggestion and (when possible)
+# an auto-fix (snap / merge / split / delete), recorded in the project history.
+topology:
+  supply_kinds: [source, reservoir, tank]   # DEMO: node types that feed a component (each must reach one)
+  duplicate_node_m: 0.01         # DEMO: two nodes closer than this are the same node (merge) [m]
+  # dangling end / node on a pipe: within snap.tolerance_m (0.5 m) but farther than duplicate_node_m
+  zero_length_m: 0.001           # DEMO: geometric length below this = zero-length pipe [m]
+  short_pipe_m: 1.0              # DEMO: length used below this = very short pipe (warning) [m]
+  elevation_jump_m: 30.0         # DEMO: |dz| between two consecutive points of known elevation [m]
+  units_ratio_tol: 0.02          # DEMO: relative tolerance on a unit factor (L/s vs m3/h: 3.6) [-]
+  max_names_in_message: 12       # DEMO: names listed in one message, then "..." (display only)
+  severity:                      # failure blocks the calculation; warning to review; info only
+    disconnected_component: failure
+    isolated_node: failure
+    duplicate_node: failure
+    duplicate_pipe: failure
+    zero_length_pipe: failure
+    missing_elevation: failure
+    demand_at_supply: failure
+    units_mismatch: failure
+    dangling_end: warning
+    node_on_pipe: warning
+    overlapping_pipes: warning
+    short_pipe: warning
+    crossing_without_node: warning
+    missing_de_pn: warning
+    elevation_jump: warning
+    loop_count: info
+
+# Units of the input fields (spec_M13 §5 units, ref_09 units_explicit). The model holds SI only; the
+# screen shows each field with its display unit. Flow units: how many of the unit make 1 m3/s (unit
+# definitions, exact). Mismatch rule: sum of the node demands of a zone / declared zone demand
+# = n_a / n_b of two flow units (e.g. 3.6 = m3/h / L/s) within units_ratio_tol -> values in unit a
+# typed as unit b.
+units:
+  display:                       # SI unit -> [display unit, factor display / SI]
+    "m": ["m", 1.0]
+    "m3": ["m³", 1.0]
+    "m3/s": ["L/s", 1000.0]
+    "kPa": ["kPa", 1.0]
+    "W": ["kW", 0.001]
+    "mm": ["mm", 1.0]
+    "bar": ["bar", 1.0]
+    "hab": ["hab", 1.0]
+    "-": ["-", 1.0]
+    "m3/s ; m": ["m³/s ; m", 1.0]   # pump curve pairs (Q, H) shown in SI
+  flow_per_m3_s:
+    "m3/s": 1.0
+    "L/s": 1000.0
+    "m3/h": 3600.0
+    "m3/j": 86400.0

@@ -2,7 +2,8 @@
 `known_pains_of_other_tools`). Each function builds its own small synthetic files in a temporary
 folder (no private data) and returns None when the pain cannot happen in Hydra, else the reason.
 
-Step R2: valve_properties_in_inp, reuse_existing_data. The other pains come with later steps.
+Step R2: valve_properties_in_inp, reuse_existing_data. Step R3: auto_naming_500_pipes,
+units_explicit. The other pains come with later steps.
 """
 
 from __future__ import annotations
@@ -11,7 +12,8 @@ import math
 import tempfile
 from pathlib import Path
 
-from hydra_etudes.m13_reseau import io_gis, io_inp
+from hydra_etudes.m13_reseau import io_gis, io_inp, naming, topology, units
+from hydra_etudes.m13_reseau import model as m
 
 # Small network: reservoir -> pipe -> one valve of each kind in series -> pipe -> demand. SI (LPS).
 VALVES = {  # id: (type, diameter [m], setting in INP units: m for PRV / PSV / PBV, L/s FCV, - TCV)
@@ -140,3 +142,126 @@ def reuse_existing_data() -> str | None:
                      "communes)")  # fmt: skip
     return "; ".join(wrong) or None
 
+
+# --------------------------------------------------------------------------- #
+# Step R3: automatic names, explicit units
+# --------------------------------------------------------------------------- #
+
+MAIN, BRANCH = 100, 4  # 100 main pipes, a branch of 4 pipes at each main node: 500 pipes
+
+
+def network_500() -> m.Project:
+    """Synthetic tree of 500 pipes (EPSG 22391): reservoir R at (500000, 400000), main line of 100
+    pipes eastwards every 50 m, at each main node a branch of 4 pipes northwards every 30 m.
+    Objects are created in a scrambled order (branch tips first) so that the names given at
+    creation are not in flow order. Elevations 300 m at R, minus 0.1 m per main pipe, minus 0.5 m
+    per branch pipe; DE 110 PN 10 PE100 typed by the user."""
+    x0, y0 = 500000.0, 400000.0
+    pts: dict[tuple[int, int], tuple[float, float, float]] = {(0, 0): (x0, y0, 300.0)}
+    for i in range(1, MAIN + 1):
+        for j in range(BRANCH + 1):
+            pts[(i, j)] = (x0 + 50.0 * i, y0 + 30.0 * j, 300.0 - 0.1 * i - 0.5 * j)
+    keys = sorted(pts, key=lambda k: (-k[1], (k[0] * 37) % (MAIN + 1), k[0]))
+    p = m.new_project("ref_09 auto_naming_500_pipes (synthétique)")
+    ids: dict[tuple[int, int], str] = {}
+    for key in keys:
+        x, y, z = pts[key]
+        kind, props = (
+            ("reservoir", {"elevation_m": z, "head_m": z + 20.0})
+            if key == (0, 0)
+            else ("junction", {"elevation_m": z, "demand_m3_s": 0.0001})
+        )
+        p, ids[key], _ = m.add_node(p, kind, xy=(x, y), props=props)  # type: ignore[arg-type]
+    links = [((i - 1, 0), (i, 0)) for i in range(1, MAIN + 1)]
+    links += [((i, j - 1), (i, j)) for i in range(1, MAIN + 1) for j in range(1, BRANCH + 1)]
+    for a, b in sorted(links, key=lambda ab: (-ab[1][1], (ab[1][0] * 53) % (MAIN + 1))):
+        p, _, _ = m.add_pipe(p, ids[a], ids[b], de_mm=110, pn_bar=10, material="PE100")
+    return p
+
+
+def auto_naming_500_pipes() -> str | None:
+    """500 pipes named automatically in flow order from the reservoir: N1 = reservoir, every pipe
+    Pk feeds node N(k+1) (tree), every node numbered after its upstream node, no duplicate, every
+    name automatic, history records each renaming."""
+    p = network_500()
+    out = naming.renumber(p)
+    wrong: list[str] = []
+    if len(out.pipes) != MAIN * (BRANCH + 1):
+        wrong.append(f"{len(out.pipes)} conduites au lieu de {MAIN * (BRANCH + 1)}")
+    dup = naming.duplicates(out)
+    if dup:
+        wrong.append(f"noms en double {dup[:5]}")
+    num = {nid: int(n.name[1:]) for nid, n in out.nodes.items() if n.name[1:].isdigit()}
+    if len(num) != len(out.nodes) or any(not n.name.startswith("N") for n in out.nodes.values()):
+        wrong.append("noms de nœuds hors N1…")
+    res = next(n for n in out.nodes.values() if n.kind == "reservoir")
+    if res.name != "N1":
+        wrong.append(f"réservoir nommé {res.name}")
+    for pipe in out.pipes.values():
+        a, b = num.get(pipe.from_node, 0), num.get(pipe.to_node, 0)
+        if not (a < b and pipe.name == f"P{b - 1}"):
+            wrong.append(
+                f"{pipe.name} : {out.nodes[pipe.from_node].name} -> {out.nodes[pipe.to_node].name}"
+            )
+            break
+    if not all(o.name_auto for o in (*out.nodes.values(), *out.pipes.values())):
+        wrong.append("nom non automatique")
+    renamed = [c for c in out.history[len(p.history) :] if c.field == "name"]
+    changed = sum(1 for oid, o in (*out.nodes.items(), *out.pipes.items())
+                  if o.name != (p.nodes.get(oid) or p.pipes[oid]).name)  # fmt: skip
+    if not changed or len(renamed) != changed:
+        wrong.append(f"historique : {len(renamed)} renommages pour {changed} noms changés")
+    return "; ".join(wrong) or None
+
+
+def units_project(typed_as_l_s: bool) -> m.Project:
+    """Zone Z1 declares 10 L/s; three junctions inside it take 3, 3 and 4 L/s. Typed in m3/h
+    (10.8, 10.8, 14.4 m3/h): converted by `units.to_si`, or (error) read as L/s."""
+    p = m.new_project("ref_09 units_explicit (synthétique)")
+    x0, y0 = 500000.0, 400000.0
+    p, r, _ = m.add_node(p, "reservoir", xy=(x0 - 100.0, y0), props={"head_m": 120.0})
+    p, _, _ = m.add_zone(p, polygon_xy=[(x0 - 10, y0 - 10), (x0 + 310, y0 - 10),
+                                        (x0 + 310, y0 + 10), (x0 - 10, y0 + 10)],
+                         demand_m3_s=units.to_si(10.0, "L/s", "demand_m3_s"))  # fmt: skip
+    prev = r
+    for i, q_m3_h in enumerate((10.8, 10.8, 14.4)):
+        q = q_m3_h / 1000.0 if typed_as_l_s else units.to_si(q_m3_h, "m3/h", "demand_m3_s")
+        p, nid, _ = m.add_node(p, "junction", xy=(x0 + 100.0 * i, y0),
+                               props={"elevation_m": 80.0, "demand_m3_s": q})  # fmt: skip
+        p, _, _ = m.add_pipe(p, prev, nid, de_mm=110, pn_bar=10, material="PE100")
+        prev = nid
+    return p
+
+
+def units_explicit() -> str | None:
+    """Every input field of the model shows a unit (field table complete, SI unit + display
+    unit); a flow typed in m3/h is converted, an unknown unit is refused; values in m3/h read as
+    L/s give a units_mismatch failure naming m3/h / L/s (ratio 3.6), the converted ones none."""
+    wrong: list[str] = []
+    try:
+        table = units.field_table()
+    except ValueError as exc:
+        return str(exc)
+    n_fields = sum(len(v) for v in m.NODE_PROPS.values()) + len(m.PIPE_UNITS) + len(m.ZONE_UNITS)
+    if len(table) != n_fields or any(not r.si_unit or not r.display_unit for r in table):
+        wrong.append(f"{len(table)} champs avec unité sur {n_fields}")
+    if not math.isclose(units.to_si(36.0, "m3/h", "demand_m3_s"), 0.01, rel_tol=1e-12):
+        wrong.append("36 m3/h != 0.01 m3/s")
+    try:
+        units.to_si(1.0, "bar", "demand_m3_s")
+        wrong.append("unité « bar » acceptée pour une demande")
+    except ValueError:
+        pass
+    bad = [f for f in topology.check(units_project(True)) if f.code == "units_mismatch"]
+    good = [f for f in topology.check(units_project(False)) if f.code == "units_mismatch"]
+    if (
+        len(bad) != 1
+        or bad[0].severity != "failure"
+        or "m3/h" not in bad[0].message
+        or "L/s" not in bad[0].message
+        or "3.6" not in bad[0].message
+    ):
+        wrong.append(f"confusion m3/h / L/s non détectée : {[f.message for f in bad]}")
+    if good:
+        wrong.append(f"fausse alerte d'unités : {good[0].message}")
+    return "; ".join(wrong) or None

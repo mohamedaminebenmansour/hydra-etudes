@@ -106,7 +106,7 @@ class Change(BaseModel):
 
     seq: int
     target: str  # stable id of the object
-    action: Literal["create", "set"]
+    action: Literal["create", "set", "delete"]
     field: str  # "*" for a creation
     old: Value | None = None
     new: Value | None = None
