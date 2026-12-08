@@ -56,7 +56,7 @@ RESERVOIR_CONFIG_NAMES = (
     "reservoir_outputs",
 )
 # Network drawn on the map (M13, V8): apart too.
-MAP_NETWORK_CONFIG_NAMES = ("network_design",)
+MAP_NETWORK_CONFIG_NAMES = ("network_design", "reseau_carte_outputs")
 
 
 def config_dir() -> Path:

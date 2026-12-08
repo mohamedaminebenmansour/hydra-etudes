@@ -27,4 +27,9 @@ Step R7 (§7), `design`: economic diameter (smallest DE with J <= J_max, V_min <
 explicit failure with the best candidate) iterated with EPANET, pressure-driven upsizing, cost-
 optimal option (M12 optimiser machinery), PN from the static envelope, BC / reducer proposals,
 M10 per pipe (slopes, cover, ventouses, vidanges, water hammer of rising mains), M11 quantities.
+
+Step R8 (§8), `outputs` + `report`: whole chain on a project file (JSON or any import) -> note APD,
+Excel annexes (Chaâmba layout), synoptic DXF, M10 profile DXF per pipe, INP dynamic / static, KML
+with result colours, GeoJSON with results, results / trace (CLI `reseau-carte`); `demo_village`:
+synthetic DEMO village of data/demo/reseau_carte_demo.json.
 """

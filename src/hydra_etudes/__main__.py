@@ -381,6 +381,82 @@ def _nouveau_reservoir(
     return 0
 
 
+CARTE_HELP = """Network drawn on the map (spec_M13): checks, elevations, demands, EPANET calculation,
+automatic design (diameters, PN, equipment, cost), calculation of the designed network, files.
+Input: Hydra project JSON, or a network file (.kml .kmz .geojson .shp .gpkg .dxf .inp).
+Files in outputs/reseau-carte-<name>/: note_APD.docx, annexes.xlsx, synoptique.dxf,
+profils/<pipe>.dxf, reseau_dynamique.inp, reseau_statique.inp, reseau.kml, reseau.geojson,
+results.json, trace.json. No data is fetched on the network.
+
+Exit code:
+  0  chain calculated (checks that are not satisfied are results, not errors: they are listed)
+  1  file not readable, chain stopped (blocking topology check, design impossible: the report is
+     written), or a file of the output folder is open in another program
+  2  file not found"""
+
+
+def _pairs(counts: dict[str, int]) -> str:
+    return ", ".join(f"{k} x {v}" for k, v in counts.items()) or "-"
+
+
+def _reseau_carte(path: Path, out_root: Path | None) -> int:
+    """Run the M13 chain and print a French summary (no engineering here). See CARTE_HELP."""
+    from hydra_etudes.config import load_config
+    from hydra_etudes.m13_reseau.outputs import run_outputs, summary
+
+    if not path.is_file():
+        print(f"Fichier introuvable : {path}", file=sys.stderr)
+        return 2
+    cfg = load_config("reseau_carte_outputs")
+    print(cfg["notice"], flush=True)
+    try:
+        r = run_outputs(path, *([out_root] if out_root else []))
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Fichier illisible : {path.name}", exc, sep="\n  ", file=sys.stderr)
+        return 1
+    except PermissionError as exc:  # e.g. the workbook is open in Excel
+        from hydra_etudes.ui_data import run_error
+
+        print(*run_error(exc)[1], sep="\n", file=sys.stderr)
+        return 1
+    s = summary(r.chain)
+    topo = s["topology"]
+    print(f"Projet        : {s['name']} ({path.name})")
+    print(f"Nœuds         : {s['n_nodes']} ({_pairs(s['nodes_by_kind'])})")
+    print(f"Conduites     : {s['n_pipes']}, {s['length_m']:.0f} m")
+    print(f"Contrôles     : {topo.get('failure', 0)} bloquant(s), {topo.get('warning', 0)} à "
+          f"vérifier, {topo.get('info', 0)} information(s)")  # fmt: skip
+    if r.chain.stopped:
+        print(f"ARRÊT         : {r.chain.stopped}")
+    else:
+        for label, key in (("Pression pointe", "peak_pressure_m"),
+                           ("Pression stat. ", "static_pressure_m")):  # fmt: skip
+            v = s[key]
+            print(f"{label}: " + ("simulation en échec, pas de résultat" if v is None
+                                  else f"min {v[0]:.2f} m, max {v[1]:.2f} m"))  # fmt: skip
+        print(f"DE avant      : {_pairs(s['de_before'])}")
+        print(f"DE après      : {_pairs(s['de_after'])} ({s['n_upsized']} agrandie(s), "
+              f"{s['n_downsized']} réduite(s))")  # fmt: skip
+        print(f"PN            : {_pairs(s['pn_after'])}")
+        print(f"Équipements   : {s['ventouses']} ventouse(s), {s['vidanges']} vidange(s) ; "
+              f"protections {_pairs(s['protections'])}")  # fmt: skip
+        cost = f"{s['cost']:,.0f}".replace(",", " ")
+        print(f"Coût DEMO     : {cost} {s['currency']} ({s['price_label']})")
+    print(f"Étapes        : {s['n_steps']}")
+    print(f"Vérifications : {s['n_checks']} ({len(s['failed'])} non satisfaite(s))")
+    for sid in s["failed"]:
+        print(f"  NON VÉRIFIÉ {sid}")
+    print(f"Durée         : {r.runtime_s:.1f} s")
+    print(f"Dossier       : {r.folder}")
+    profiles = [p for k, p in r.files.items() if k.startswith("profile_")]
+    for k, p in r.files.items():
+        if not k.startswith("profile_"):
+            print(f"  {p.name} ({p.stat().st_size / 1024:.0f} Ko)")
+    if profiles:
+        print(f"  {cfg['profiles_dir']}/ : {len(profiles)} profil(s) DXF")
+    return 1 if r.chain.stopped else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -434,6 +510,12 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--workers", type=int, default=None, help="processes (config/optimiser.yaml)")
     r.add_argument("--ia", action="store_true",
                    help="paragraphs by the AI provider of config/ai.yaml (default: rules)")
+    c = sub.add_parser(
+        "reseau-carte", help="network drawn on the map: checks, design, note, annexes, DXF, INP",
+        description=CARTE_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
+    c.add_argument("file", type=Path, help="e.g. data/demo/reseau_carte_demo.json")
+    c.add_argument("--out", type=Path, default=None, help="output root folder")
     args = parser.parse_args(argv)
     # A Windows console or a redirected output is often cp1252: a « ≤ » in a check title must
     # not stop the run after the files are written. Unencodable characters are replaced.
@@ -466,6 +548,8 @@ def main(argv: list[str] | None = None) -> int:
         return _etude_aep(args.project, args.out)
     if args.command == "nouveau-reservoir":
         return _nouveau_reservoir(args.project, args.out, args.workers, args.ia)
+    if args.command == "reseau-carte":
+        return _reseau_carte(args.file, args.out)
     return 2  # pragma: no cover
 
 

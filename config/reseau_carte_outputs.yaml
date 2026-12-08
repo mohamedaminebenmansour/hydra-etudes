@@ -1,0 +1,69 @@
+# =====================================================================
+# reseau_carte_outputs.yaml — files of a network drawn on the map (spec_M13 §8, step R8).
+# Used by m13_reseau/outputs.py and m13_reseau/report.py (CLI `reseau-carte`).
+# No engineering coefficient here: French labels, file names, layers only. Prototype only.
+# =====================================================================
+meta:
+  status: DEMO
+
+notice: "PROTOTYPE – NE PAS UTILISER POUR L'EXÉCUTION"      # on every sheet, page and file
+notice_en: "PROTOTYPE – NOT FOR CONSTRUCTION"
+notice_ascii: "PROTOTYPE - NOT FOR CONSTRUCTION"            # files read by tools without UTF-8 (INP)
+watermark: PROTOTYPE
+
+folder_prefix: "reseau-carte-"     # outputs/reseau-carte-<project name>/
+files:
+  note: note_APD.docx
+  workbook: annexes.xlsx
+  drawing: synoptique.dxf
+  inp_dynamic: reseau_dynamique.inp   # peak case (demands x demand.cases.peak)
+  inp_static: reseau_statique.inp     # static case (demands x demand.cases.static)
+  kml: reseau.kml
+  geojson: reseau.geojson
+  results: results.json
+  trace: trace.json
+profiles_dir: profils                 # one M10 profile drawing per pipe: profils/<pipe>.dxf
+
+# The CLI never fetches data on the network: elevations = values of the project (no DEM).
+cases: [peak, static, extended]        # calculation of the designed network (m13_reseau.calc)
+case_labels: {peak: "pointe (dynamique)", static: "statique", extended: "24 h"}
+
+note:
+  title: "Avant-projet détaillé"
+  subtitle: "Réseau d'eau potable dessiné sur la carte – note de calcul"
+  stopped_title: "Calcul arrêté"
+  # Chapters of the calculation steps (longest matching prefix wins, as the M11 note)
+  chapters:
+    - {key: topology, title: "Contrôles topologiques", prefixes: ["M13.TOPO."]}
+    - {key: elevation, title: "Cotes du terrain", prefixes: ["M13.DEM."]}
+    - {key: demand, title: "Demandes", prefixes: ["M13.DEM.peak.", "M13.DEM.static.", "M13.DEM.SUM.", "M13.DEM.ZONE", "M13.DEM.PT", "M13.DEM.POINT"]}
+    - {key: calc, title: "Calcul hydraulique (EPANET)", prefixes: ["M13.CALC."]}
+    - {key: design, title: "Dimensionnement automatique : choix et raisons", prefixes: ["M13.DESIGN."]}
+    - {key: catalogue, title: "Catalogue des conduites et longueurs", prefixes: ["M10.PIPE", "M13.PIPE", "M10."]}
+  # Repeated steps: rows of the annex tables (same rule as the M11 note)
+  annex_patterns:
+    - {title: "Demandes par nœud", pattern: "^M13\\.DEM\\."}
+    - {title: "Calcul EPANET par nœud et par conduite", pattern: "^M13\\.CALC\\.[a-z]+\\.(H|P|Q|V|DH|C_EQ)\\."}
+    - {title: "Vérifications M10 par conduite (profils)", pattern: "^M13\\.DESIGN\\.[^.]+\\.M10\\."}
+    - {title: "Catalogue et longueurs", pattern: "^(M10\\.PIPE|M13\\.PIPE)\\."}
+
+workbook:
+  sheets:
+    summary: "Synthèse"
+    hydraulic: "Calcul hydraulique {case}"
+    pipes: "Conduites"
+    pn: "PN"
+    equipment: "Équipements"
+    quantities: "Quantités et coût"
+    checks: "Vérifications"
+    demo: "Valeurs DEMO"
+
+drawing:                              # synoptic DXF (1 unit = 1 m, CRS of the project)
+  text_height_m: 6.0
+  symbol_radius_m: 4.0
+  layer_prefix: "M13_"                # + node type in capitals (M13_SOURCE, M13_TANK ...)
+  labels_layer: M13_ETIQUETTES
+  protections_layer: M13_PROTECTIONS
+  title_layer: M13_CARTOUCHE
+
+kml_legend: "Couleurs du cas de pointe : nœuds rouge P < 0, orange P < P_min, vert conforme, violet P > P_max ; conduites bleu V < V_min, vert conforme, rouge V > V_max"
