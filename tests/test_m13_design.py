@@ -14,9 +14,9 @@ Hand values (tolerance 1 %, CLAUDE.md), Hazen-Williams J = 10.67 Q^n / (C^n Di^4
   largest head loss: DE 160, dH' = 9.09 (110.2 / 141.0)^4.87 = 2.74 m -> P_N3 = 10.9 m.
 - PN (gamma_w 10 kN/m3, cover 0.8 m, R head 300): J at z 220: P_stat = 300 - 219.2 = 80.8 m =
   808 kPa <= 1000 -> PN 10; z 180: 120.8 m = 1208 kPa > 1000 -> PN 16.
-- BC (R 290 / head 300 -> J z 100, 2000 m): 200.8 m > PN 16 (160 m): axis level of the limit
-  300 - 160 = 140 m, ground 140.8 m at PK (290 - 140.8) / 190 x 2000 = 1570.5 m, BC water level
-  140.8 + 1.5 = 142.3 m.
+- BC (R 290 / head 300 -> J z 50, 2000 m): 250.8 m > PN 20 (200 m, highest of the catalogue):
+  axis level of the limit 300 - 200 = 100 m, ground 100.8 m at PK (290 - 100.8) / 240 x 2000
+  = 1576.7 m, BC water level 100.8 + 1.5 = 102.3 m; service reducer 50 + 60 = 110 m.
 - Quantities DE 90 PN 10, L = 1200 m: L_cde = 1260 m; m = pi (0.090 - 0.0054) 0.0054 x 955 =
   1.3706 kg/m, M = 1727.0 kg; V_d = 0.6 x (0.8 + 0.09) x 1200 = 640.8 m3; equipment 1 ventouse
   900 + 1 vidange 1100 + 2 regards x 700 = 3400 TND (DEMO).
@@ -263,17 +263,17 @@ def test_pn_from_static_envelope(z_end, pn, p_stat):
 
 
 def test_bc_proposal_above_highest_pn():
-    p, pid = single(100.0, length=2000.0)
+    p, pid = single(50.0, length=2000.0)
     res, steps = design.design(p, optimise=False)
     pd = res.pipes[pid]
-    assert pd.pn_bar == 16 and pd.P_stat_max_m == pytest.approx(200.8, rel=REL)
+    assert pd.pn_bar == 20 and pd.P_stat_max_m == pytest.approx(250.8, rel=REL)
     bc = next(x for x in res.protections if x.kind == "BC")
     assert bc.pipe == "P1" and bc.viable
-    assert bc.pk_m == pytest.approx(1570.5, rel=REL) and bc.x == pytest.approx(1570.5, rel=REL)
-    assert bc.level_m == pytest.approx(142.3, rel=REL)
+    assert bc.pk_m == pytest.approx(1576.7, rel=REL) and bc.x == pytest.approx(1576.7, rel=REL)
+    assert bc.level_m == pytest.approx(102.3, rel=REL)
     assert any(x.kind == "RED_P" for x in res.protections)
-    red = next(x for x in res.protections if x.kind == "RED_SERVICE")  # 200 m > 60 m at N2
-    assert red.level_m == pytest.approx(160.0, rel=REL)
+    red = next(x for x in res.protections if x.kind == "RED_SERVICE")  # 250 m > 60 m at N2
+    assert red.level_m == pytest.approx(110.0, rel=REL)
     assert "M13.DESIGN.P1.M10.HYD.P1.check_PN" in res.failed  # shown, never hidden
     assert not res.ok
     s = next(x for x in steps if x.id == "M13.DESIGN.PN.P1")

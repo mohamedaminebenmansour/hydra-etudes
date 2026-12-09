@@ -167,9 +167,9 @@ def test_pn_exceeded_options(crit):
 
 
 def test_pn_exceeded_above_the_catalogue(crit):
-    # H0 = 225: 165 m = 16.5 bar > PN 16, the highest class
-    res, s, _ = study(VALLEY, crit, 225)
-    assert res.proposal.PN_required_bar is None and s["PN_requis"].value == "> PN 16"
+    # H0 = 275: 215 m = 21.5 bar > PN 20, the highest class
+    res, s, _ = study(VALLEY, crit, 275)
+    assert res.proposal.PN_required_bar is None and s["PN_requis"].value == "> PN 20"
     assert res.proposal.options[0].viable is False and s["PROP.PN"].value.startswith("Classe")
 
 

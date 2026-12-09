@@ -52,10 +52,27 @@ BANDS = {
 }
 VALUE_BANDS = ("tn", "projet", "pk", "depth")
 PIPE_BAND = "conduite en pehd"
+# AutoCAD plots ("guitare" table, page rotated): same bands, other labels. Tried only when the
+# Covadis labels are not found, on the texts turned back to the reading direction.
+AUTOCAD_BANDS = {
+    "number": "numero de profils",
+    "tn": "altitudes tn",
+    "projet": "altitudes projet",
+    "partial": "distances partielles",
+    "pk": "abcisses",
+    "depth": "ecarts projet - tn",
+}
+AUTOCAD_PIPE_BAND = "conduite"
+COVADIS, AUTOCAD = "covadis", "autocad"
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 SHEET = re.compile(r"Planche\s*N°\s*:?\s*(\d+)\s*-\s*(\d+)", re.I)
-PIPE = re.compile(r"DE\s*(\d+)\s*PN\s*(\d+(?:[.,]\d+)?)", re.I)
+FEUILLE = re.compile(r"Feuille\s*n\W*\s*(\d+)\s*/\s*(\d+)", re.I)
+PROFIL = re.compile(r"Profil\s*n\W*\s*([A-Za-z0-9][\w-]*)", re.I)
+POINT_NO = re.compile(r"P(\d+)")
+PIPE = re.compile(r"DE[\s_]*(\d+)[\s_]*PN[\s_]*(\d+(?:[.,]\d+)?)", re.I)
+USE = re.compile(r"\b(refoulement|distribution|adduction)\b", re.I)
+WORKS = re.compile(r"\b(raccorde\w*|fon[cç]age|coude\s*\S+)", re.I)
 PLAN = re.compile(r"PL-\S+")
 FROM = re.compile(r"A\s+partir\s+d[ue]\s*(.+?)\s*(?=Vers|Sens d|$)", re.I)
 TO = re.compile(r"\bVers\s*(.+?)\s*(?=Sens d|$)", re.I)
@@ -115,6 +132,8 @@ class Sheet:
     pipes: list[tuple[float, float]] = field(default_factory=list)  # (DE, PN)
     pipe_title: str = ""
     labels: list[tuple[str, str, float | None]] = field(default_factory=list)  # name, text, x
+    layout: str = COVADIS
+    use: str = ""  # refoulement / distribution / adduction, printed in the pipe band
 
 
 @dataclass
@@ -184,12 +203,43 @@ def align(a: Sequence[float], b: Sequence[float], max_gap: float) -> list[tuple[
     return pairs
 
 
-def read_sheet(texts: Sequence[Text], page: int, cfg: Mapping[str, Any]) -> Sheet | None:
+def read_any_sheet(texts: Sequence[Text], page: int, cfg: Mapping[str, Any]) -> Sheet | None:
+    """Covadis sheet as before; else an AutoCAD "guitare" sheet, read on the texts turned by a
+    quarter turn either way (plots on a rotated page: the PK runs along the page height)."""
+    sheet = read_sheet(texts, page, cfg)
+    if sheet is not None:
+        return sheet
+    for turn in (_turn_left, _turn_right):
+        turned = [turn(t) for t in texts]
+        turned = [t._replace(text=m[1]) if (m := POINT_NO.fullmatch(t.text)) else t for t in turned]
+        sheet = read_sheet(turned, page, cfg, AUTOCAD_BANDS, AUTOCAD_PIPE_BAND)
+        if sheet is not None and len(sheet.points) >= 2:
+            return sheet
+    return None
+
+
+def _turn_left(t: Text) -> Text:
+    """Page shown with /Rotate 270: (x, y) -> (-y, x)."""
+    return Text(-t.y, t.x, -t.uy, t.ux, t.size, t.text)
+
+
+def _turn_right(t: Text) -> Text:
+    """Page shown with /Rotate 90: (x, y) -> (y, -x)."""
+    return Text(t.y, -t.x, t.uy, -t.ux, t.size, t.text)
+
+
+def read_sheet(
+    texts: Sequence[Text],
+    page: int,
+    cfg: Mapping[str, Any],
+    bands: Mapping[str, str] = BANDS,
+    pipe_band: str = PIPE_BAND,
+) -> Sheet | None:
     """Points and titles of one page; None if the page has no profile bands."""
     anchors: dict[str, Text] = {}
     for t in texts:
         label = _plain(t.text)
-        for band, start in (*BANDS.items(), ("pipe", PIPE_BAND)):
+        for band, start in (*bands.items(), ("pipe", pipe_band)):
             if label.startswith(start):
                 anchors.setdefault(band, t)
     if any(b not in anchors for b in BANDS):
@@ -217,6 +267,7 @@ def read_sheet(texts: Sequence[Text], page: int, cfg: Mapping[str, Any]) -> Shee
 
     points, dropped = _columns(cells, page, cfg)
     sheet = Sheet(page, points, _scale(points), unreadable + dropped)
+    sheet.layout = COVADIS if bands is BANDS else AUTOCAD
     if sheet.scale:
         for prev, cur in zip(points, points[1:], strict=False):
             cur.drawn = (cur.x - prev.x) / sheet.scale
@@ -307,24 +358,38 @@ def _read_titles(
     left = sheet.points[0].x - half_band if sheet.points else math.inf
     pipe = anchors.get("pipe")
     pipe_titles = []
+    autocad = sheet.layout == AUTOCAD
     for t in texts:
-        if m := SHEET.search(t.text):
+        if m := SHEET.search(t.text) or FEUILLE.search(t.text):
             sheet.sheet_no, sheet.sheet_total = int(m[1]), int(m[2])
         if not sheet.plan and (m := PLAN.match(t.text)):
             sheet.plan = m[0]
-        start, end = FROM.search(t.text), TO.search(t.text)
+        if autocad and not sheet.plan and (m := PROFIL.search(t.text)):
+            sheet.plan = m[1]
+        # AutoCAD: "Vers ..." are street names of the plan view, not the ends of the pipe.
+        start, end = (None, None) if autocad else (FROM.search(t.text), TO.search(t.text))
         if start:
             sheet.start = re.sub(r"\s+", " ", start[1])
         if end:
             sheet.end = re.sub(r"\s+", " ", end[1])
         if pipe and t is not pipe and abs(t.centre[1] - pipe.centre[1]) < half_band:
             if found := PIPE.findall(t.text):
-                pipe_titles.append(re.sub(r"\s+", " ", t.text))
+                pipe_titles.append(re.sub(r"[\s_]+", " ", t.text).strip())
                 sheet.pipes += [(float(de), _float(pn)) for de, pn in found]
+            if not sheet.use and (m := USE.search(t.text)):
+                sheet.use = m[1].lower()
             continue
         if start or end or t.x < left:
             continue
         x = t.centre[0] if t.vertical else None  # a vertical label stands at its PK
+        if autocad:  # the plan view above the profile is written across: only labels at a PK
+            if x is None:
+                continue
+            if m := WORKS.search(t.text):
+                name = re.sub(r"\s+", " ", _plain(m[1]))
+                name = "Raccordement" if name.startswith("raccorde") else name.capitalize()
+                sheet.labels.append((name.replace("Foncage", "Fonçage"), t.text, x))
+                continue
         if m := EQUIPMENT.search(t.text):
             sheet.labels.append((m[1].capitalize(), t.text, x))
         elif (m := STRUCTURE.search(t.text)) and not PLAN.match(t.text):
@@ -584,7 +649,8 @@ def locate(c: Conduit, cfg: Mapping[str, Any]) -> tuple[list[dict[str, Any]], li
             pk = point = None
             if x is not None and columns and s.scale:
                 if EQUIPMENT.fullmatch(name):
-                    x += cfg["equipment_label_offset_pt"]
+                    key = "equipment_label_offset_pt"
+                    x += cfg[key if s.layout == COVADIS else "autocad_" + key]
                 x0, p = min(columns, key=lambda q: abs(q[0] - x))
                 pk = round(p.pk + (x - x0) / s.scale, 1)
                 point = min(c.points, key=lambda q: abs(q.pk - pk)).number
@@ -615,7 +681,7 @@ def import_texts(
     stem = safe_name(Path(source_pdf).stem)
     if not any(pages):
         return [_no_profile(source_pdf, stem, SCANNED, len(pages))]
-    sheets = [read_sheet(texts, n, crit) for n, texts in enumerate(pages, start=1)]
+    sheets = [read_any_sheet(texts, n, crit) for n, texts in enumerate(pages, start=1)]
     conduits = group_sheets([s for s in sheets if s is not None], crit)
     if not conduits:
         return [_no_profile(source_pdf, stem, NO_BANDS, len(pages))]
@@ -623,7 +689,9 @@ def import_texts(
     for i, c in enumerate(conduits, start=1):
         check_points(c, crit, cfg["profile"]["depth_consistency_max_m"])
         name, s = stem, c.sheets[0]
-        if len(conduits) > 1:
+        if s.layout == AUTOCAD and s.plan:  # named by "Profil n°" (sheets may be several PDFs)
+            name = safe_name(s.plan if len(conduits) == 1 else f"{s.plan}_{i:02d}")
+        elif len(conduits) > 1:
             name = safe_name(f"{stem}_{i:02d}_{s.plan}_{s.start}_{s.end}")
         out.append(_result(c, source_pdf, name, cfg))
         out[-1].meta |= {"pdf_pages": len(pages), "profile_in_pdf": f"{i}/{len(conduits)}"}
@@ -661,6 +729,8 @@ def _result(c: Conduit, source_pdf: str, name: str, cfg: Mapping[str, Any]) -> I
         "status": status,
         "flags": c.incomplete + c.flags,
         "title": next((s.pipe_title for s in c.sheets if s.pipe_title), ""),
+        "usage": next((s.use for s in c.sheets if s.use), ""),
+        "layout": c.sheets[0].layout,
         "plan": next((s.plan for s in c.sheets if s.plan), ""),
         "from": next((s.start for s in c.sheets if s.start), ""),
         "to": next((s.end for s in c.sheets if s.end), ""),
@@ -727,21 +797,45 @@ def import_folder(
     A damaged PDF is logged and reported, the others are still converted. The files written by a
     former import of the same PDFs are replaced, so that no outdated profile stays.
     """
+    import pypdf
+
     out = Path(out)
     pdfs = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() == ".pdf")
     results: list[ImportResult] = []
+    # PDFs printing the same "Profil n°" (AutoCAD: one PDF per "Feuille n° k/n") are one conduit:
+    # their pages are read together, in the order of the sheet numbers.
+    groups: dict[str, list[tuple[int, str, list[list[Text]]]]] = {}
     for pdf in pdfs:
         try:
-            results += import_pdf(pdf, cfg)
+            pages = [read_texts(p) for p in pypdf.PdfReader(pdf).pages]
         except Exception as exc:  # whatever the damage, the other files must be read
             log.warning("%s : lecture impossible (%s: %s)", pdf.name, type(exc).__name__, exc)
             failed = _no_profile(pdf.name, safe_name(pdf.stem), FAILED, None)
             failed.meta["flags"] = [f"{type(exc).__name__}: {exc}"]
             results.append(failed)
+            continue
+        texts = [t.text for page in pages for t in page]
+        profil = next((m[1] for t in texts if (m := PROFIL.search(t))), None)
+        feuille = next((int(m[1]) for t in texts if (m := FEUILLE.search(t))), 0)
+        groups.setdefault(f"profil:{profil}" if profil and feuille else pdf.name, []).append(
+            (feuille, pdf.name, pages)
+        )
+    for members in groups.values():
+        members.sort(key=lambda m: (m[0], m[1]))
+        names = [name for _, name, _ in members]
+        pages = [page for _, _, p in members for page in p]
+        found = import_texts(pages, " + ".join(names), cfg)
+        if len(names) > 1:
+            for r in found:
+                r.meta["source_pdfs"] = names
+        results += found
     sources = {p.name for p in pdfs}
-    write_results(
-        results, out, lambda m: m.get("generator") == GENERATOR and m.get("source_pdf") in sources
-    )
+
+    def former(m: dict[str, Any]) -> bool:
+        given = set(m.get("source_pdfs") or [m.get("source_pdf")])
+        return m.get("generator") == GENERATOR and bool(given & sources)
+
+    write_results(results, out, former)
     return results
 
 

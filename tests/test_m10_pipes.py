@@ -45,7 +45,7 @@ def test_pn_follows_the_design_coefficient():
     ("kwargs", "message"),
     [
         ({"DE_mm": 115, "series": "SDR11"}, "DE 115 SDR11 absent du catalogue"),
-        ({"DE_mm": 110, "series": "SDR9"}, "Série SDR9 absente"),
+        ({"DE_mm": 110, "series": "SDR26"}, "Série SDR26 absente"),
         ({"DE_mm": 110, "PN_bar": 25}, "PN 25 absent du catalogue"),
         ({"DE_mm": 110}, "soit la série"),
         ({"DE_mm": 110, "PN_bar": 16, "series": "SDR11"}, "soit la série"),
@@ -58,7 +58,7 @@ def test_select_errors_in_french(kwargs, message):
 
 
 def test_catalogue_is_consistent():
-    """Typing errors: ISO 4065 wall e = DE / (2 S + 1), S = 10^0.7 (SDR 11) or 10^0.9 (SDR 17).
+    """Typing errors: ISO 4065 wall e = DE / (2 S + 1), S = 10^0.6 (SDR 9), 10^0.7 (SDR 11) or 10^0.9 (SDR 17).
 
     The standard rounds up to 0.1 mm (a few hundredths of a tenth are dropped), minimum 2.0 mm:
     0 to 0.1 mm above the formula, so a wall typed 0.1 mm wrong is seen.
@@ -66,9 +66,9 @@ def test_catalogue_is_consistent():
     """
     all_pipes = pipes.catalogue()
     tolerances = load_config("pipes")["tolerances"]["od_plus_mm"]
-    assert len(all_pipes) == 44
+    assert len(all_pipes) == 66
     for p in all_pipes:
-        ratio = 2 * 10 ** {11: 0.7, 17: 0.9}[p.sdr] + 1
+        ratio = 2 * 10 ** {9: 0.6, 11: 0.7, 17: 0.9}[p.sdr] + 1
         wall = p.DE_mm / ratio
         assert -0.005 <= p.e_mm - wall < 0.1 or p.e_mm == 2.0, p.designation
         assert p.DE_mm in tolerances
@@ -166,3 +166,10 @@ def test_adapters_on_synthetic_inputs():
     assert out["lot_1_dimensions_ok"] is True and out["lot_1_OIT_ok"] is None
     with pytest.raises(ValueError, match="unknown input keys"):
         vr.m10_pv_adapter({"lot_1": {"DE_nom": 110, "e_nom": 10.0, "foo": 1}})
+
+
+def test_select_sdr9_pn20_hand_values():
+    # PN 20 -> 20*8/(9-1) = 20 -> SDR 9 ; DE 160: e = 17.9 (EN 12201-2), Di = 160 - 35.8 = 124.2
+    p, _ = pipes.select(160, PN_bar=20)
+    assert p.series == "SDR9" and p.e_mm == 17.9
+    assert p.PN_bar == pytest.approx(20.0) and p.Di_mm == pytest.approx(124.2)

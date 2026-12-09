@@ -34,8 +34,14 @@ def _demo(out_root: Path | None) -> int:
     return 0
 
 
-def _studio(port: int, browser: bool) -> int:
-    """Serve the Studio on this computer only; open the browser once the server answers."""
+def _studio(
+    port: int, browser: bool, profiles: Path | None = None, reseau_out: Path | None = None
+) -> int:
+    """Serve the Studio on this computer only; open the browser once the server answers.
+
+    `profiles` / `reseau_out`: another set of pipe profiles (import-pl --out) and its results
+    (reseau-batch --out), shown in the « Réseau » views instead of data/real/profiles + outputs/.
+    """
     import threading
     import webbrowser
 
@@ -44,8 +50,14 @@ def _studio(port: int, browser: bool) -> int:
     from hydra_etudes.api import create_app
 
     url = f"http://127.0.0.1:{port}"
+    extra: dict[str, Path] = {}
+    if profiles is not None:
+        extra["profiles_dir"] = profiles.resolve()
+    if reseau_out is not None:
+        extra["network_out_root"] = reseau_out.resolve()
+    app = create_app(**extra)
     server = uvicorn.Server(
-        uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     )
 
     def announce() -> None:
@@ -468,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("studio", help="start Hydra Studio (API + web pages) and open the browser")
     s.add_argument("--port", type=int, default=8000)
     s.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    s.add_argument("--profiles", type=Path, default=None, help="profile CSV folder (import-pl --out)")
+    s.add_argument("--reseau-out", type=Path, default=None, help="results folder (reseau-batch --out)")
     i = sub.add_parser("import-pl", help="convert 'profil en long' PDF drawings to profile CSV")
     i.add_argument("folder", type=Path, help="folder of the PDFs, e.g. data/real/pl_pdf/")
     i.add_argument("--out", type=Path, default=None, help="default: 'profiles' next to the folder")
@@ -532,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "demo":
         return _demo(args.out)
     if args.command == "studio":
-        return _studio(args.port, not args.no_browser)
+        return _studio(args.port, not args.no_browser, args.profiles, args.reseau_out)
     if args.command == "import-pl":
         return _import_pl(args.folder, args.out)
     if args.command == "import-dxf":

@@ -368,3 +368,71 @@ def test_real_scan_needs_ocr():
         pytest.skip("private data absent")
     (r,) = pi.import_pdf(pdf)
     assert r.status == pi.SCANNED and r.csv_text is None
+
+
+# --------------------------------------------------------------------------- #
+# AutoCAD "guitare" plots: page shown rotated, the PK runs down the page height,
+# one PDF per "Feuille n° k/n" (values invented).
+# --------------------------------------------------------------------------- #
+ROW_X = {"number": 931.0, "tn": 898.8, "projet": 870.7, "depth": 848.2, "pk": 817.4}
+LABEL_X = {
+    "Numéro de profils": 933.1, "Altitudes TN": 905.0, "Altitudes Projet": 877.0,
+    "Ecarts Projet - TN": 851.8, "Abcisses": 825.2, "Distances partielles": 798.6,
+    "Pentes et rampes": 773.2, "Conduite": 722.6,
+}  # fmt: skip
+# number, PK, TN, projet, printed ecart: point 2 prints 1.30 for TN - projet = 1.10
+AC_ROWS = [
+    (1, 0.00, 100.00, 98.80, 1.20),
+    (2, 25.00, 100.50, 99.40, 1.30),
+    (3, 60.00, 101.20, 100.00, 1.20),
+    (4, 90.00, 100.90, 99.70, 1.20),
+    (5, 130.00, 101.60, 100.40, 1.20),
+    (6, 170.00, 102.30, 101.10, 1.20),
+    (7, 200.00, 102.10, 100.90, 1.20),
+    (8, 240.00, 102.80, 101.60, 1.20),
+]
+
+
+def across(x, y, text, size=6.0):  # read left to right once the page is turned
+    return pi.Text(x, y, 0.0, -1.0, size, text)
+
+
+def autocad_sheet(rows, feuille, labels=()):
+    y = {r[0]: 3100.0 - (r[1] - rows[0][1]) * PT_PER_M for r in rows}
+    out = [across(x, 3309.7, label) for label, x in LABEL_X.items()]
+    out += [across(1025.5, 3313.1, "Profil n°: PL_9", 8), across(1064.5, 3313.3, f"Feuille n°: {feuille}", 8)]
+    out += [across(722.2, 2900.0, "PEHD _ DE _ 160 _PN_20"), across(721.6, 2800.0, "refoulement")]
+    out += [across(1308.4, 2648.2, "Ouvrage de ventouse")]  # plan view: no PK, ignored
+    for n, pk, tn, projet, ecart in rows:
+        out.append(pi.Text(ROW_X["number"], y[n], 1.0, 0.0, 5.0, f"P{n:02d}"))
+        for band, v in (("tn", tn), ("projet", projet), ("depth", ecart), ("pk", pk)):
+            out.append(pi.Text(ROW_X[band], y[n], 1.0, 0.0, 5.0, f"{v:.2f}"))
+    for a, b in zip(rows, rows[1:], strict=False):
+        out.append(across(800.6, (y[a[0]] + y[b[0]]) / 2 + 5, f"{b[1] - a[1]:.2f}", 5.0))
+    out += [pi.Text(957.6, y[n] + 4.0, 1.0, 0.0, 6.0, text) for n, text in labels]
+    return out
+
+
+def test_autocad_sheets_of_two_pdfs_are_one_profile(tmp_path):
+    folder, out = tmp_path / "pdf", tmp_path / "profiles"
+    folder.mkdir()
+    write_pdf(folder / "b.pdf", [autocad_sheet(AC_ROWS[4:], "2/2", [(6, "ouvrage de ventouse projeté")])])
+    write_pdf(folder / "a.pdf", [autocad_sheet(AC_ROWS[:5], "1/2", [(1, "raccordemnent sur SR"), (3, "coude 1/4")])])
+    assert main(["import-pl", str(folder), "--out", str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["PL_9.csv", "PL_9.meta.json"]
+    rows = list(csv.DictReader(io.StringIO((out / "PL_9.csv").read_text(encoding="utf-8"))))
+    assert [int(r["point"]) for r in rows] == list(range(1, 9))  # P05 shared, kept once
+    assert [float(r["projet_m_ngt"]) for r in rows] == [r[3] for r in AC_ROWS]
+    assert float(rows[7]["pk_m"]) == 240.0 and "incohérente" in rows[1]["source_note"]
+    meta = json.loads((out / "PL_9.meta.json").read_text(encoding="utf-8"))
+    assert meta["source_pdfs"] == ["a.pdf", "b.pdf"] and meta["layout"] == pi.AUTOCAD
+    assert (meta["DE_mm"], meta["PN_bar"], meta["usage"]) == (160.0, 20.0, "refoulement")
+    assert meta["title"] == "PEHD DE 160 PN 20" and meta["sheets"] == meta["sheets_announced"] == 2
+    assert meta["counts"]["joints_checked"] == 1 and meta["counts"]["joint_errors"] == 0
+    assert [(e["name"], e["nearest_point"]) for e in meta["equipment"]] == [("Ventouse", 6)]
+    assert [(e["name"], e["nearest_point"]) for e in meta["structures"]] == [
+        ("Raccordement", 1), ("Coude 1/4", 3)
+    ]  # fmt: skip
+    # A second run replaces the joined profile (its sources are in source_pdfs)
+    assert main(["import-pl", str(folder), "--out", str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["PL_9.csv", "PL_9.meta.json"]

@@ -136,9 +136,10 @@ def create_app(
     dem_cache: Path | None = None,
     reservoir_launch: Callable[[Path, Path, Path], Any] | None = None,
     carte: carte_studio.Workspace | None = None,
+    network_out_root: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
-    network = NetworkData(out_root, profiles_dir, network_demo_dir)
+    network = NetworkData(network_out_root or out_root, profiles_dir, network_demo_dir)
 
     @app.exception_handler(NetworkError)
     def network_error(_: Request, exc: NetworkError) -> JSONResponse:

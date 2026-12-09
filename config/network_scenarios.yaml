@@ -48,3 +48,13 @@ profiles:
     PN_bar: {value: 16, origin: plan}
     H0_m_ngt: {value: 452.0, origin: demo}   # DEMO: à confirmer avec le maître d'ouvrage
     Q_l_s: {value: 8.0, origin: demo}        # DEMO: à confirmer avec le maître d'ouvrage
+  PL_1:
+    DE_mm: {value: 160, origin: plan}
+    PN_bar: {value: 20, origin: plan}
+    H0_m_ngt: {value: 621.3, origin: demo}   # DEMO: à confirmer avec le maître d'ouvrage (10 m at arrival + 11.4 m head loss)
+    Q_l_s: {value: 10.0, origin: demo}       # DEMO: à confirmer avec le maître d'ouvrage
+  PL_2:
+    DE_mm: {value: 160, origin: plan}
+    PN_bar: {value: 10, origin: plan}
+    H0_m_ngt: {value: 556.4, origin: demo}   # DEMO: à confirmer avec le maître d'ouvrage
+    Q_l_s: {value: 10.0, origin: demo}       # DEMO: à confirmer avec le maître d'ouvrage

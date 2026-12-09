@@ -82,6 +82,8 @@ pdf_import:
   # The word Ventouse / Vidange is written on the left of its leader line: middle of the text to the
   # line. Measured on the drawings: with it, 52 of 53 labels fall exactly on a surveyed point.
   equipment_label_offset_pt: 13.6
+  # AutoCAD "guitare" plots: the label is written along the vertical line of its point.
+  autocad_equipment_label_offset_pt: 0.0
   projet_line_max_m: 0.06          # deduced pipe level against the line between its neighbours
   min_points: 5                    # DEMO – fewer points read: no profile is written
   min_read_ratio: 0.9              # DEMO – points kept / points printed; below: no profile is written

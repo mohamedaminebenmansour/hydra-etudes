@@ -56,7 +56,7 @@ def test_celerity_and_surge_per_class(cfg):
     # dH = 269.3 * 0.6794 / 9.81 = 18.65
     # T_c = 2 * 1500 / a = 8.816 s and 11.14 s ; 400 m/s: 400 * 0.7860 / 9.81 = 32.05 m
     res, s, hyd = study(cfg, 130)
-    c10, c16 = res.classes
+    c10, c16, _ = res.classes  # PN 10, 16, 20 of DE 110
     assert (c10.PN_bar, c10.adopted, c16.PN_bar, c16.adopted) == (10, False, 16, True)
     assert c16.celerity_m_s == res.celerity_m_s == pytest.approx(340.28, rel=0.001)
     assert c16.dH_joukowsky_m == res.dH_m == pytest.approx(27.26, rel=0.001)
@@ -83,7 +83,7 @@ def test_surge_failure_is_a_fail_and_gives_the_closure_time(cfg):
     assert res.P_max_bar == pytest.approx(10.865, rel=0.001)
     assert not res.ok and res.failed == ["M10.WH.NOM.check_surge"]
     assert s["check_surge"].ok is False and s["check_cavitation"].ok is True
-    c10, c16 = res.classes
+    c10, c16, _ = res.classes  # PN 10, 16, 20 of DE 110
     assert c10.static_ok and not c10.surge_ok and not c10.ok and c16.ok
     assert "NON VÉRIFIÉ (surpression" in res.text and s["PN10.verdict"].value == "NON VÉRIFIÉ"
     assert res.PN_required_bar == 16
@@ -100,7 +100,7 @@ def test_surge_failure_is_a_fail_and_gives_the_closure_time(cfg):
 def test_comparison_class_fails_without_failing_the_pipe(cfg):
     cfg["k_surge"] = 1.0
     res, s, _ = study(cfg, 150)  # PN 16: 9.0 + 2.73 = 11.73 bar
-    assert res.ok and [c.ok for c in res.classes] == [False, True]
+    assert res.ok and [c.ok for c in res.classes][:2] == [False, True]
     assert [x.id for x in s.values() if x.check] == [
         "M10.WH.NOM.check_surge", "M10.WH.NOM.check_cavitation"]
 
