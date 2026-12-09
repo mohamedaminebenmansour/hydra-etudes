@@ -50,6 +50,7 @@ class SlopeResult(BaseModel):
     cover_low_points: list[int]
     cover_high_points: list[int]
     remarks: list[str]
+    rule: str = ""  # minimum slopes applied, and those of the drawing when it was read
 
 
 def slope(z1: float, z2: float, L: float) -> float:
@@ -88,13 +89,21 @@ def run(
     profile: Profile,
     cfg: Mapping[str, Any] | None = None,
     cover: Mapping[str, Any] | None = None,
+    drawing_rule: Mapping[str, float | None] | None = None,
 ) -> tuple[SlopeResult, list[CalcStep]]:
-    """cfg = `slopes`, cover = `cover` of config/network_criteria.yaml."""
+    """cfg = `slopes`, cover = `cover` of config/network_criteria.yaml.
+    drawing_rule: {rising, falling} smallest slopes [%] printed on the drawing (PDF import)."""
     cfg = cfg or load_config("network_criteria")["slopes"]
     cover = cover or load_config("network_criteria")["cover"]
     pts = profile.points
     rec = Recorder("M10.PENTE", REF)
     blocks: list[SlopeBlock] = []
+    rule = (f"Pentes minimales appliquées : rampe {_pct(cfg['min_rising_pct'])} / pente "
+            f"{_pct(cfg['min_falling_pct'])} (configuration, DEMO – à confirmer)")  # fmt: skip
+    if drawing_rule and (drawing_rule.get("rising") or drawing_rule.get("falling")):
+        rising, falling = _pct(drawing_rule.get("rising")), _pct(drawing_rule.get("falling"))
+        rule += f" ; le plan applique {rising} / {falling} (plus petites pentes imprimées)"
+    rec.info("regle", SECTION, "Règle des pentes minimales", rule)
     remarks: list[str] = []
 
     for n, (a, b) in enumerate(
@@ -157,5 +166,11 @@ def run(
         cover_low_points=[p.point for p in low],
         cover_high_points=[p.point for p in high],
         remarks=remarks,
+        rule=rule,
     )
     return result, rec.steps
+
+
+def _pct(v: float | None) -> str:
+    """0.2 -> "0,20 %" (French decimal comma); None -> "non imprimée"."""
+    return "non imprimée" if v is None else f"{v:.2f} %".replace(".", ",")

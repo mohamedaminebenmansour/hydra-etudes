@@ -97,7 +97,9 @@ def run(
 ) -> tuple[NetworkQuantities, list[CalcStep]]:
     """Quantities of the whole profile with one pipe class, then their DEMO cost.
 
-    rock_pk_m: rocky stretches (None = not known: no sand bed counted). Equipment = our proposals.
+    rock_pk_m: rocky stretches (None = not known: all in ordinary ground); rock changes the type of
+    excavation only, the sand bed and surround are counted everywhere. Equipment = drawn on the plan
+    + proposed and not found on it (proposals only when the plan was not read).
     warnings: added to the remarks (incomplete profile, pipe that fails a check...).
     """
     cfg = cfg or load_config("network_costs")
@@ -154,13 +156,14 @@ def run(
         "A_r = somme((h_i + h_i+1) / 2 * (PK_i+1 - PK_i))", {},
         lambda: float(sum(depth_area(pk, depth, a, b) for a, b in rock)), "m2",
     )  # fmt: skip
+    bed, cover = q["sand_bed_m"], q["sand_cover_m"]
     ordinary = rec(
-        "V_d", SECTION, "Déblai en terrain ordinaire", "V_d = l * (A - A_r + (L - L_r) * h_s)",
-        {"l": w, "A": area, "A_r": area_rock, "L": L, "L_r": L_rock, "h_s": under},
-        lambda l, A, A_r, L, L_r, h_s: l * (A - A_r + (L - L_r) * h_s), "m3",  # noqa: E741
-        note="Parois verticales, sans foisonnement",
+        "V_d", SECTION, "Déblai en terrain ordinaire",
+        "V_d = l * (A - A_r + (L - L_r) * (h_s + e_s))",
+        {"l": w, "A": area, "A_r": area_rock, "L": L, "L_r": L_rock, "h_s": under, "e_s": bed},
+        lambda l, A, A_r, L, L_r, h_s, e_s: l * (A - A_r + (L - L_r) * (h_s + e_s)),  # noqa: E741
+        "m3", note="Parois verticales, sans foisonnement ; surprofondeur du lit de sable comprise",
     )  # fmt: skip
-    bed = q["sand_bed_m"]
     in_rock = rec(
         "V_dr", SECTION, "Déblai en terrain rocheux", "V_dr = l * (A_r + L_r * (h_s + e_s))",
         {"l": w, "A_r": area_rock, "L_r": L_rock, "h_s": under, "e_s": bed},
@@ -171,14 +174,17 @@ def run(
         "V_t", SECTION, "Déblai total", "V_t = V_d + V_dr", {"V_d": ordinary, "V_dr": in_rock},
         lambda V_d, V_dr: V_d + V_dr, "m3",
     )  # fmt: skip
-    sand = rec(
-        "V_s", SECTION, "Lit de sable", "V_s = l * e_s * L_r", {"l": w, "e_s": bed, "L_r": L_rock},
-        lambda l, e_s, L_r: l * e_s * L_r, "m3",  # noqa: E741
-        note="Tronçons rocheux connus seulement",
-    )  # fmt: skip
     v_pipe = rec(
         "V_c", SECTION, "Volume occupé par le tube", "V_c = pi * DE^2 / 4 * L", {"DE": DE, "L": L},
         lambda DE, L: math.pi * DE**2 / 4.0 * L, "m3",
+    )  # fmt: skip
+    sand = rec(
+        "V_s", SECTION, "Sable : lit de pose et enrobage",
+        "V_s = l * (e_s + DE + e_e) * L - V_c",
+        {"l": w, "e_s": bed, "DE": DE, "e_e": cover, "L": L, "V_c": v_pipe},
+        lambda l, e_s, DE, e_e, L, V_c: l * (e_s + DE + e_e) * L - V_c, "m3",  # noqa: E741
+        note="Lit sous le tube et enrobage au-dessus, sur toute la longueur ; épaisseurs DEMO – à "
+        "confirmer",
     )  # fmt: skip
     backfill = rec(
         "V_r", SECTION, "Remblai", "V_r = V_t - V_s - V_c",
@@ -192,11 +198,18 @@ def run(
     )  # fmt: skip
 
     # Equipment -------------------------------------------------------------------
+    c = equipment.comparison
     n = {
         kind: rec(
+            f"N_{kind}", SECTION, f"Nombre de {kind}s", "N = N_plan + N_proposees_absentes",
+            {"N_plan": getattr(c, kind).n_real,
+             "N_proposees_absentes": sum(p.type == kind for p in c.extras)},
+            lambda N_plan, N_proposees_absentes: N_plan + N_proposees_absentes, "u",
+            note=equipment.comparison_text,
+        ) if c is not None else rec(
             f"N_{kind}", SECTION, f"Nombre de {kind}s", f"N = nombre de {kind}s proposées", {},
             lambda kind=kind: sum(p.type == kind for p in equipment.proposals), "u",
-            note=equipment.comparison_text,
+            note="Plan non lu : propositions de l'étude seulement",
         )
         for kind in ("ventouse", "vidange")
     }  # fmt: skip
@@ -213,7 +226,7 @@ def run(
         ("pose", "Pose et soudure du tube", "m", L, "pipe_laying_per_m"),
         ("deblai", "Déblai en terrain ordinaire", "m3", ordinary, "excavation_per_m3"),
         ("rocher", "Déblai en terrain rocheux", "m3", in_rock, "excavation_rock_per_m3"),
-        ("sable", "Lit de sable", "m3", sand, "sand_per_m3"),
+        ("sable", "Sable : lit de pose et enrobage", "m3", sand, "sand_per_m3"),
         ("remblai", "Remblai compacté", "m3", backfill, "backfill_per_m3"),
         ("evacuation", "Évacuation des déblais excédentaires", "m3", spoil, "spoil_per_m3"),
         ("ventouse", "Ventouses", "u", n["ventouse"], "ventouse_each"),
@@ -238,11 +251,12 @@ def run(
     remarks = list(warnings)
     if rock_pk_m is None:
         remarks.append(
-            "Nature du terrain non connue : tout le déblai est compté en terrain ordinaire, sans "
-            "lit de sable (à confirmer)"
+            "Nature du terrain non connue : tout le déblai est compté en terrain ordinaire "
+            "(à confirmer) ; le sable est compté sur toute la longueur"
         )
     remarks.append(
-        "Ventouses et vidanges : nombre proposé par l'étude, à confirmer. "
+        ("Ventouses et vidanges : celles du plan + celles proposées absentes du plan, à confirmer. "
+         if c is not None else "Ventouses et vidanges : nombre proposé par l'étude, à confirmer. ")
         + equipment.comparison_text
     )
     for i, t in enumerate(remarks, 1):

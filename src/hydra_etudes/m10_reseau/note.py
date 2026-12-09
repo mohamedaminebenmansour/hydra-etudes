@@ -321,7 +321,7 @@ def _cover(doc: DocxDocument, b: NetworkBundle) -> None:
     for _ in range(3):
         doc.add_paragraph()
     centred(ncfg["title"], 28, bold=True)
-    centred(ncfg["subtitle"], 18)
+    centred(b.subtitle, 18)
     centred(b.labels.title, 14)
     centred(f"{b.labels.plan} : de {b.labels.start} vers {b.labels.end}", 12)
     doc.add_paragraph()
@@ -386,7 +386,7 @@ def build(b: NetworkBundle, figure: Path | None = None, files: Sequence[str] = (
     sec.left_margin = sec.right_margin = Cm(2.0)
     doc.styles["Normal"].font.name = "Calibri"
     doc.styles["Normal"].font.size = Pt(10)
-    doc.core_properties.title = f"{ncfg['subtitle']} – {b.labels.plan}"
+    doc.core_properties.title = f"{b.subtitle} – {b.labels.plan}"
     doc.core_properties.author = "hydra-etudes"
     m9._header_footer(doc, b.cfg["watermark"], b.cfg["notice"], b.labels.plan)
 

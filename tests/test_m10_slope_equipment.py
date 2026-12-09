@@ -274,3 +274,54 @@ def test_real_profiles_recall_and_number_of_proposals():
     if n_real:
         assert n_matched / n_real >= 0.8
         assert n_matched / n_proposed >= 0.5
+
+
+# Threshold from DE, parasite high points, ends of the pipe ----------------------------------
+# z: P1 100.00, P2 100.40 (high), P3 100.00, P4 100.08 (small hump), P5 99.90 (low), P6 101.00
+# P2: 100.40 - max(100.00, 99.90) = 0.40 ; P4: 100.08 - max(100.00, 99.90) = 0.08
+# P5: min(100.40, 101.00) - 99.90 = 0.50, drains PK 200 -> 1000 = 800 m (> 300 m)
+ENDS = csv_text([(0, 100.0), (200, 100.4), (400, 100.0), (500, 100.08), (600, 99.9), (1000, 101.0)])
+
+
+def by_type(res, kind):
+    return [p.point for p in res.proposals if p.type == kind]
+
+
+def test_threshold_is_one_de_and_small_high_points_are_warned(cfg):
+    de = cfg | {"prominence_min": "DE", "prominence_factor_de": 1.0, "prominence_min_m": 0.10}
+    res, steps = equipment.run(parse_profile(ENDS), None, de, DE_m=0.16)
+    Trace().add(*steps)
+    assert next(s for s in steps if s.id == "M10.EQP.seuil").value == pytest.approx(0.16)
+    assert by_type(res, "ventouse") == [2, 6] and by_type(res, "vidange") == [5]
+    assert "point haut parasite" in res.remarks[0] and "point 4" in res.remarks[0]
+    assert "0.08 m < seuil 0.16 m" in res.remarks[0]
+    end = next(p for p in res.proposals if p.point == 6)
+    assert end.prominence_m == pytest.approx(1.10) and "extrémité haute" in end.reason
+    # max(DE, floor): a small DE takes the floor
+    small, _ = equipment.run(parse_profile(ENDS), None, de | {"prominence_min_m": 0.45}, DE_m=0.16)
+    assert by_type(small, "ventouse") == [6]  # 0.40 < 0.45
+
+
+def test_high_end_is_left_to_a_ventouse_or_a_free_surface(cfg):
+    de = cfg | {"prominence_min": "DE", "prominence_factor_de": 1.0, "prominence_min_m": 0.10}
+    prof = parse_profile(ENDS)
+    for kw in ({"end_text": "Ouvrage de ventouse existante"}, {"end_open": True},
+               {"high_end": False}):  # fmt: skip
+        assert by_type(equipment.run(prof, None, de, DE_m=0.16, **kw)[0], "ventouse") == [2]
+
+
+def test_low_point_drained_by_a_free_surface_at_the_start(cfg):
+    # fixed 0.5 m: P2 (0.40) is no high point, so P5 is drained from the start of the pipe
+    res, _ = equipment.run(parse_profile(ENDS), None, cfg, start_open=True)
+    assert by_type(res, "vidange") == [] and by_type(res, "ventouse") == [6]
+    assert res.discarded[0].point == 5 and "surface libre amont" in res.discarded[0].reason
+    assert by_type(equipment.run(parse_profile(ENDS), None, cfg)[0], "vidange") == [5]
+
+
+def test_slope_rule_of_the_config_and_of_the_drawing(slopes_cfg):
+    prof = parse_profile(csv_text([(0, 100.0), (100, 101.0)]))
+    res, _ = slope_blocks.run(prof, slopes_cfg)
+    assert res.rule.startswith("Pentes minimales appliquées : rampe 0,30 % / pente 0,60 %")
+    assert "le plan" not in res.rule and res.remarks == []
+    res, _ = slope_blocks.run(prof, slopes_cfg, drawing_rule={"rising": 0.2, "falling": 0.4})
+    assert res.rule.endswith("le plan applique 0,20 % / 0,40 % (plus petites pentes imprimées)")

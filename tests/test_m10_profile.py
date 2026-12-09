@@ -80,3 +80,23 @@ def test_load_file_and_adapter(tmp_path):
     path.write_text(HEADER + ROWS, encoding="cp1252")
     with pytest.raises(ProfileError, match="UTF-8"):
         profile.load_profile(path)
+
+
+def _depths(depth):
+    rows = "".join(f"{i},{30 * i},{100 + depth:.2f},100.00,{depth:.2f},\n" for i in range(1, 11))
+    return profile.parse_profile(HEADER + rows, {"level_reference": "axis"})
+
+
+RULE = {"level_reference": "axis", "invert_detection": {"cover_m": 1.0, "tolerance_m": 0.02,
+                                                         "share_min": 0.5}}  # fmt: skip
+
+
+def test_level_reference_deduced_from_cover_plus_de():
+    # 1.16 = 1.00 + DE 0.16 at every point: bottom of the pipe
+    prof, steps = profile.deduce_level_reference(_depths(1.16), 0.16, RULE)
+    assert prof.level_reference == "invert" and prof.level_note.startswith("fil d'eau bas (déduit")
+    assert steps[0].value == 1.0
+    # 1.30 nowhere: the config value, said as an assumption
+    prof, steps = profile.deduce_level_reference(_depths(1.30), 0.16, RULE)
+    assert prof.level_reference == "axis" and "hypothèse par défaut" in prof.level_note
+    assert steps[0].value == 0.0

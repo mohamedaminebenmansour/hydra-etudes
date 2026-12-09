@@ -28,7 +28,12 @@ from hydra_etudes.m10_reseau import (
 from hydra_etudes.m10_reseau.equipment import EquipmentResult
 from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, Scenario
 from hydra_etudes.m10_reseau.pipes import Pipe
-from hydra_etudes.m10_reseau.profile import Profile, ProfileGeometry, load_profile
+from hydra_etudes.m10_reseau.profile import (
+    Profile,
+    ProfileGeometry,
+    deduce_level_reference,
+    load_profile,
+)
 from hydra_etudes.m10_reseau.profile import run as run_geometry
 from hydra_etudes.m10_reseau.quantities import NetworkQuantities
 from hydra_etudes.m10_reseau.slope_blocks import SlopeResult
@@ -71,6 +76,7 @@ class ResolvedPipe(BaseModel):
     incomplete: bool  # the drawing was not read to its end
     rock_pk_m: list[tuple[float, float]] | None = None  # rocky stretches; None = not known
     warnings: list[str]
+    kind: str = ""  # refoulement | distribution | adduction, read on the drawing ("" = not read)
 
 
 class ProfileStudy(BaseModel):
@@ -237,9 +243,15 @@ def resolve(
             delivery_points=points, delivery_open=is_open_structure(str(meta.get("to") or ""), cfg),
             note=note,
         ))  # fmt: skip
+    kind = str(meta.get("kind") or meta.get("usage") or "")
+    if kind == "refoulement" and "Hs_m_ngt" not in values:
+        warnings.append(
+            "Refoulement : la ligne statique est prise au niveau aval (H0 - pertes de charge) ; le "
+            "vrai maximum est la hauteur à débit nul de la pompe (courbe de la pompe à fournir)"
+        )
     resolved = ResolvedPipe(
         name=name, pipe=pipe, values=values, scenarios=scenarios, envelopes=envelopes,
-        incomplete=incomplete, rock_pk_m=rock, warnings=warnings,
+        incomplete=incomplete, rock_pk_m=rock, warnings=warnings, kind=kind,
     )  # fmt: skip
     return resolved, rec.steps + pipe_steps
 
@@ -263,10 +275,16 @@ def run_profile(
     profile = load_profile(path)
     meta = load_meta(path)
     resolved, steps = resolve(path.stem, profile, meta, override)
+    profile, s = deduce_level_reference(profile, resolved.pipe.DE_mm / 1000.0)
+    steps += s
+    resolved.warnings.append(f"Niveau projet du plan : {profile.level_note}")
     geometry, s = run_geometry(profile)
     steps += s
+    scn_cfg = load_config("network_scenarios")
     start = str((meta or {}).get("from") or "")
-    upstream_open = is_open_structure(start, load_config("network_scenarios")) if start else None
+    end = str((meta or {}).get("to") or "")
+    upstream_open = is_open_structure(start, scn_cfg) if start else None
+    pumped = resolved.kind == "refoulement"
     closure = resolved.values.get("T_ferm_s")
     results: list[HydraulicsResult] = []
     surges: list[WaterHammerResult] = []
@@ -281,6 +299,8 @@ def run_profile(
         for p in resolved.envelopes for scenario in resolved.scenarios
     ]  # fmt: skip
     for pipe, scenario in cases:
+        if pumped and scenario.Hs_m is None:  # pump stopped: static line at the level downstream
+            scenario = scenario.model_copy(update={"static_downstream": True})
         res, s = hydraulics.run(profile, pipe, scenario)
         results.append(res)
         steps += s
@@ -288,6 +308,7 @@ def run_profile(
             profile, pipe, res,
             closure_time_s=closure.value if closure else None,
             closure_note=closure.text if closure else "", upstream_open=upstream_open,
+            kind=resolved.kind,
         )  # fmt: skip
         surges.append(wh)
         steps += s
@@ -300,9 +321,13 @@ def run_profile(
             if epanet:
                 checks[scenario.id], s = epa.cross_check(wn, res)
                 steps += s
-    slopes, s = slope_blocks.run(profile)
+    slopes, s = slope_blocks.run(profile, drawing_rule=(meta or {}).get("slope_rule_pct"))
     steps += s
-    equip, s = equipment.run(profile, equipment.real_from_meta(meta))
+    equip, s = equipment.run(
+        profile, equipment.real_from_meta(meta), DE_m=resolved.pipe.DE_mm / 1000.0,
+        start_open=upstream_open, end_open=is_open_structure(end, scn_cfg) if end else None,
+        end_text=end,
+    )  # fmt: skip
     steps += s
     warnings = []
     if resolved.incomplete:

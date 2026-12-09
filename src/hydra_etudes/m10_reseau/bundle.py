@@ -49,6 +49,12 @@ class NetworkBundle:
     cfg: dict[str, Any] = field(repr=False)  # config/network_outputs.yaml
 
     @property
+    def subtitle(self) -> str:
+        """Title of the study from the type of pipe read on the drawing (refoulement...)."""
+        note = self.cfg["note"]
+        return note.get("subtitle_by_kind", {}).get(self.study.resolved.kind, note["subtitle"])
+
+    @property
     def demo_head(self) -> bool:
         """H0 or Q is not confirmed: the heads and the pressures are DEMO values."""
         values = self.study.resolved.values

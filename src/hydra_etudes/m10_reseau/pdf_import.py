@@ -73,11 +73,22 @@ POINT_NO = re.compile(r"P(\d+)")
 PIPE = re.compile(r"DE[\s_]*(\d+)[\s_]*PN[\s_]*(\d+(?:[.,]\d+)?)", re.I)
 USE = re.compile(r"\b(refoulement|distribution|adduction)\b", re.I)
 WORKS = re.compile(r"\b(raccorde\w*|fon[cç]age|coude\s*\S+)", re.I)
+CONNECTION = re.compile(r"^\s*raccorde\w*\s+(?:sur\s+)?", re.I)  # "raccordement sur X" -> X
+SLOPE_TEXT = re.compile(r"\bP\s*=\s*(-?\d+(?:[.,]\d+)?)\s*%")  # "P = -0.40 %" of the slope band
+PLAIN_FILLS = {(0.0,), (1.0,), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0),
+               (0.0, 0.0, 0.0, 0.0)}  # black / white: lines, hatching, text boxes
 PLAN = re.compile(r"PL-\S+")
 FROM = re.compile(r"A\s+partir\s+d[ue]\s*(.+?)\s*(?=Vers|Sens d|$)", re.I)
 TO = re.compile(r"\bVers\s*(.+?)\s*(?=Sens d|$)", re.I)
 EQUIPMENT = re.compile(r"\b(Ventouse|Vidange)\b", re.I)
 STRUCTURE = re.compile(r"\b(OSS|OSD|BC|RSE|RSP)(?:[ -]?(\d+)(?!\d*\s*m[3³]))?(?![A-Za-z])")
+
+
+class Shape(NamedTuple):
+    """One filled path of a page: fill colour and its points (pt, page coordinates)."""
+
+    fill: tuple[float, ...]
+    points: tuple[tuple[float, float], ...]
 
 
 class Text(NamedTuple):
@@ -133,6 +144,8 @@ class Sheet:
     pipe_title: str = ""
     labels: list[tuple[str, str, float | None]] = field(default_factory=list)  # name, text, x
     layout: str = COVADIS
+    table_top: float | None = None  # height of the point numbers (AutoCAD symbols stand above)
+    slopes_pct: list[float] = field(default_factory=list)  # slopes printed in the slope band
     use: str = ""  # refoulement / distribution / adduction, printed in the pipe band
 
 
@@ -203,9 +216,12 @@ def align(a: Sequence[float], b: Sequence[float], max_gap: float) -> list[tuple[
     return pairs
 
 
-def read_any_sheet(texts: Sequence[Text], page: int, cfg: Mapping[str, Any]) -> Sheet | None:
+def read_any_sheet(
+    texts: Sequence[Text], page: int, cfg: Mapping[str, Any], shapes: Sequence[Shape] = ()
+) -> Sheet | None:
     """Covadis sheet as before; else an AutoCAD "guitare" sheet, read on the texts turned by a
-    quarter turn either way (plots on a rotated page: the PK runs along the page height)."""
+    quarter turn either way (plots on a rotated page: the PK runs along the page height).
+    shapes: filled paths of the page, for the equipment drawn as a symbol (AutoCAD only)."""
     sheet = read_sheet(texts, page, cfg)
     if sheet is not None:
         return sheet
@@ -214,8 +230,100 @@ def read_any_sheet(texts: Sequence[Text], page: int, cfg: Mapping[str, Any]) -> 
         turned = [t._replace(text=m[1]) if (m := POINT_NO.fullmatch(t.text)) else t for t in turned]
         sheet = read_sheet(turned, page, cfg, AUTOCAD_BANDS, AUTOCAD_PIPE_BAND)
         if sheet is not None and len(sheet.points) >= 2:
+            sheet.labels += read_symbols(sheet, [_turn_shape(sh, turn) for sh in shapes], cfg)
             return sheet
     return None
+
+
+def _turn_shape(sh: Shape, turn: Callable[[Text], Text]) -> Shape:
+    return sh._replace(points=tuple(
+        (t.x, t.y) for t in (turn(Text(x, y, 1.0, 0.0, 1.0, "")) for x, y in sh.points)
+    ))  # fmt: skip
+
+
+def read_shapes(page: Any) -> list[Shape]:
+    """Filled paths of a pypdf page in page coordinates (coloured ones only)."""
+    out: list[Shape] = []
+    state: dict[str, Any] = {"fill": None, "points": []}
+
+    def at(cm: Sequence[float], x: Any, y: Any) -> tuple[float, float]:
+        x, y = float(x), float(y)
+        return cm[0] * x + cm[2] * y + cm[4], cm[1] * x + cm[3] * y + cm[5]
+
+    def visit(op: bytes, args: Sequence[Any], cm: Sequence[float], _tm: Any) -> None:
+        pts = state["points"]
+        try:
+            if op in (b"rg", b"g", b"k"):
+                state["fill"] = tuple(round(float(a), 2) for a in args)
+            elif op in (b"m", b"l"):
+                pts.append(at(cm, args[0], args[1]))
+            elif op == b"c":
+                pts.append(at(cm, args[4], args[5]))
+            elif op == b"re":
+                x, y, w, h = (float(a) for a in args)
+                pts += [at(cm, x, y), at(cm, x + w, y + h)]
+            elif op in (b"f", b"f*", b"F", b"b", b"B", b"b*", b"B*"):
+                if pts and state["fill"] is not None and state["fill"] not in PLAIN_FILLS:
+                    out.append(Shape(state["fill"], tuple(pts)))
+                state["points"] = []
+            elif op in (b"S", b"s", b"n"):
+                state["points"] = []
+        except (TypeError, ValueError, IndexError):  # unusual operand: the path is skipped
+            state["points"] = []
+
+    page.extract_text(visitor_operand_before=visit)
+    return out
+
+
+def _box(shapes: Iterable[Shape]) -> tuple[float, float, float, float]:
+    xs = [x for sh in shapes for x, _ in sh.points]
+    ys = [y for sh in shapes for _, y in sh.points]
+    return min(xs), max(xs), min(ys), max(ys)
+
+
+def _touch(a: Sequence[float], b: Sequence[float], gap: float) -> bool:
+    """Boxes (x0, x1, y0, y1) at most `gap` apart."""
+    return a[0] <= b[1] + gap and b[0] <= a[1] + gap and a[2] <= b[3] + gap and b[2] <= a[3] + gap
+
+
+def read_symbols(
+    sheet: Sheet, shapes: Sequence[Shape], cfg: Mapping[str, Any]
+) -> list[tuple[str, str, float | None]]:
+    """Equipment drawn as an arrow above a profile column (AutoCAD, reading direction).
+
+    Touching filled paths of one colour are one symbol; an arrow has a head (a triangle, or a
+    curved outline) and a stem. Head below the stem = vidange, above = ventouse. Kept only small,
+    above the table, within `symbol_zone_pt` of it and on a column: the plan view is left out.
+    """
+    if not sheet.points or sheet.table_top is None:
+        return []
+    gap, size = cfg["symbol_join_pt"], cfg["symbol_size_max_pt"]
+    groups: list[list[Shape]] = []
+    for sh in shapes:
+        x0, x1, y0, y1 = _box([sh])
+        if x1 - x0 > size or y1 - y0 > size:
+            continue
+        box = (x0, x1, y0, y1)
+        near = [g for g in groups if g[0].fill == sh.fill and _touch(_box(g), box, gap)]
+        groups = [g for g in groups if all(g is not n for n in near)]
+        groups.append([sh, *(s for g in near for s in g)])
+    out: list[tuple[str, str, float | None]] = []
+    for g in groups:
+        x0, x1, y0, y1 = _box(g)
+        curve = cfg["symbol_curve_points"]
+        heads = [sh for sh in g if len(sh.points) == 3 or len(sh.points) >= curve]
+        if len(g) < 2 or len(heads) != 1 or x1 - x0 > size or y1 - y0 > size:
+            continue
+        if not 0 < y0 - sheet.table_top <= cfg["symbol_zone_pt"]:
+            continue
+        x = (x0 + x1) / 2.0
+        if min(abs(p.x - x) for p in sheet.points) > cfg["symbol_column_max_pt"]:
+            continue
+        head_y = statistics.fmean(y for _, y in heads[0].points)
+        stem_y = statistics.fmean(y for sh in g if sh is not heads[0] for _, y in sh.points)
+        name = "Vidange" if head_y < stem_y else "Ventouse"
+        out.append((name, f"symbole {name.lower()} (flèche dessinée)", x))
+    return out
 
 
 def _turn_left(t: Text) -> Text:
@@ -268,6 +376,7 @@ def read_sheet(
     points, dropped = _columns(cells, page, cfg)
     sheet = Sheet(page, points, _scale(points), unreadable + dropped)
     sheet.layout = COVADIS if bands is BANDS else AUTOCAD
+    sheet.table_top = heights["number"]
     if sheet.scale:
         for prev, cur in zip(points, points[1:], strict=False):
             cur.drawn = (cur.x - prev.x) / sheet.scale
@@ -366,6 +475,8 @@ def _read_titles(
             sheet.plan = m[0]
         if autocad and not sheet.plan and (m := PROFIL.search(t.text)):
             sheet.plan = m[1]
+        if autocad:
+            sheet.slopes_pct += [_float(v) for v in SLOPE_TEXT.findall(t.text)]
         # AutoCAD: "Vers ..." are street names of the plan view, not the ends of the pipe.
         start, end = (None, None) if autocad else (FROM.search(t.text), TO.search(t.text))
         if start:
@@ -673,15 +784,22 @@ def locate(c: Conduit, cfg: Mapping[str, Any]) -> tuple[list[dict[str, Any]], li
 
 
 def import_texts(
-    pages: Sequence[Sequence[Text]], source_pdf: str, cfg: Mapping[str, Any] | None = None
+    pages: Sequence[Sequence[Text]],
+    source_pdf: str,
+    cfg: Mapping[str, Any] | None = None,
+    shapes: Sequence[Sequence[Shape]] | None = None,
 ) -> list[ImportResult]:
-    """Profiles of one PDF from the texts of its pages (the file itself is not read)."""
+    """Profiles of one PDF from the texts of its pages (the file itself is not read).
+    shapes: filled paths of each page (symbols of an AutoCAD plot), None = not read."""
     cfg = cfg or load_config("network_criteria")
     crit = cfg["pdf_import"]
     stem = safe_name(Path(source_pdf).stem)
     if not any(pages):
         return [_no_profile(source_pdf, stem, SCANNED, len(pages))]
-    sheets = [read_any_sheet(texts, n, crit) for n, texts in enumerate(pages, start=1)]
+    shapes = shapes or [()] * len(pages)
+    sheets = [
+        read_any_sheet(texts, n, crit, shapes[n - 1]) for n, texts in enumerate(pages, start=1)
+    ]
     conduits = group_sheets([s for s in sheets if s is not None], crit)
     if not conduits:
         return [_no_profile(source_pdf, stem, NO_BANDS, len(pages))]
@@ -730,10 +848,11 @@ def _result(c: Conduit, source_pdf: str, name: str, cfg: Mapping[str, Any]) -> I
         "flags": c.incomplete + c.flags,
         "title": next((s.pipe_title for s in c.sheets if s.pipe_title), ""),
         "usage": next((s.use for s in c.sheets if s.use), ""),
+        "kind": next((s.use for s in c.sheets if s.use), ""),
         "layout": c.sheets[0].layout,
         "plan": next((s.plan for s in c.sheets if s.plan), ""),
-        "from": next((s.start for s in c.sheets if s.start), ""),
-        "to": next((s.end for s in c.sheets if s.end), ""),
+        "from": next((s.start for s in c.sheets if s.start), "") or _connection(structures, c, 0),
+        "to": next((s.end for s in c.sheets if s.end), "") or _connection(structures, c, -1),
         "DE_mm": pipes[0][0] if len(pipes) == 1 else None,
         "PN_bar": pipes[0][1] if len(pipes) == 1 else None,
         "pipes": [
@@ -750,7 +869,24 @@ def _result(c: Conduit, source_pdf: str, name: str, cfg: Mapping[str, Any]) -> I
         "equipment": equipment,
         "structures": structures,
     }
+    slopes = [v for s in c.sheets for v in s.slopes_pct]
+    if slopes:  # the rule the designer applied: smallest slope printed each way
+        rising, falling = [v for v in slopes if v > 0], [-v for v in slopes if v < 0]
+        meta["slope_rule_pct"] = {
+            "rising": min(rising) if rising else None, "falling": min(falling) if falling else None
+        }  # fmt: skip
     return ImportResult(source_pdf, name, status, meta, text)
+
+
+def _connection(structures: Sequence[Mapping[str, Any]], c: Conduit, end: int) -> str:
+    """"raccordement sur X" written at the first / last point: X is the start / end of the pipe."""
+    if not c.points:
+        return ""
+    point = c.points[end].number
+    for st in structures:
+        if st["name"] == "Raccordement" and st["nearest_point"] == point:
+            return re.sub(r"\s+", " ", CONNECTION.sub("", st["label"])).strip()
+    return ""
 
 
 def _no_profile(source_pdf: str, name: str, status: str, n_pages: int | None) -> ImportResult:
@@ -804,10 +940,15 @@ def import_folder(
     results: list[ImportResult] = []
     # PDFs printing the same "Profil n°" (AutoCAD: one PDF per "Feuille n° k/n") are one conduit:
     # their pages are read together, in the order of the sheet numbers.
-    groups: dict[str, list[tuple[int, str, list[list[Text]]]]] = {}
+    groups: dict[str, list[tuple[int, str, list[list[Text]], list[list[Shape]]]]] = {}
     for pdf in pdfs:
         try:
-            pages = [read_texts(p) for p in pypdf.PdfReader(pdf).pages]
+            reader = pypdf.PdfReader(pdf)
+            pages = [read_texts(p) for p in reader.pages]
+            joined = [t.text for page in pages for t in page]
+            # symbols are read on AutoCAD plots only (Covadis drawings print every label)
+            plot = any(PROFIL.search(t) for t in joined) and any(FEUILLE.search(t) for t in joined)
+            shapes = [read_shapes(p) for p in reader.pages] if plot else [[] for _ in pages]
         except Exception as exc:  # whatever the damage, the other files must be read
             log.warning("%s : lecture impossible (%s: %s)", pdf.name, type(exc).__name__, exc)
             failed = _no_profile(pdf.name, safe_name(pdf.stem), FAILED, None)
@@ -818,13 +959,13 @@ def import_folder(
         profil = next((m[1] for t in texts if (m := PROFIL.search(t))), None)
         feuille = next((int(m[1]) for t in texts if (m := FEUILLE.search(t))), 0)
         groups.setdefault(f"profil:{profil}" if profil and feuille else pdf.name, []).append(
-            (feuille, pdf.name, pages)
+            (feuille, pdf.name, pages, shapes)
         )
     for members in groups.values():
         members.sort(key=lambda m: (m[0], m[1]))
-        names = [name for _, name, _ in members]
-        pages = [page for _, _, p in members for page in p]
-        found = import_texts(pages, " + ".join(names), cfg)
+        names = [m[1] for m in members]
+        pages = [page for m in members for page in m[2]]
+        found = import_texts(pages, " + ".join(names), cfg, [sh for m in members for sh in m[3]])
         if len(names) > 1:
             for r in found:
                 r.meta["source_pdfs"] = names

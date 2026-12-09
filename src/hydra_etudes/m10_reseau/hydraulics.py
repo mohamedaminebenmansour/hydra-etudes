@@ -38,6 +38,9 @@ class Scenario(BaseModel):
     Hs_m: float | None = None
     delivery_points: tuple[int, ...] = ()  # point numbers; empty = last point
     delivery_open: bool = False  # the pipe ends in an open structure (BC, tank)
+    # Rising main (refoulement): pump stopped, check valve closed, the static line stands at the
+    # level downstream H0 - dH (below H0). The true highest is the shut-off head of the pump.
+    static_downstream: bool = False
     note: str = ""  # origin of H0 and Q, written on every check that uses them
 
 
@@ -310,11 +313,19 @@ def run(
         "dH", SECTION, "Perte de charge totale", "dH = dH_lin + dH_sing",
         {"dH_lin": dh_lin, "dH_sing": dh_sing}, lambda dH_lin, dH_sing: dH_lin + dH_sing, "m",
     )  # fmt: skip
-    Hs = rec(
-        "Hs", SECTION, "Ligne statique (débit nul)", "Hs = max(H0, Hs_max)",
-        {"H0": scn.H0_m, "Hs_max": scn.H0_m if scn.Hs_m is None else scn.Hs_m},
-        lambda H0, Hs_max: max(H0, Hs_max), "m", note=scn.note,
-    )  # fmt: skip
+    if scn.static_downstream and scn.Hs_m is None:
+        Hs = rec(
+            "Hs", SECTION, "Ligne statique du refoulement (niveau aval, pompe arrêtée)",
+            "Hs = H0 - dH", {"H0": scn.H0_m, "dH": dh}, lambda H0, dH: H0 - dH, "m",
+            note="Le vrai maximum est la hauteur à débit nul de la pompe (courbe à fournir). "
+            + scn.note,
+        )  # fmt: skip
+    else:
+        Hs = rec(
+            "Hs", SECTION, "Ligne statique (débit nul)", "Hs = max(H0, Hs_max)",
+            {"H0": scn.H0_m, "Hs_max": scn.H0_m if scn.Hs_m is None else scn.Hs_m},
+            lambda H0, Hs_max: max(H0, Hs_max), "m", note=scn.note,
+        )  # fmt: skip
 
     # Grade line and pressures at every point -----------------------------------
     z = axis_levels(profile, pipe)

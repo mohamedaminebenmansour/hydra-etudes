@@ -107,10 +107,12 @@ def test_grid_by_hand(study):
     assert g.heads[h].P_stat_max_bar == pytest.approx(4.71, rel=REL)
     assert g.heads[h].P_stat_max_point == 11
     assert g.heads[h].pn_line_m == pytest.approx(150.0 - 160.0)
-    # end: pipe at 113.0 - 1.1 = 111.9; loss on 600 m with 5 % of singular losses
+    # depth 1.10 = cover 1.00 + DE 0.11 at every point: projet = bottom of the pipe (deduced),
+    # axis = projet + Di / 2. End: 113.0 - 1.1 + 0.045 = 111.945; 600 m, 5 % singular losses
+    assert study.profile.level_reference == "invert"
     f = g.flows[i]
     assert f.dH_m == pytest.approx(600 * 1.05 * f.J_m_m, rel=1e-9)
-    assert g.nodes[i][h].P_dyn_end_m == pytest.approx(150.0 - f.dH_m - 111.9, abs=1e-6)
+    assert g.nodes[i][h].P_dyn_end_m == pytest.approx(150.0 - f.dH_m - 111.945, abs=1e-6)
     assert f"M10.HYD.{study.results[0].scenario.id}.check_Vmin" in g.nodes[half][h].failed
 
 

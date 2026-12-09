@@ -58,7 +58,8 @@ def test_select_errors_in_french(kwargs, message):
 
 
 def test_catalogue_is_consistent():
-    """Typing errors: ISO 4065 wall e = DE / (2 S + 1), S = 10^0.6 (SDR 9), 10^0.7 (SDR 11) or 10^0.9 (SDR 17).
+    """Typing errors: ISO 4065 wall e = DE / (2 S + 1),
+    S = 10^0.6 (SDR 9), 10^0.7 (SDR 11) or 10^0.9 (SDR 17).
 
     The standard rounds up to 0.1 mm (a few hundredths of a tenth are dropped), minimum 2.0 mm:
     0 to 0.1 mm above the formula, so a wall typed 0.1 mm wrong is seen.

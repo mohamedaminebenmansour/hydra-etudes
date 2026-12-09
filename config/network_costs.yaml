@@ -10,7 +10,8 @@ meta:
 quantities:
   length_extra_pct: 5.0            # DEMO – à confirmer: pipe length, falls and waste (TUNISIE_CONTEXTE §3)
   trench_width_m: 0.60             # DEMO – à confirmer: one pipe, vertical sides (TUNISIE_CONTEXTE §3)
-  sand_bed_m: 0.10                 # DEMO – à confirmer: thickness under the pipe, known rocky stretches only
+  sand_bed_m: 0.10                 # DEMO – à confirmer: sand bed under the pipe, whole length
+  sand_cover_m: 0.15               # DEMO – à confirmer: sand surround above the pipe (enrobage), whole length
   chamber_length_m: 0.90           # DEMO – à confirmer: inner size of a chamber (regard)
   chamber_width_m: 0.60            # DEMO – à confirmer
   chambers_per_equipment: 1        # DEMO – à confirmer: one chamber per ventouse or vidange

@@ -272,7 +272,7 @@ def _others(b: NetworkBundle, wb: Workbook) -> None:
           for p in b.flagged),
         *(("Données", t) for t in st.resolved.warnings if not t.startswith("Lecture du plan")),
         *(("Hydraulique", t) for r in st.results for t in (*r.remarks, r.proposal.text)),
-        *(("Pentes", t) for t in st.slopes.remarks),
+        *(("Pentes", t) for t in (st.slopes.rule, *st.slopes.remarks) if t),
         *(("Équipements", t) for t in st.equipment.remarks),
     ]  # fmt: skip
     _table(b, wb, "Remarques", ("Sujet", "Remarque"), remarks, widths=(14, 150))

@@ -8,6 +8,10 @@ meta:
 profile:
   level_reference: axis            # DEMO – to confirm: level "projet" of the drawing = pipe axis | invert
   depth_consistency_max_m: 0.06    # data check |TN - projet - profondeur| (levels rounded on the drawing)
+  # Level "projet" = bottom of the pipe (fil d'eau bas) when TN - projet = cover + DE at most points;
+  # otherwise level_reference above, always said in the warnings. Measured: 60-68 % on AutoCAD
+  # plots of 1 m cover, at most 45 % on the Covadis drawings.
+  invert_detection: {cover_m: 1.0, tolerance_m: 0.02, share_min: 0.5}   # DEMO – to confirm
 
 # Steady state hydraulics (spec_M10 §3). Viscosity, g, Swamee-Jain and Hazen-Williams constants:
 # hydraulics.yaml. Pipe roughness and C: pipes.yaml. Unit weight of water: materials.yaml.
@@ -39,6 +43,7 @@ water_hammer:
   water_density_kg_m3: 1000.0
   celerity_reference_m_s: 400.0    # value often used in Tunisian studies (TUNISIE_CONTEXTE §3): recorded and compared, not adopted
   closure_time_s: 0.0              # DEMO – à confirmer: 0 = instantaneous closure, the worst case. Real value of a pipe: `T_ferm_s` (network_scenarios profiles)
+  pump_stop_time_s: 2.0            # DEMO – à confirmer: refoulement, pump trip (power cut): the flow stops in about this time
   k_surge: 1.25                    # DEMO – engineer to confirm: P_stat + dH <= k_surge x PN
   cavitation_margin_m: 2.0         # DEMO – engineer to confirm: kept above the vapour pressure (dissolved gas comes out before)
   vapour_pressure_kpa: 2.34        # water at 20 °C
@@ -60,7 +65,11 @@ cover:
 
 # Ventouses and vidanges proposed on the pipe line (spec_M10 §5)
 equipment:
-  prominence_min_m: 0.5            # DEMO – to confirm: height of a high point (depth of a low point)
+  # Height of a high point (depth of a low point): max(prominence_factor_de x DE, prominence_min_m)
+  # with `prominence_min: DE`; a number instead of DE = that fixed value (prominence_min_m).
+  prominence_min: DE               # DEMO – to confirm
+  prominence_factor_de: 1.0        # DEMO – to confirm
+  prominence_min_m: 0.10           # DEMO – to confirm: floor of the threshold (was a fixed 0.5 m)
   spacing_min_m: 150.0             # DEMO – to confirm: between two ventouses, or between two vidanges
   drain_length_min_m: 300.0        # DEMO – to confirm: pipe between the two high points around a vidange
   # High point below prominence_min_m, but with a sharp change from rising to falling. base_m: mean
@@ -84,6 +93,15 @@ pdf_import:
   equipment_label_offset_pt: 13.6
   # AutoCAD "guitare" plots: the label is written along the vertical line of its point.
   autocad_equipment_label_offset_pt: 0.0
+  # AutoCAD plots: equipment drawn as an arrow (vidange: head down, ventouse: head up). A symbol =
+  # touching filled paths of one colour, with one head (triangle or curved outline) and a stem.
+  # Measured on the plots: symbols 15-21 pt wide, 55-272 pt above the point numbers; the plan view
+  # starts more than 400 pt above them.
+  symbol_join_pt: 2.0              # paths closer than this are one symbol
+  symbol_size_max_pt: 25.0         # larger groups are lines or hatching of the plan view
+  symbol_curve_points: 20          # a path with this many points or more is a curved head
+  symbol_zone_pt: 350.0            # highest symbol above the point numbers
+  symbol_column_max_pt: 12.0       # symbol centre to its profile column (about 4 m at 1/1000)
   projet_line_max_m: 0.06          # deduced pipe level against the line between its neighbours
   min_points: 5                    # DEMO – fewer points read: no profile is written
   min_read_ratio: 0.9              # DEMO – points kept / points printed; below: no profile is written

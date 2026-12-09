@@ -86,10 +86,12 @@ def test_verdict_of_a_part_of_a_pipe_and_of_two_classes(tmp_path):
     two = META | {"status": "ok", "DE_mm": None, "PN_bar": None, "pipes": pipes}
     meta.write_text(json.dumps(two), encoding="utf-8")
     # end at 118 m, H0 = 133 m, Q = 6 L/s, L = 900 m. dH = 6.42 m in PN 10 (Di 96.8 mm) -> 8.58 m;
-    # 9.13 m in PN 16 (Di 90.0 mm) -> 5.87 m, limit 10 m: both fail, each is named
+    # 9.13 m in PN 16 (Di 90.0 mm) -> 5.87 m, limit 10 m: both fail, each is named. Depth 1.10 =
+    # cover 1.00 + DE 0.11: projet = bottom of the pipe, axis Di/2 higher: 8.58 - 0.048 = 8.53,
+    # 5.87 - 0.045 = 5.82
     out = run_outputs(path, tmp_path, {"H0_m_ngt": 133, "Q_l_s": 6})
     texts = [t for t in failures(out.bundle) if t.startswith("Pression de service")]
-    assert "8.58" in texts[0] and "5.87" in texts[1]
+    assert "8.53" in texts[0] and "5.82" in texts[1]
     assert len(texts) == 2 and "enveloppe" not in texts[0] and "enveloppe" in texts[1]
     assert "INCOMPLET" not in verdict(out.bundle)
     names = openpyxl.load_workbook(out.files["workbook"]).sheetnames
@@ -178,11 +180,12 @@ def test_dxf_scales_and_symbols(out, dxf):
         for b in dxf.modelspace().query("INSERT")
         if b.dxf.layer.startswith("EQUIPEMENT") and lay.x_data < b.dxf.insert.x % 460
     ]
-    # the low point is on the plan and proposed, with an OSS; the ventouse is on the plan only
+    # the low point is on the plan and proposed, with an OSS; the ventouse is on the plan only;
+    # the pipe rises to its end at OSS-2 (no ventouse, no free surface): ventouse proposed there
     assert sorted(drawn) == sorted([
         ("SYM_OSD", "EQUIPEMENT_PLAN"), ("SYM_OSS", "EQUIPEMENT_PLAN"),
         ("SYM_OSS", "EQUIPEMENT_PLAN"), ("SYM_VIDANGE", "EQUIPEMENT_PLAN"),
-        ("SYM_VENTOUSE", "EQUIPEMENT_PLAN"),
+        ("SYM_VENTOUSE", "EQUIPEMENT_PLAN"), ("SYM_VENTOUSE", "EQUIPEMENT_PROPOSE"),
     ])  # fmt: skip
     texts = [t.dxf.text for t in _texts(dxf)]
     assert "Vidange (plan et proposition)" in texts and "Ventouse (plan)" in texts

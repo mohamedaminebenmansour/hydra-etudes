@@ -49,6 +49,8 @@ class Profile(BaseModel):
 
     points: tuple[ProfilePoint, ...]
     level_reference: Literal["axis", "invert"]
+    # How the level reference was chosen, in French (empty: the config value, not yet said)
+    level_note: str = ""
 
 
 class ProfileGeometry(BaseModel):
@@ -223,3 +225,37 @@ def run(
         inconsistent_points=wrong,
     )
     return result, rec.steps
+
+
+def deduce_level_reference(
+    profile: Profile, DE_m: float, cfg: Mapping[str, Any] | None = None
+) -> tuple[Profile, list[CalcStep]]:
+    """Pipe level of the drawing: bottom of the pipe if TN - projet = cover + DE at most points.
+
+    Otherwise the config value (pipe axis) is kept and said: it is never assumed silently.
+    """
+    cfg = cfg or load_config("network_criteria")["profile"]
+    rule = cfg["invert_detection"]
+    rec = Recorder("M10.PROF", REF)
+    depths = [p.tn_m - p.projet_m for p in profile.points]
+    target = rule["cover_m"] + DE_m
+    n_ok = sum(abs(h - target) <= rule["tolerance_m"] + 1e-9 for h in depths)
+    share = rec(
+        "niveau.part", SECTION, "Part des points avec profondeur = couverture + DE",
+        "part = n(|z_TN - z_projet - (c + DE)| <= tol) / n",
+        {"c": rule["cover_m"], "DE": DE_m, "tol": rule["tolerance_m"], "n": len(depths)},
+        lambda c, DE, tol, n: n_ok / n, "-",
+        note=f"{n_ok} points sur {len(depths)} ; couverture type DEMO – à confirmer",
+    )  # fmt: skip
+    if share >= rule["share_min"] - 1e-9:
+        level, note = "invert", (
+            f"fil d'eau bas (déduit, à confirmer) : z_TN - z_projet = {target:.2f} m "
+            f"(couverture {rule['cover_m']:.2f} m + DE) sur {100 * share:.0f} % des points"
+        )
+    else:
+        level = cfg["level_reference"]
+        name = "axe de la conduite" if level == "axis" else "fil d'eau bas"
+        note = (f"{name} (hypothèse par défaut de la configuration, à confirmer) : profondeur "
+                f"= couverture + DE sur {100 * share:.0f} % des points seulement")  # fmt: skip
+    rec.info("niveau", SECTION, "Niveau projet du plan", note)
+    return profile.model_copy(update={"level_reference": level, "level_note": note}), rec.steps

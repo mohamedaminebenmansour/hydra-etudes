@@ -1,8 +1,12 @@
 """Air valves (ventouses) and drains (vidanges) on the pipe line (spec_M10 §5).
 
 High and low points are local extremes of the pipe level whose prominence (height above the
-saddle that separates them from a higher point, or from the end of the pipe) reaches a threshold.
-The ends of the pipe are structures: nothing is proposed there. The proposals are then compared
+saddle that separates them from a higher point, or from the end of the pipe) reaches a threshold:
+max(k x DE, minimum) with `prominence_min: DE`, else the fixed minimum. A smaller high point is a
+"contre-pente / point haut parasite" (warning). The ends of the pipe are structures, except a high
+last point that is not connected to a ventouse or to a free surface: a ventouse is proposed there.
+A low point drained by a free-surface structure at the start (or the end) gets no vidange.
+The proposals are then compared
 with the real equipment of the drawing: recall (real equipment found) and precision (proposals
 that exist). An extra proposal is "à examiner", not an error.
 """
@@ -235,14 +239,39 @@ def run(
     profile: Profile,
     real: Sequence[RealEquipment] | None = None,
     cfg: Mapping[str, Any] | None = None,
+    *,
+    DE_m: float | None = None,
+    start_open: bool | None = None,
+    end_open: bool | None = None,
+    end_text: str = "",
+    high_end: bool = True,
 ) -> tuple[EquipmentResult, list[CalcStep]]:
-    """Proposals on the profile; `real` = equipment of the drawing (None: not available)."""
+    """Proposals on the profile; `real` = equipment of the drawing (None: not available).
+
+    DE_m: outside diameter, for the threshold `prominence_min: DE`. start_open / end_open: the
+    pipe starts / ends at a free surface (None = not known). end_text: what the end connects to.
+    high_end: propose a ventouse at a high last point (False: the end is a node of a network).
+    """
     cfg = cfg or load_config("network_criteria")["equipment"]
     pts = profile.points
     pk, z = [p.pk_m for p in pts], [p.projet_m for p in pts]
-    p_min, d_min, L_min = cfg["prominence_min_m"], cfg["spacing_min_m"], cfg["drain_length_min_m"]
+    d_min, L_min = cfg["spacing_min_m"], cfg["drain_length_min_m"]
     sharp, flat = cfg["sharp_break"], cfg["flat_stretch"]
     rec = Recorder("M10.EQP", REF)
+    if cfg.get("prominence_min") == "DE" and DE_m is not None:
+        p_min = rec(
+            "seuil", SECTION, "Seuil de proéminence des points hauts et bas",
+            "p_min = max(k * DE, p_plancher)",
+            {"k": cfg["prominence_factor_de"], "DE": DE_m, "p_plancher": cfg["prominence_min_m"]},
+            lambda k, DE, p_plancher: max(k * DE, p_plancher), "m",
+            note="Règle « 1 × DE » de la configuration, DEMO – à confirmer",
+        )  # fmt: skip
+    else:
+        p_min = rec(
+            "seuil", SECTION, "Seuil de proéminence des points hauts et bas", "p_min = p_config",
+            {"p_config": cfg["prominence_min_m"]}, lambda p_config: p_config, "m",
+            note="Valeur fixe de la configuration, DEMO – à confirmer",
+        )  # fmt: skip
     proposals: list[Proposal] = []
     discarded: list[Proposal] = []
 
@@ -306,6 +335,34 @@ def run(
                 rec.info(f"VENT.PLAT.{pts[i].point}", SECTION, "Ventouse sur tronçon plat",
                          f"{where(i)} : {proposals[-1].reason}")  # fmt: skip
 
+    parasites = [e for e in summits if e.index not in major and e.index not in breaks
+                 and e.prominence > _EPS]  # fmt: skip
+    warnings = [
+        f"Contre-pente / point haut parasite : {where(e.index)}, proéminence "
+        f"{e.prominence:.2f} m < seuil {p_min:.2f} m (à reprendre au calage du projet, ou "
+        "ventouse à examiner)"
+        for e in parasites
+    ]
+    for e, w in zip(parasites, warnings, strict=True):
+        rec.info(f"PARASITE.{pts[e.index].point}", SECTION, "Point haut parasite", w)
+    last = len(z) - 1
+    if high_end and z[last] > z[last - 1] + _EPS:
+        connected = "ventouse" in end_text.lower()
+        if connected or end_open:
+            why = (f"raccordée sur « {end_text} »" if connected
+                   else "ouvrage à surface libre (l'air s'échappe)")  # fmt: skip
+            rec.info("VENT.FIN", SECTION, "Extrémité haute de la conduite",
+                     f"{where(last)} : {why}, aucune ventouse proposée")  # fmt: skip
+        else:
+            rise = rec(
+                "VENT.FIN", SECTION, f"Extrémité haute de la conduite ({where(last)})",
+                "dz = z_fin - z_avant", {"z_fin": z[last], "z_avant": z[last - 1]},
+                lambda z_fin, z_avant: z_fin - z_avant, "m",
+                note="Ventouse proposée : la conduite monte jusqu'à son extrémité"
+                + (f", raccordée sur « {end_text} »" if end_text else ""),
+            )  # fmt: skip
+            proposals.append(item("ventouse", last, rise, "extrémité haute de la conduite"))
+
     # Vidanges ------------------------------------------------------------------------
     bounds = sorted({0, *major, len(pk) - 1})
     sections: dict[int, tuple[float, float]] = {}
@@ -317,7 +374,13 @@ def run(
         b = min(b for b in bounds if b > e.index)
         sections[e.index] = (pk[a], pk[b])
         length = pk[b] - pk[a]
-        if length > L_min + _EPS:
+        free = (a == 0 and start_open) or (b == len(pk) - 1 and end_open)
+        if free:
+            discarded.append(item(
+                "vidange", e.index, e.prominence,
+                "vidangé par l'ouvrage à surface libre " + ("amont" if a == 0 else "aval"),
+            ))  # fmt: skip
+        elif length > L_min + _EPS:
             drains.append(e)
         else:
             discarded.append(item(
@@ -351,7 +414,7 @@ def run(
         rec.info(f"ECARTE.{p.type}.{p.point}", SECTION, f"{p.type.capitalize()} non retenue",
                  f"point {p.point}, PK {p.pk_m:.2f} m : {p.reason}")  # fmt: skip
 
-    remarks = []
+    remarks = list(warnings)
     for i, j, end in ((0, 1, "à l'origine"), (-1, -2, "à l'extrémité")):
         if z[i] < z[j]:
             remarks.append(

@@ -1161,7 +1161,8 @@ def design(
                 pipe_steps += _prefixed(s_w, tag)
                 wh_text = wh.text
             slopes, s_s = m10_slopes.run(prof)
-            eq, s_e = m10_equipment.run(prof)
+            # same threshold rule as M10 (DE); the ends of a pipe are nodes of the network
+            eq, s_e = m10_equipment.run(prof, DE_m=m10p.DE_mm / 1000.0, high_end=False)
             pipe_steps += _prefixed(s_s, tag) + _prefixed(s_e, tag)
             n_v = sum(1 for e in eq.proposals if e.type == "ventouse")
             n_d = sum(1 for e in eq.proposals if e.type == "vidange")

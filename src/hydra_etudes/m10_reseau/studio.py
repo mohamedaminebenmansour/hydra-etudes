@@ -483,7 +483,7 @@ def _note(b: NetworkBundle) -> Json:
     cfg = b.cfg["note"]
     main, annex = annex_groups(b.trace.steps, cfg["annex_patterns"])
     return {
-        "title": cfg["title"], "subtitle": cfg["subtitle"],
+        "title": cfg["title"], "subtitle": b.subtitle,
         "chapters": [
             {"number": n, "title": c["title"],
              "steps": [s.id for s in main if s.id.startswith(tuple(c["prefixes"]))]}

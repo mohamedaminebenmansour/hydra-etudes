@@ -152,6 +152,7 @@ def costs():
     c = load_config("network_costs")
     c["quantities"] = {
         "length_extra_pct": 5.0, "trench_width_m": 0.60, "sand_bed_m": 0.10,
+        "sand_cover_m": 0.15,
         "chamber_length_m": 0.90, "chamber_width_m": 0.60, "chambers_per_equipment": 1,
         "pe_density_kg_m3": 955.0,
     }  # fmt: skip
@@ -187,31 +188,35 @@ def test_depth_area():
 
 
 def test_quantities_hand_values(costs):
-    # trench 0.60 * (1500 * 1.00 + 1500 * 0.055) = 949.5 m3 ; pipe pi/4 * 0.11^2 * 1500 = 14.25 m3
+    # trench 0.60 * 1500 * (1.00 + 0.055 + bed 0.10) = 1039.5 m3 ; pipe pi/4 * 0.11^2 * 1500 = 14.25
+    # sand (bed + surround, whole length): 0.60 * (0.10 + 0.11 + 0.15) * 1500 - 14.25 = 309.75 m3
+    # backfill 1039.5 - 309.75 - 14.25 = 715.5 ; spoil = sand + pipe = 324.0
     # mass pi * 0.10 * 0.010 * 955 = 3.000 kg/m ; 1500 * 1.05 = 1575 m -> 4725 kg
     q, steps = bill(costs)
     assert q.L_order_m == pytest.approx(1575) and q.pipe_mass_kg == pytest.approx(4725, rel=0.001)
-    assert q.excavation_m3 == pytest.approx(949.5) and q.sand_m3 == q.excavation_rock_m3 == 0
-    assert q.backfill_m3 == pytest.approx(935.25, rel=0.001)
-    assert (q.spoil_m3, q.pipe_volume_m3) == pytest.approx((14.25, 14.25), rel=0.001)
-    assert q.trench_depth_mean_m == pytest.approx(1.055)
-    assert (q.n_ventouses, q.n_vidanges, q.n_chambers) == (1, 1, 2)
+    assert q.excavation_m3 == pytest.approx(1039.5) and q.excavation_rock_m3 == 0
+    assert q.sand_m3 == pytest.approx(309.75, rel=0.001)
+    assert q.backfill_m3 == pytest.approx(715.5, rel=0.001)
+    assert (q.spoil_m3, q.pipe_volume_m3) == pytest.approx((324.0, 14.25), rel=0.001)
+    assert q.trench_depth_mean_m == pytest.approx(1.155)
+    assert (q.n_ventouses, q.n_vidanges, q.n_chambers) == (1, 1, 2)  # plan not read: proposals
     assert not q.rock_known and "Nature du terrain non connue" in q.remarks[0]
-    # 37803 + 7500 + 11394 + 5611.5 + 114 + 900 + 1100 + 1400 = 65822 TND
-    assert q.total == pytest.approx(65822, rel=0.001) == sum(r.amount for r in q.rows)
+    # 37803 + 7500 + 12474 + 12390 + 4293 + 2592 + 900 + 1100 + 1400 = 80451 TND
+    assert q.total == pytest.approx(80451, rel=0.001) == sum(r.amount for r in q.rows)
     for s in steps:  # a DEMO price is never shown without its label
         if ".COST." in s.id:
             assert "DEMO" in s.title and "à confirmer" in s.note and s.unit == "TND"
     assert "DEMO" in q.text and "à confirmer" in q.text
 
 
-def test_rocky_stretch_gets_a_sand_bed(costs):
+def test_rock_changes_the_excavation_type_only(costs):
     # PK 110 -> 610 in rock: 0.60 * 500 * (1 + 0.055 + 0.10) = 346.5
-    # other: 0.60 * 1000 * 1.055 = 633
+    # other: 0.60 * 1000 * 1.155 = 693 ; total, sand and backfill as without rock
     q, _ = bill(costs, rock_pk_m=[(110, 610)])
     assert q.excavation_rock_m3 == pytest.approx(346.5)
-    assert q.excavation_m3 == pytest.approx(979.5) and q.sand_m3 == pytest.approx(30)
-    assert q.backfill_m3 == pytest.approx(935.25, rel=0.001)
+    assert q.excavation_m3 == pytest.approx(1039.5)
+    assert q.sand_m3 == pytest.approx(309.75, rel=0.001)
+    assert q.backfill_m3 == pytest.approx(715.5, rel=0.001)
     assert q.rock_known and not any("terrain non connue" in r for r in q.remarks)
     assert bill(costs, rock_pk_m=[])[0].rock_known  # known, and no rock
     for wrong in ([(0, 100)], [(600, 500)], [(100, 300), (200, 400)], [(1400, 1600)]):
@@ -220,8 +225,8 @@ def test_rocky_stretch_gets_a_sand_bed(costs):
 
 
 def test_invert_reference_adds_the_wall_only(costs):
-    q, _ = bill(costs, "invert")  # 0.60 * 1500 * (1.00 + 0.010)
-    assert q.excavation_m3 == pytest.approx(909.0)
+    q, _ = bill(costs, "invert")  # 0.60 * 1500 * (1.00 + 0.010 + bed 0.10)
+    assert q.excavation_m3 == pytest.approx(999.0)
 
 
 def test_every_price_is_marked_to_confirm():
@@ -254,3 +259,58 @@ def test_run_profile_has_water_hammer_and_quantities(tmp_path):
     )
     assert "DEMO" in next(s for s in steps if s.id == "M10.WH.NOM.T").note
     assert any("M10.WH.NOM.check_cavitation" in r for r in st.quantities.remarks)
+
+
+def test_equipment_counted_from_the_plan_plus_proposals_not_on_it(costs):
+    # plan: 2 ventouses, 0 vidange; proposals: 1 ventouse (matched) + 1 vidange (absent) -> 2 + 1
+    from hydra_etudes.m10_reseau.equipment import RealEquipment, compare
+
+    props = [
+        Proposal(type=t, point=p, pk_m=pk, z_m=z, prominence_m=1, reason="")
+        for t, p, pk, z in (("vidange", 2, 510, 60), ("ventouse", 3, 1010, 90))
+    ]
+    real = [RealEquipment(type="ventouse", pk_m=1000), RealEquipment(type="ventouse", pk_m=300)]
+    c = compare(props, real, 60.0)
+    equip = EquipmentResult(
+        proposals=props, discarded=[], comparison=c, comparison_text="", remarks=[]
+    )
+    q, _ = quantities.run(
+        parse_profile(VALLEY, {"level_reference": "axis"}), pipes.select(110, series="SDR11")[0],
+        equip, cfg=costs,
+    )  # fmt: skip
+    assert (q.n_ventouses, q.n_vidanges, q.n_chambers) == (2, 1, 3)
+
+
+# Rising main (refoulement) ------------------------------------------------------------------
+
+
+def test_pump_trip_gives_no_closure_time(cfg):
+    # pump stop 2 s (DEMO) < 2 L / a = 8.816 s: Joukowsky, as an instantaneous closure (27.26 m)
+    res, s, _ = study(cfg, 130, kind="refoulement")
+    assert res.case == wh.PUMP_TRIP and res.closure_time_s == cfg["pump_stop_time_s"] == 2.0
+    assert res.dH_m == pytest.approx(27.26, rel=0.001) and res.ok
+    assert res.T_min_s is None and "aucun temps de fermeture n'est recommandé" in res.text
+    assert s["T"].title == "Durée d'arrêt de la pompe" and "PROTECTION" not in s
+    assert not any("plan d'eau libre" in r for r in res.remarks)
+
+
+def test_pump_trip_failure_calls_for_a_protection(cfg):
+    cfg["k_surge"] = 1.0  # H0 = 150, PN 10: P_max = 10.865 bar > 10 (see the closure test)
+    res, s, _ = study(cfg, 150, "SDR17", kind="refoulement")
+    assert not res.ok and res.T_min_s is None
+    assert res.remarks[0].endswith(wh.PROTECTION) and wh.PROTECTION in res.text
+    assert "Temps de fermeture d'au moins" not in res.text
+    assert s["PROTECTION"].value == wh.PROTECTION
+
+
+def test_static_line_of_a_rising_main_is_the_level_downstream():
+    # pump stopped: Hs = H0 - dH ; lowest pipe level of VALLEY 60 m
+    prof = parse_profile(VALLEY, {"level_reference": "axis"})
+    pipe = pipes.select(110, series="SDR11")[0]
+    plain, _ = hydraulics.run(prof, pipe, Scenario(Q_m3_s=0.005, H0_m=130))
+    res, steps = hydraulics.run(
+        prof, pipe, Scenario(Q_m3_s=0.005, H0_m=130, static_downstream=True)
+    )  # fmt: skip
+    Hs = next(x for x in steps if x.id.endswith(".Hs"))
+    assert Hs.value == pytest.approx(130 - res.dH_total_m) and "débit nul de la pompe" in Hs.note
+    assert res.P_stat_max_m == pytest.approx(plain.P_stat_max_m - res.dH_total_m)

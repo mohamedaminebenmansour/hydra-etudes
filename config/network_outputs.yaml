@@ -161,6 +161,10 @@ drawing:
 note:
   title: "NOTE DE CALCUL"
   subtitle: "Étude de l'adduction"
+  subtitle_by_kind:                # type of pipe read on the drawing (meta.json `kind`)
+    refoulement: "Étude de la conduite de refoulement"
+    distribution: "Étude de la conduite de distribution"
+    adduction: "Étude de l'adduction"
   chapters:                        # CalcStep id prefixes of each chapter, in the order of the note
     - {title: "Données et hypothèses", prefixes: ["M10.SCN.", "M10.PIPE."]}
     - {title: "Profil en long", prefixes: ["M10.PROF."]}

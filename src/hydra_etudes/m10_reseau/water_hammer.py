@@ -88,6 +88,14 @@ class WaterHammerResult(BaseModel):
     points: list[SurgeRow]
     text: str
     remarks: list[str]
+    case: str = "fermeture de vanne"  # or "disjonction de pompe" (refoulement)
+
+
+PUMP_TRIP = "disjonction de pompe"
+PROTECTION = (
+    "protection anti-bélier (réservoir anti-bélier à la station, à dimensionner par étude "
+    "transitoire)"
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -138,6 +146,7 @@ def run(
     closure_time_s: float | None = None,
     closure_note: str = "",
     upstream_open: bool | None = None,
+    kind: str = "",
     cfg: Mapping[str, Any] | None = None,
     hyd_cfg: Mapping[str, Any] | None = None,
     hcfg: Mapping[str, Any] | None = None,
@@ -148,7 +157,10 @@ def run(
 
     upstream_open: the pipe starts at an open water surface, where the wave is reflected
     (None = not known). hyd_cfg, hcfg: same configs as `hydraulics.run`.
+    kind "refoulement": the case is the pump trip; T = stop time of the pump (not adjustable):
+    no minimum closure time is given, a failed check calls for an anti-surge protection.
     """
+    pumped = kind == "refoulement"
     cfg = cfg or load_config("network_criteria")["water_hammer"]
     hyd_cfg = hyd_cfg or load_config("network_criteria")["hydraulics"]
     hcfg = hcfg or load_config("hydraulics")
@@ -158,7 +170,10 @@ def run(
         elastic_modulus_mpa = load_config("pipes")["materials"][pipe.material][
             "elastic_modulus_mpa"
         ]
-    if closure_time_s is None:
+    if closure_time_s is None and pumped:
+        closure_time_s = cfg["pump_stop_time_s"]
+        closure_note = "Disjonction de la pompe : durée d'arrêt du débit, valeur DEMO – à confirmer"
+    elif closure_time_s is None:
         closure_time_s = cfg["closure_time_s"]
         closure_note = "Valeur DEMO – à confirmer"
     if closure_time_s < 0:
@@ -176,7 +191,8 @@ def run(
         {"PK_fin": pk[-1], "PK_debut": pk[0]}, lambda PK_fin, PK_debut: PK_fin - PK_debut, "m",
     )  # fmt: skip
     rec(
-        "T", SECTION, "Temps de fermeture", "T = valeur retenue", {}, lambda: T, "s",
+        "T", SECTION, "Durée d'arrêt de la pompe" if pumped else "Temps de fermeture",
+        "T = valeur retenue", {}, lambda: T, "s",
         note=". ".join(t for t in (closure_note, "Fermeture instantanée (cas le plus défavorable)"
                                    if T == 0 else "") if t),
     )  # fmt: skip
@@ -356,7 +372,13 @@ def run(
         ), "m",
     )  # fmt: skip
     T_min: float | None
-    if dh_adm >= own.dH_joukowsky_m:
+    if pumped:  # the stop of a pump is not adjusted: protect instead
+        T_min, closure = None, (
+            "Refoulement : le coup de bélier vient de l'arrêt de la pompe, dont la durée n'est pas "
+            "réglable ; aucun temps de fermeture n'est recommandé"
+        )
+        rec.info("T_min", SECTION, "Temps de fermeture minimal", closure)
+    elif dh_adm >= own.dH_joukowsky_m:
         T_min, closure = 0.0, "Aucun temps de fermeture minimal : la fermeture rapide est admise"
         rec.info("T_min", SECTION, "Temps de fermeture minimal", closure)
     elif dh_adm <= 0:
@@ -380,7 +402,12 @@ def run(
         lambda k: f"> PN {classes[-1].PN_bar:g}" if pn_req is None else pn_req, "bar",
         note="La cavitation ne se règle pas par le PN : temps de fermeture ou protection",
     )  # fmt: skip
-    remarks = _remarks(classes, rows, own, P_lim, a_ref, k, T, T_min, upstream_open)
+    remarks = _remarks(classes, rows, own, P_lim, a_ref, k, T, T_min,
+                       True if pumped else upstream_open)  # fmt: skip
+    if pumped and not (own.cavitation_ok and own.surge_ok):
+        closure += f" ; à prévoir : {PROTECTION}"
+        remarks.insert(0, f"Coup de bélier à la disjonction de la pompe non vérifié : {PROTECTION}")
+        rec.info("PROTECTION", SECTION, "Protection anti-bélier", PROTECTION)
     if own.P_dyn_min_m < hyd_cfg["pressure_min_air_m"]:
         remarks.insert(0, (
             f"Pression dynamique déjà insuffisante en régime permanent ({own.P_dyn_min_m:.2f} m) : "
@@ -399,7 +426,7 @@ def run(
         P_max_point=top.point, P_min_m=own.P_min_m, P_min_point=low.point,
         cavitation_limit_m=P_lim, dH_allowed_m=dh_adm, T_min_s=T_min, classes=classes,
         PN_required_bar=pn_req, ok=not failed, failed=failed, points=rows, text=text,
-        remarks=remarks,
+        remarks=remarks, case=PUMP_TRIP if pumped else "fermeture de vanne",
     ), rec.steps  # fmt: skip
 
 

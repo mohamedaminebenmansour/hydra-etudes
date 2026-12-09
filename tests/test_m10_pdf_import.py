@@ -400,7 +400,8 @@ def across(x, y, text, size=6.0):  # read left to right once the page is turned
 def autocad_sheet(rows, feuille, labels=()):
     y = {r[0]: 3100.0 - (r[1] - rows[0][1]) * PT_PER_M for r in rows}
     out = [across(x, 3309.7, label) for label, x in LABEL_X.items()]
-    out += [across(1025.5, 3313.1, "Profil n°: PL_9", 8), across(1064.5, 3313.3, f"Feuille n°: {feuille}", 8)]
+    out += [across(1025.5, 3313.1, "Profil n°: PL_9", 8)]
+    out += [across(1064.5, 3313.3, f"Feuille n°: {feuille}", 8)]
     out += [across(722.2, 2900.0, "PEHD _ DE _ 160 _PN_20"), across(721.6, 2800.0, "refoulement")]
     out += [across(1308.4, 2648.2, "Ouvrage de ventouse")]  # plan view: no PK, ignored
     for n, pk, tn, projet, ecart in rows:
@@ -416,8 +417,10 @@ def autocad_sheet(rows, feuille, labels=()):
 def test_autocad_sheets_of_two_pdfs_are_one_profile(tmp_path):
     folder, out = tmp_path / "pdf", tmp_path / "profiles"
     folder.mkdir()
-    write_pdf(folder / "b.pdf", [autocad_sheet(AC_ROWS[4:], "2/2", [(6, "ouvrage de ventouse projeté")])])
-    write_pdf(folder / "a.pdf", [autocad_sheet(AC_ROWS[:5], "1/2", [(1, "raccordemnent sur SR"), (3, "coude 1/4")])])
+    second = autocad_sheet(AC_ROWS[4:], "2/2", [(6, "ouvrage de ventouse projeté")])
+    first = autocad_sheet(AC_ROWS[:5], "1/2", [(1, "raccordemnent sur SR"), (3, "coude 1/4")])
+    write_pdf(folder / "b.pdf", [second])
+    write_pdf(folder / "a.pdf", [first])
     assert main(["import-pl", str(folder), "--out", str(out)]) == 0
     assert sorted(p.name for p in out.iterdir()) == ["PL_9.csv", "PL_9.meta.json"]
     rows = list(csv.DictReader(io.StringIO((out / "PL_9.csv").read_text(encoding="utf-8"))))
@@ -436,3 +439,37 @@ def test_autocad_sheets_of_two_pdfs_are_one_profile(tmp_path):
     # A second run replaces the joined profile (its sources are in source_pdfs)
     assert main(["import-pl", str(folder), "--out", str(out)]) == 0
     assert sorted(p.name for p in out.iterdir()) == ["PL_9.csv", "PL_9.meta.json"]
+
+
+def arrow(y, x_low, head_down):
+    """Vidange (head down) or ventouse (head up) drawn above the column at y (page coordinates:
+    x = height once the page is turned)."""
+    stem = pi.Shape((0.0, 0.0, 1.0), ((x_low + 8, y - 1), (x_low + 20, y - 1), (x_low + 20, y + 1),
+                                      (x_low + 8, y + 1), (x_low + 8, y - 1), (x_low + 20, y + 1)))
+    tip, base = (x_low, x_low + 8) if head_down else (x_low + 28, x_low + 20)
+    head = pi.Shape((0.0, 0.0, 1.0), ((tip, y), (base, y - 4), (base, y + 4)))
+    hatch = pi.Shape((1.0, 0.0, 0.0), tuple((x_low + 9, y + k) for k in range(6)))  # plan, no head
+    return [stem, head, hatch]
+
+
+def test_autocad_symbols_kind_ends_and_slope_rule():
+    y3 = 3100.0 - 60.0 * PT_PER_M  # column of point 3
+    extra = [across(773.2, 3000.0, "RAMPE  L = 60.00 m  P = 0.20  %"),
+             across(767.4, 2900.0, "P = -0.40  %")]  # fmt: skip
+    page = autocad_sheet(AC_ROWS, "1/1", [(1, "raccordemnent sur SR amont"),
+                                          (8, "raccordement sur Ouvrage de ventouse existante")])
+    shapes = [*arrow(y3, 980.0, True), *arrow(y3 - 30 * PT_PER_M, 980.0, False)]  # P3, P4
+    shapes += arrow(y3 - 15 * PT_PER_M, 980.0, True)  # between two columns: not read
+    shapes += arrow(y3, 1400.0, True)  # plan view: far above the profile
+    (r,) = pi.import_texts([page + extra], "x.pdf", shapes=[shapes])
+    m = r.meta
+    assert [(e["name"], e["nearest_point"], e["label"]) for e in m["equipment"]] == [
+        ("Vidange", 3, "symbole vidange (flèche dessinée)"),
+        ("Ventouse", 4, "symbole ventouse (flèche dessinée)"),
+    ]  # fmt: skip
+    assert (m["kind"], m["from"]) == ("refoulement", "SR amont")
+    assert m["to"] == "Ouvrage de ventouse existante"
+    assert m["slope_rule_pct"] == {"rising": 0.2, "falling": 0.4}
+    # without shapes (a Covadis drawing, or a plot read as text only): no symbol
+    (r,) = pi.import_texts([page], "x.pdf")
+    assert r.meta["equipment"] == [] and "slope_rule_pct" not in r.meta
