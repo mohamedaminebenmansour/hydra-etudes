@@ -35,3 +35,17 @@ trench:
 price:
   source_file: network_costs
   source_key: unit_prices.excavation_per_m3
+
+# spec_M14 §6.2 « Ligne optimisée » (m14_profil/redesign.py): a PROPOSAL, never adopted automatically.
+redesign:
+  # DEMO – à confirmer: weight of the soft penalty on the part of the depth above depth_warn
+  # (objective = max sum(w_i z_i) - weight * sum(w_i s_i), s_i >= depth_i - depth_warn).
+  warn_penalty_weight: 1.0
+  # DEMO – à confirmer: the drawn line is « already optimal » when no level moves by more than this
+  already_optimal_tol_m: 0.005
+  # DEMO – à confirmer: variant B tries both directions on the segments touching a point deeper than
+  # depth_max; at most this many segments are freed (2^n linear programmes), the deepest first
+  variant_b_max_free_segments: 8
+  # DEMO – à confirmer: equipment labels read on the drawing that fix the level (fonçage, crossing);
+  # compared without accents, in lower case
+  fixed_equipment_words: [foncage, traversee, croisement]

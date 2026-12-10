@@ -1341,6 +1341,54 @@ def m14_depth_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return _depth_outputs(r, numbered=True)
 
 
+def _ref10_block(block: str) -> dict[str, Any]:
+    import yaml
+
+    path = Path(__file__).resolve().parents[2] / "tests" / "reference" / "ref_10_profil_universel.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))[block]
+
+
+def m14_redesign_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_10 redesign_already_optimal / redesign_saves_volume (spec_M14 §6.2): the profile is the
+    block's own, or the block named by `same_as`; the private ref_10b redesign_pl1 reads the truth
+    CSV (start and end fixed) and is grey when that file is absent."""
+    from hydra_etudes.m14_profil import redesign
+
+    _reject_unknown(inputs, {"pk_m", "tn_m", "projet_m", "same_as", "keep_directions", "fixed_points",
+                             "pipe_type", "data_file"}, "m14_profil.redesign")  # fmt: skip
+    if "pk_m" in inputs or "same_as" in inputs:
+        src = _ref10_block(inputs["same_as"])["inputs"] if "same_as" in inputs else inputs
+        r, _ = redesign.optimise(src["pk_m"], src["tn_m"], src["projet_m"],
+                                 pipe_type=inputs.get("pipe_type", "refoulement"),
+                                 keep_directions=inputs.get("keep_directions", True),
+                                 fixed_points=inputs.get("fixed_points", []))  # fmt: skip
+        out: dict[str, Any] = {
+            "optimised_projet_m": r.projet_after_m,
+            "message": r.message_code,
+            "variant_B_proposed": None if r.variant_b is None else r.variant_b.message,
+        }
+        if r.review_after is not None:
+            out |= {
+                "depths_after_m": [p.depth_after_m for p in r.points],
+                "excess_area_before_m2": r.excess_area_before_m2,
+                "excess_area_after_m2": r.excess_area_after_m2,
+                "volume_saved_m3": r.volume_saved_m3,
+                # the item states a fact without a number: None = M10 checks were run again, else why not
+                "hydraulic_checks_rerun": None if r.m10 is not None else "contrôles M10 non relancés",
+            }
+        return out
+    path = _ROOT / "data" / "real" / "guattar" / "PL1_guattar_messiouta_refoulement.csv"
+    if not path.is_file():
+        raise NotImplementedError("données privées absentes (data/real/guattar)")
+    from hydra_etudes.m10_reseau.profile import load_profile
+
+    pts = load_profile(path).points
+    r, _ = redesign.optimise([p.pk_m for p in pts], [p.tn_m for p in pts], [p.projet_m for p in pts],
+                             numbers=[p.point for p in pts], DE_mm=160,
+                             fixed_points=[0, len(pts) - 1])  # fmt: skip
+    return {"proposal_made": r.status in ("proposal", "already_optimal") and r.adopted is False}
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -1384,6 +1432,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m14_profil.join_sheets": m14_join_adapter,
     "m14_profil.title": m14_title_adapter,
     "m14_profil.depth": m14_depth_adapter,
+    "m14_profil.redesign": m14_redesign_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

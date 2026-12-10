@@ -129,6 +129,22 @@ def _classify(d: float, r: Mapping[str, Any]) -> DepthClass:
     return "normale"
 
 
+def min_slope_limit(direction: str, pipe_type: PipeType, sl: Mapping[str, Any]) -> tuple[float, str]:
+    """(minimum slope in %, French kind) of a segment: refoulement = rising or falling limit by its
+    direction (level = falling limit); gravity = the limit named by config slope.gravity_limit."""
+    if pipe_type == "refoulement":
+        if direction == "rising":
+            return float(sl["slope_min_rising_pct"]), "rampe"
+        return float(sl["slope_min_falling_pct"]), "pente"
+    key = "slope_min_falling_pct" if sl["gravity_limit"] == "falling" else "slope_min_rising_pct"
+    return float(sl[key]), "pente"
+
+
+def segment_excess_area(L_m: float, d_i: float, d_j: float, d_t: float) -> float:
+    """Excess area of one segment above the target depth (trapezoid, spec §6.1)."""
+    return L_m * (max(0.0, d_i - d_t) + max(0.0, d_j - d_t)) / 2.0
+
+
 def trench_width(DE_mm: float | None, cfg: Mapping[str, Any]) -> tuple[float, str]:
     """(width m, French warning or ''). Above the configured DE the same width is used, flagged."""
     w = float(cfg["trench_width_m"])
@@ -245,12 +261,7 @@ def review(
             direction: Literal["rising", "falling", "level"] = "level"
         else:
             direction = "rising" if dz > 0 else "falling"
-        if pipe_type == "refoulement":
-            limit = sl["slope_min_rising_pct"] if direction == "rising" else sl["slope_min_falling_pct"]
-            kind = "rampe" if direction == "rising" else "pente"
-        else:
-            limit = sl["slope_min_falling_pct"] if sl["gravity_limit"] == "falling" else sl["slope_min_rising_pct"]  # fmt: skip
-            kind = "pente"
+        limit, kind = min_slope_limit(direction, pipe_type, sl)
         judged = round(abs(pct), sl["slope_decimals_pct"])  # the slope as shown
         is_flat = judged < limit - 1e-9
         steps.append(make_step(f"M14.SLOPE.{nums[i]}-{nums[i + 1]}",
@@ -298,7 +309,7 @@ def review(
     # ---- excess excavation above the target depth
     seg_area: list[float] = []
     for i in range(n - 1):
-        a = seg_L[i] * (max(0.0, depth[i] - d_t) + max(0.0, depth[i + 1] - d_t)) / 2.0
+        a = segment_excess_area(seg_L[i], depth[i], depth[i + 1], d_t)
         seg_area.append(a)
         steps.append(step(f"M14.EXC.area.{nums[i]}-{nums[i + 1]}", f"Surface d'excès du tronçon P{nums[i]} - P{nums[i + 1]}",
                           "A_i = L_i (max(0, d_i - d_t) + max(0, d_j - d_t)) / 2",
