@@ -22,7 +22,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Vec = tuple[float, float, float]
-Group = Literal["structure", "water", "rebar", "equipment", "access", "chamber", "ground"]
+Group = Literal["structure", "water", "rebar", "equipment", "access", "chamber", "ground", "site"]
 
 
 class Part(BaseModel):

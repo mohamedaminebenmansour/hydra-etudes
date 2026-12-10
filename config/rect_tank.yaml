@@ -21,6 +21,7 @@ defaults:
   phi_deg: 30.0                # DEMO – to confirm by the soil report (friction angle of the backfill)
   surcharge_kpa: 10.0          # DEMO – to confirm by engineer (vehicles near the wall)
   raft_overhang_m: 0.30        # DEMO – to confirm by engineer (raft beyond the outer face of the walls)
+  ground_slope_deg: 0.0        # flat ground; a slope comes from the site input (R8, site.py)
 
 # ---------------------------------------------------------------------
 # Plate solver (strategy): pynite (FEM) | table (coefficients below, optional cross-check)
@@ -65,11 +66,31 @@ settlement:
   limit_m: 0.050               # DEMO – to confirm by engineer (total settlement of a ground tank)
 
 # ---------------------------------------------------------------------
+# Tank on a slope or on rock (reservoir plan R8, rect/site.py). Ground rises at beta along one
+# axis; buried depth given at the tank centre; walls designed for the uphill wall (K0 of the
+# sloping ground, EN 1997-1 Annex C), sliding of the empty tank, cut / fill under the raft,
+# rock under part or all of the raft, drain behind the uphill wall.
+# ---------------------------------------------------------------------
+site:
+  fs_sliding_min: 1.5          # DEMO – to confirm by engineer (EN 1997-1 / Fascicule 62-V practice)
+  delta_ratio_soil: 0.667      # DEMO – base friction delta = k * phi on soil (EN 1997-1 6.5.3: k = 2/3 precast, 1 cast in place)
+  rock_friction: 0.70          # DEMO – to confirm by the soil report (concrete on sound rock)
+  downhill_resistance: 0.5     # DEMO – share of the downhill earth at rest counted against sliding
+  rock:
+    q_allow_kpa: 1000.0        # DEMO – to confirm by the soil report (allowable pressure on rock)
+  tilt_limit: 0.002            # DEMO – rigid raft tilt s / L on mixed soil-rock founding (1/500)
+  drain:
+    gravel_width_m: 0.40       # DEMO – drainage layer behind the uphill wall
+    return_m: 1.0              # DEMO – drain continued along each side wall
+  lean_concrete: "gros béton" # under the raft where the natural ground is below its underside
+
+# ---------------------------------------------------------------------
 # Demo study of the Studio view « Cuve rectangulaire 3D » (rect_study.run_demo): tank + valve
 # chamber + leak test + access. DEMO values only.
 # ---------------------------------------------------------------------
 demo:
   tank: {L_m: 10.0, B_m: 6.0, Hw_m: 3.5, n_cells: 2, groundwater_depth_m: 1.0}
+  site: {slope_deg: 8.0, slope_axis: y, rock_depth_m: null}  # DEMO – ground rising to the north (R8)
   Q_in_m3_s: 0.010             # DEMO – largest inlet flow
   Q_out_m3_s: 0.020            # DEMO – peak-hour outflow
   V_fire_m3: 60.0              # DEMO – fire reserve

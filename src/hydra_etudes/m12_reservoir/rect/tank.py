@@ -58,6 +58,9 @@ class RectTankInput(BaseModel):
     groundwater_depth_m: float | None = None
     phi_deg: float | None = None
     surcharge_kpa: float | None = None
+    ground_slope_deg: float | None = Field(
+        default=None, description="Ground rising behind the walls (R8, site.py); 0 = flat."
+    )
 
     def resolved(self, defaults: Mapping[str, Any]) -> RectTankInput:
         upd = {k: defaults[k] for k, v in self.model_dump().items() if v is None and k in defaults}
@@ -143,9 +146,16 @@ def design(
                  lambda L, n, e_p: (L - (n - 1) * e_p) / n, "m")  # fmt: skip
 
     # Soil --------------------------------------------------------------------------------
-    k0 = rec("RECT.K0", SEC, "Coefficient de poussée des terres au repos (Jaky)",
-             "K0 = 1 - sin(phi)", {"phi": x.phi_deg}, lambda phi: k0_jaky(phi), "-",
-             "Jaky (1944); phi from the soil report (rect_tank.yaml defaults, DEMO)")  # fmt: skip
+    beta = x.ground_slope_deg or 0.0
+    if beta > 0:  # R8: sloping ground behind the uphill wall governs every wall (conservative)
+        k0 = rec("RECT.K0", SEC, "Coefficient de poussée au repos, terrain incliné (Jaky)",
+                 "K0 = (1 - sin(phi)) * (1 + sin(beta))", {"phi": x.phi_deg, "beta": beta},
+                 lambda phi, beta: k0_jaky(phi) * (1 + math.sin(math.radians(beta))), "-",
+                 "EN 1997-1 Annex C (C.4), beta <= phi; phi: soil report (DEMO)")  # fmt: skip
+    else:
+        k0 = rec("RECT.K0", SEC, "Coefficient de poussée des terres au repos (Jaky)",
+                 "K0 = 1 - sin(phi)", {"phi": x.phi_deg}, lambda phi: k0_jaky(phi), "-",
+                 "Jaky (1944); phi: soil report (rect_tank.yaml defaults, DEMO)")  # fmt: skip
     h_e = min(x.buried_depth_m, h)
     h_gw = 0.0
     if x.groundwater_depth_m is not None:

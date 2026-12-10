@@ -1,6 +1,7 @@
 """Rectangular tank study for the Studio 3D view (reservoir plan R4-R5). PROTOTYPE.
 
-`run(demo)` chains: tank design (rect.tank) -> valve chamber (equipment.chamber) -> leak test
+`run(demo)` chains: tank design (rect.tank, walls for the uphill wall when the demo has a
+`site` slope, R8) -> site checks (rect.site) -> valve chamber (equipment.chamber) -> leak test
 -> access and safety -> 24 h behaviour of the tank (M11 `simulate`, mode AUTO) -> 3D scene
 (RectSceneBuilder) with the level track « bilan horaire M11 » -> JSON contract
 {meta, scene, steps, summary}. Every value of the scene comes from these steps; the contract
@@ -23,7 +24,7 @@ from hydra_etudes.m12_reservoir.equipment import (
     wetted_area_rect,
 )
 from hydra_etudes.m12_reservoir.equipment import design as chamber_design
-from hydra_etudes.m12_reservoir.rect import RectTankInput
+from hydra_etudes.m12_reservoir.rect import RectTankInput, SiteInput, site_run, uphill_input
 from hydra_etudes.m12_reservoir.rect import design as tank_design
 from hydra_etudes.serialize import step_contract
 
@@ -36,8 +37,13 @@ TRACK_SOURCE = "bilan horaire M11 (simulation sur 24 h, mode automatique)"
 def run(demo: Mapping[str, Any] | None = None) -> dict[str, Any]:
     rc = load_config("rect_tank")
     d = dict(demo or rc["demo"])
-    tank, steps = tank_design(RectTankInput(**d["tank"]))
+    given = RectTankInput(**d["tank"]).resolved(rc["defaults"])
+    site = SiteInput(**d.get("site", {}))
+    tank, steps = tank_design(uphill_input(given, site, rc["defaults"]))
     x = tank.inp
+    depth = given.buried_depth_m  # at the tank centre (x.buried_depth_m = uphill wall)
+    site_res, st = site_run(tank, site, depth)
+    steps += st
     s = (x.L_m - (x.n_cells - 1) * x.e_partition_m) * x.B_m
     ch, st = chamber_design(
         ChamberInput(
@@ -48,7 +54,7 @@ def run(demo: Mapping[str, Any] | None = None) -> dict[str, Any]:
             freeboard_m=x.freeboard_m,
             n_cells=x.n_cells,
             V_fire_m3=d["V_fire_m3"],
-            floor_depth_m=x.buried_depth_m,
+            floor_depth_m=depth,
         )
     )
     steps += st
@@ -59,7 +65,7 @@ def run(demo: Mapping[str, Any] | None = None) -> dict[str, Any]:
     acc, st = access_items(
         AccessInput(
             inner_height_m=roof_top,
-            roof_above_ground_m=max(roof_top - x.buried_depth_m, 0.0),
+            roof_above_ground_m=max(roof_top - depth, 0.0),
             roof_perimeter_m=2 * (x.L_m + x.B_m + 4 * x.e_wall_m),
             n_cells=x.n_cells,
         )
@@ -94,6 +100,7 @@ def run(demo: Mapping[str, Any] | None = None) -> dict[str, Any]:
     scene = (
         RectSceneBuilder(tank)
         .structure()
+        .site(site_res, depth)
         .water()
         .rebar()
         .chamber(ch)
@@ -135,6 +142,7 @@ def run(demo: Mapping[str, Any] | None = None) -> dict[str, Any]:
                 "boq": [b.model_dump() for b in ch.boq],
             },
             "leak_test": lt.model_dump(),
+            "site": site_res.model_dump(mode="json"),
             "access": [i.model_dump() for i in acc.items],
             "checks": {
                 "n": sum(1 for s_ in steps if s_.check),

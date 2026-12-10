@@ -38,6 +38,8 @@ classes:
   - {prefix: rungs_, ifc: IfcMember, type: MEMBER}
   - {prefix: vent_, ifc: IfcAirTerminal, type: GRILLE}
   - {prefix: guard_rail, ifc: IfcRailing, type: GUARDRAIL}
+  - {prefix: lean_, ifc: IfcFooting, type: USERDEFINED}
+  - {prefix: drain_, ifc: IfcBuildingElementProxy, type: USERDEFINED}
   - {prefix: "", ifc: IfcBuildingElementProxy, type: USERDEFINED}
 
 # Scene material key -> IFC material name.
@@ -51,3 +53,5 @@ materials:
   valve: "Fonte ductile (valve_chamber.yaml)"
   fitting: "Fonte ductile (valve_chamber.yaml)"
   water_dark: "Béton armé (rc_design.yaml)"
+  lean: "Gros béton (béton maigre)"
+  gravel: "Gravier drainant"

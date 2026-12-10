@@ -8,6 +8,8 @@
 """
 
 from .plates import PlateProblem, PlateResult, get_solver, register, solver_names
+from .site import SiteInput, SiteResult, uphill_input
+from .site import run as site_run
 from .tank import RectTankInput, RectTankResult, design, earth_profile, k0_jaky, settlement
 
 __all__ = [
@@ -15,11 +17,15 @@ __all__ = [
     "PlateResult",
     "RectTankInput",
     "RectTankResult",
+    "SiteInput",
+    "SiteResult",
     "design",
     "earth_profile",
     "get_solver",
     "k0_jaky",
     "register",
     "settlement",
+    "site_run",
     "solver_names",
+    "uphill_input",
 ]

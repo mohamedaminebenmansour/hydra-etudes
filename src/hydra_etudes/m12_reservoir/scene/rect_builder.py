@@ -9,12 +9,14 @@ layout choices read from config, and are labelled as such in the part note.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
 from hydra_etudes.config import load_config
 from hydra_etudes.m12_reservoir.equipment.access import AccessResult
 from hydra_etudes.m12_reservoir.equipment.chamber import ChamberResult
+from hydra_etudes.m12_reservoir.rect.site import SiteResult
 from hydra_etudes.m12_reservoir.rect.tank import RectTankResult
 
 from .model import Part, Scene, Track, Vec
@@ -39,6 +41,9 @@ class RectSceneBuilder:
         self.e, self.ep, self.n = x.e_wall_m, x.e_partition_m, x.n_cells
         self.a = next(p.a_m for p in tank.panels if p.panel == "LONG")
         self.z_ground = x.buried_depth_m
+        self.slope_axis: str | None = None
+        self.tan_b = 0.0
+        self.site_sources: list[str] = []
         self.parts: list[Part] = []
         self.tracks: list[Track] = []
 
@@ -96,6 +101,47 @@ class RectSceneBuilder:
                 note=note,
             )
         )
+
+    def ground_z(self, xp: float, yp: float) -> float:
+        """Natural ground level above the raft top at (xp, yp): z_ground at the tank centre,
+        rising at tan(beta) along the slope axis (R8)."""
+        if self.slope_axis is None:
+            return self.z_ground
+        u, uc = (xp, self.L / 2) if self.slope_axis == "x" else (yp, self.B / 2)
+        return self.z_ground + (u - uc) * self.tan_b
+
+    def site(self, site: SiteResult, centre_depth_m: float) -> RectSceneBuilder:
+        """Sloping ground, drain behind the uphill wall, lean concrete under the raft (R8)."""
+
+        self.z_ground = centre_depth_m
+        beta = site.site.slope_deg
+        if beta > 0:
+            self.slope_axis = site.site.slope_axis
+            self.tan_b = math.tan(math.radians(beta))
+            self.site_sources = ["M12.SITE.dz", "M12.SITE.h_up"]
+        e, t_r = self.e, self.t.inp.raft_thickness_m
+        ov = load_config("rect_tank")["defaults"].get("raft_overhang_m", 0.0)
+        g = site.geometry
+        if site.drain_m > 0:
+            b = load_config("rect_tank")["site"]["drain"]["gravel_width_m"]
+            if self.slope_axis == "x":
+                lo, hi = (self.L + e, -e, -t_r), (self.L + e + b, self.B + e, g.h_up_m)
+            else:
+                lo, hi = (-e, self.B + e, -t_r), (self.L + e, self.B + e + b, g.h_up_m)
+            self._box("drain_up", "Drain et gravier derrière le voile amont", "site", lo, hi,
+                      "gravel", ["M12.SITE.drain_L", "M12.SITE.drain_V"])  # fmt: skip
+        if site.lean_concrete_m3 > 0:
+            f = -(g.g_down_m + t_r)
+            run = f / self.tan_b
+            z0 = -t_r - f
+            if self.slope_axis == "x":
+                lo, hi = (-e - ov, -e - ov, z0), (-e - ov + run, self.B + e + ov, -t_r)
+            else:
+                lo, hi = (-e - ov, -e - ov, z0), (self.L + e + ov, -e - ov + run, -t_r)
+            self._box("lean_down", "Gros béton sous le radier (aval)", "site", lo, hi, "lean",
+                      ["M12.SITE.fill", "M12.SITE.V_lean"],
+                      note="enveloppe du coin (volume exact : M12.SITE.V_lean)")  # fmt: skip
+        return self
 
     def cell_x(self, k: int) -> tuple[float, float]:
         x0 = (k - 1) * (self.a + self.ep)
@@ -446,7 +492,7 @@ class RectSceneBuilder:
                     f"ladder_out_{side}",
                     "Échelle extérieure",
                     "access",
-                    (xo, ys, self.z_ground),
+                    (xo, ys, self.ground_z(xo, ys)),
                     (xo, ys, roof_top + 1.1),
                     0.02,
                     "steel_light",
@@ -474,14 +520,14 @@ class RectSceneBuilder:
                 )
             )
         if self.z_ground > 0:
-            g, z = 1.5, self.z_ground
-            pts = [
-                (-g, -g - 4, z),
-                (self.L + g, -g - 4, z),
-                (self.L + g, self.B + g, z),
-                (-g, self.B + g, z),
-                (-g, -g - 4, z),
+            g, gz = 1.5, self.ground_z
+            corners = [
+                (-g, -g - 4),
+                (self.L + g, -g - 4),
+                (self.L + g, self.B + g),
+                (-g, self.B + g),
             ]
+            pts = [(cx, cy, gz(cx, cy)) for cx, cy in [*corners, corners[0]]]
             self.parts.append(
                 Part(
                     id="ground",
@@ -491,7 +537,8 @@ class RectSceneBuilder:
                     points=pts,
                     radius=0.01,
                     material="ground",
-                    sources=["M12.RECT.p_earth"] if self.t.inp.buried_depth_m > 0 else [],
+                    sources=(["M12.RECT.p_earth"] if self.t.inp.buried_depth_m > 0 else [])
+                    + self.site_sources,
                 )
             )
         return self

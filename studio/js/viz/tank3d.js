@@ -14,7 +14,7 @@ const MAX_PIXEL_RATIO = 2;
 const COLORS = {
   concrete: [0xd9d6cf, 1], roof: [0xbdb8ae, 0.35], water: [0x3d8fd6, 0.45], water_dark: [0x2a5f8f, 0.7],
   steel: [0xb03a2e, 1], steel_light: [0x8a9199, 1], pipe: [0x4a6f8a, 1], valve: [0xc0392b, 1],
-  fitting: [0xe67e22, 1], chamber: [0xe8dcc2, 0.55], ground: [0x8d6e4a, 1],
+  fitting: [0xe67e22, 1], chamber: [0xe8dcc2, 0.55], ground: [0x8d6e4a, 1], gravel: [0xa89f91, 0.8], lean: [0xb5b1a8, 1],
 };
 const FRAME_MS = 900; // one hour of a track per 0.9 s when playing
 
