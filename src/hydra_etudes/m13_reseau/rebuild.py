@@ -73,6 +73,8 @@ def build_project(name: str, data_dir: str | Path, head_m: float, *,
         slots = layout.tree_layout(data.nodes, data.pipes, data.reservoir, 1.0)
         dy = float(c["calc"]["rebuild"]["row_spacing_m"])
         where = {i: {"xy": (s.distance_m, -dy * s.row)} for i, s in slots.items()}
+    # the study's software had no minor losses: the rebuilt project keeps its numbers (C5)
+    project = project.model_copy(update={"rules": {**project.rules, "minor_loss_pct": 0.0}})
     nid: dict[str, str] = {}
     for n in data.nodes:
         if n.id == data.reservoir:

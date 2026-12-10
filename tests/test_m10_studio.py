@@ -113,7 +113,10 @@ def test_grid_by_hand(study):
     f = g.flows[i]
     assert f.dH_m == pytest.approx(600 * 1.05 * f.J_m_m, rel=1e-9)
     assert g.nodes[i][h].P_dyn_end_m == pytest.approx(150.0 - f.dH_m - 111.945, abs=1e-6)
-    assert f"M10.HYD.{study.results[0].scenario.id}.check_Vmin" in g.nodes[half][h].failed
+    # V_min of the shared criteria (C5) = 0.30 m/s: met at half flow, failed at a quarter
+    vmin = f"M10.HYD.{study.results[0].scenario.id}.check_Vmin"
+    quarter = next(k for k, f in enumerate(g.flows) if f.Q_l_s == pytest.approx(0.954, rel=REL))
+    assert vmin not in g.nodes[half][h].failed and vmin in g.nodes[quarter][h].failed
 
 
 @pytest.mark.parametrize("csv", ["valley", DEMO])
@@ -137,7 +140,7 @@ def test_every_node_is_the_engine(folders, csv):
             assert (n.P_min_m, n.P_max_bar) == pytest.approx((w.P_min_m, w.P_max_bar), abs=1e-9)
             assert set(n.failed) == {*r.failed, *w.failed}
             seen |= set(n.failed)
-    assert len(seen) >= 4  # the grid goes beyond the limits
+    assert len(seen) >= 3  # the grid goes beyond the limits (V_max 1.5 m/s of C5 not reached)
 
 
 def test_closures(study):

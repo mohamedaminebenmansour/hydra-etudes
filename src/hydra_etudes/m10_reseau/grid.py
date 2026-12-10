@@ -15,6 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from hydra_etudes import criteria
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau import hydraulics, water_hammer
 from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, to_bar
@@ -123,7 +124,8 @@ def flow_head(
     `water_hammer.run`, without their steps)."""
     cfg = cfg or load_config("network_outputs")["studio"]
     crit, hcfg = load_config("network_criteria"), load_config("hydraulics")
-    hyd, wcfg = crit["hydraulics"], crit["water_hammer"]
+    hyd = criteria.network_hydraulics(study.resolved.kind, crit["hydraulics"])  # role (C5)
+    wcfg = crit["water_hammer"]
     gamma = load_config("materials")["water"]["unit_weight_kn_m3"]
     res, surge, pipe = study.results[index], study.water_hammer[index], study.resolved.pipe
     scn, profile = res.scenario, study.profile

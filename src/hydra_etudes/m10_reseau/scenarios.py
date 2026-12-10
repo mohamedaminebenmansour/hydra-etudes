@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from hydra_etudes import criteria
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau import (
     equipment,
@@ -312,17 +313,18 @@ def run_profile(
         }))
         for p in resolved.envelopes for scenario in resolved.scenarios
     ]  # fmt: skip
+    hyd_cfg = criteria.network_hydraulics(resolved.kind)  # shared criteria of the pipe role (C5)
     for pipe, scenario in cases:
         if pumped and scenario.Hs_m is None:  # pump stopped: static line at the level downstream
             scenario = scenario.model_copy(update={"static_downstream": True})
-        res, s = hydraulics.run(profile, pipe, scenario)
+        res, s = hydraulics.run(profile, pipe, scenario, cfg=hyd_cfg)
         results.append(res)
         steps += s
         wh, s = water_hammer.run(
             profile, pipe, res,
             closure_time_s=closure.value if closure else None,
             closure_note=closure.text if closure else "", upstream_open=upstream_open,
-            kind=resolved.kind,
+            kind=resolved.kind, hyd_cfg=hyd_cfg,
         )  # fmt: skip
         surges.append(wh)
         steps += s

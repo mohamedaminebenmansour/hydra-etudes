@@ -22,12 +22,12 @@ hydraulics:
   colebrook: {k: -2.0, b: 3.7, c: 2.51, tolerance: 1.0e-12, max_iterations: 100}
   # f = 64/Re below re_max; between re_max and re_turbulent: transition, remark
   laminar: {f_re: 64.0, re_max: 2000.0, re_turbulent: 4000.0}
-  singular_pct: 5.0                # DEMO – to confirm: singular losses, % of the linear losses, spread along the pipe
-  velocity_min_m_s: 0.4            # DEMO – to confirm
-  velocity_max_m_s: 1.2            # DEMO – to confirm
-  pressure_min_air_m: 2.0          # DEMO – to confirm: dynamic pressure everywhere (no sub-atmospheric high point)
-  pressure_min_service_m: 10.0     # DEMO – to confirm: dynamic pressure at the delivery points (standpipe)
-  pressure_min_open_m: 2.0         # DEMO – to confirm: delivery into an open structure (BC, tank), not a standpipe
+  singular_pct: !ref project_criteria:minor_losses.distribution_pct   # DEMO (shared criteria, C5); refoulement / adduction: own value by kind
+  velocity_min_m_s: !ref project_criteria:velocity.distribution.min_m_s   # DEMO (shared criteria, C5); by kind in scenarios
+  velocity_max_m_s: !ref project_criteria:velocity.distribution.max_m_s   # DEMO (shared criteria, C5)
+  pressure_min_air_m: !ref project_criteria:pressure.air_min_m   # DEMO (C5): dynamic pressure everywhere (no sub-atmospheric high point)
+  pressure_min_service_m: !ref project_criteria:pressure.service_min_m   # DEMO (C5): dynamic pressure at the delivery points (standpipe)
+  pressure_min_open_m: !ref project_criteria:pressure.open_min_m   # DEMO (C5): delivery into an open structure (BC, tank), not a standpipe
   static_margin_pct: 0.0           # DEMO – to confirm: P_stat <= PN (1 - margin); the surge is checked apart (spec §6)
   bc_water_above_ground_m: 1.5     # DEMO – to confirm: water level of a proposed break-pressure tank (BC)
   epanet:

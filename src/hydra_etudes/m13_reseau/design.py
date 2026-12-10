@@ -1004,7 +1004,8 @@ def _m10_configs(rules: Mapping[str, float], c: Mapping[str, Any], n: float, gam
     Hazen-Williams exponent of the calculation."""
     da = c["design_auto"]
     hyd = dict(load_config("network_criteria")["hydraulics"])
-    hyd |= {"head_loss_method": da["m10_head_loss_method"], "singular_pct": da["m10_singular_pct"],
+    s_pct = float(rules.get("minor_loss_pct", c["design"]["minor_loss_pct"]))  # same as EPANET (C5)
+    hyd |= {"head_loss_method": da["m10_head_loss_method"], "singular_pct": s_pct,
             "velocity_min_m_s": 0.0, "velocity_max_m_s": rules["v_max_m_s"],
             "pressure_min_service_m": rules["p_min_kpa"] / gamma}  # fmt: skip
     hc = dict(load_config("hydraulics"))

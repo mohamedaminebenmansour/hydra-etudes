@@ -490,6 +490,47 @@ def build(project: m.Project, case: str, opts: CalcOptions,
 
 
 # --------------------------------------------------------------------------- #
+# Minor losses (shared criteria, C5)
+# --------------------------------------------------------------------------- #
+
+
+def minor_loss_pct(project: m.Project, cfg: Mapping[str, Any] | None = None) -> float:
+    """s [%] of the project rules; a project saved before C5 takes config design.minor_loss_pct."""
+    c = _cfg(cfg)
+    return float((project.rules or {}).get("minor_loss_pct", c["design"]["minor_loss_pct"]))
+
+
+def minor_loss_factor(s: float, n: float) -> float:
+    """C_eq / C = (1 + s / 100)^(-1 / n), s in %: J(C_eq) = (1 + s / 100) J(C) for J ~ C^-n."""
+    if s < 0:
+        raise ValueError(f"Pertes singulières négatives : {s:g} %")
+    return (1.0 + s / 100.0) ** (-1.0 / n)
+
+
+def _minor_losses(project: m.Project, wn: Any, opts: CalcOptions, c: Mapping[str, Any], case: str,
+                  n_epa: float) -> tuple[list[CalcStep], list[Alert]]:  # fmt: skip
+    """Lower the C of every pipe of the EPANET model by the minor-loss factor (H-W only)."""
+    s_pct = minor_loss_pct(project, c)
+    if s_pct == 0.0:
+        return [], []
+    if opts.headloss != "H-W":
+        return [], [Alert(code="minor_losses", severity="warning",
+                          message=f"Pertes singulières ({s_pct:g} %) non appliquées : formule "
+                                  f"{opts.headloss} (seulement Hazen-Williams)")]  # fmt: skip
+    st = step(
+        f"{PREFIX}.{case}.MINOR", "Pertes singulières : facteur sur le C de Hazen-Williams",
+        "f = (1 + s / 100)^(-1 / n)", {"s": s_pct, "n": n_epa}, minor_loss_factor, "-",
+        "project_criteria.yaml minor_losses.distribution_pct ; projet rules.minor_loss_pct",
+        section=SECTION,
+        note="C_eq = f * C : même perte de charge que (1 + s/100) fois la perte linéaire.",
+    )  # fmt: skip
+    for p in project.pipes.values():
+        link = wn.get_link(p.name)
+        link.roughness = float(link.roughness) * float(st.value)
+    return [st], []
+
+
+# --------------------------------------------------------------------------- #
 # Hazen-Williams exponent other than EPANET's: equivalent C
 # --------------------------------------------------------------------------- #
 
@@ -509,6 +550,7 @@ def _equivalent_c(project: m.Project, wn: Any, results: Any, opts: CalcOptions, 
     q0 = float(c["calc"]["equivalent_c"]["flow_zero_m3_s"])
     flow = results.link["flowrate"].iloc[0]
     grad = results.link["headloss"].iloc[0]
+    s_pct = minor_loss_pct(project, c)
     new: dict[str, float] = {}
     steps: list[CalcStep] = []
     for p in project.pipes.values():
@@ -517,7 +559,7 @@ def _equivalent_c(project: m.Project, wn: Any, results: Any, opts: CalcOptions, 
             continue
         d = float(p.di_m.value)  # type: ignore[arg-type]
         c0 = float(p.hw_c.value)  # type: ignore[arg-type]
-        j_hw = gradient_hazen_williams(q, c0, d, hw)
+        j_hw = gradient_hazen_williams(q, c0, d, hw) * (1.0 + s_pct / 100.0)
         s = step(
             f"{PREFIX}.{case}.C_EQ.{p.name}",
             f"C équivalent de la conduite {p.name} (exposant {opts.hw_exponent:g} dans EPANET, "
@@ -528,7 +570,8 @@ def _equivalent_c(project: m.Project, wn: Any, results: Any, opts: CalcOptions, 
             lambda C_k, J_EPANET, J_HW, n_EPANET: C_k * (J_EPANET / J_HW) ** (1.0 / n_EPANET),
             "-", "network_design.calc.hw_exponent ; m10_reseau.hydraulics.gradient_hazen_williams",
             section=SECTION,
-            note=f"J_HW = k Q^n / (C^n D^n_d) avec C = {c0:g}, D = {d:g} m, Q = {q:.6g} m3/s.",
+            note=f"J_HW = (1 + s/100) k Q^n / (C^n D^n_d) avec C = {c0:g}, D = {d:g} m, "
+            f"Q = {q:.6g} m3/s, s = {s_pct:g} %.",
         )  # fmt: skip
         new[p.name] = float(s.value)
         steps.append(s)
@@ -572,7 +615,7 @@ def _run(wn: Any, opts: CalcOptions, cc: Mapping[str, Any]) -> tuple[Any, list[A
     return results, alerts, n, ""
 
 
-def _tree_nodes(project: m.Project, dem: Mapping[str, float]) -> tuple[
+def _tree_nodes(project: m.Project, dem: Mapping[str, float], c_factor: float = 1.0) -> tuple[
         list[m11_net.Node], list[m11_net.Pipe], str] | None:  # fmt: skip
     """The project as an M11 tree (one fixed head, junctions, open pipes), else None."""
     supplies = [n for n in project.nodes.values() if n.kind in ("reservoir", "source")]
@@ -590,7 +633,7 @@ def _tree_nodes(project: m.Project, dem: Mapping[str, float]) -> tuple[
     pipes = [m11_net.Pipe(id=p.name, from_node=project.nodes[p.from_node].name,
                           to_node=project.nodes[p.to_node].name, length_m=p.length_m,
                           diam_int_m=float(p.di_m.value),  # type: ignore[arg-type]
-                          hw_c=float(p.hw_c.value))  # type: ignore[arg-type]
+                          hw_c=float(p.hw_c.value) * c_factor)  # type: ignore[arg-type]
              for p in project.pipes.values()]  # fmt: skip
     try:
         m11_net.orient(nodes, pipes, sup.name)
@@ -617,6 +660,9 @@ def run_case(project: m.Project, case: str, opts: CalcOptions | None = None,
     except NetworkFileError as exc:
         alerts = [Alert(code="export", severity="failure", message=msg) for msg in exc.args[0]]
         return _invalid(case, opts, alerts, "modèle EPANET impossible", [])
+    ml_steps, ml_alerts = _minor_losses(project, wn, opts, c, case, n_epa)
+    steps += ml_steps
+    alerts += ml_alerts
     eq_c = opts.headloss == "H-W" and not math.isclose(opts.hw_exponent, n_epa)
     if eq_c and case == "extended":
         eq_c = False
@@ -673,7 +719,8 @@ def run_case(project: m.Project, case: str, opts: CalcOptions | None = None,
     if case in STEADY and opts.headloss == "H-W" and opts.demand_model == "DDA" and not opts.leakage:
         dem = {nid: wn.get_node(project.nodes[nid].name).demand_timeseries_list[0].base_value
                for nid, n in project.nodes.items() if n.kind in io_inp.JUNCTION_KINDS}  # fmt: skip
-        tree = _tree_nodes(project, dem)
+        tree = _tree_nodes(project, dem, minor_loss_factor(minor_loss_pct(project, c),
+                                                           opts.hw_exponent))
         if tree is not None:
             nodes, pipes, sup = tree
             hw = m11_prj.hazen_williams(aep, opts.hw_exponent)

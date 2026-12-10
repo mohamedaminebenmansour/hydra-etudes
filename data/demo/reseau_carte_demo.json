@@ -12,7 +12,8 @@
   "p_min_kpa": 100.0,
   "p_max_kpa": 600.0,
   "pn_margin_kpa": 0.0,
-  "iteration_limit": 20
+  "iteration_limit": 20,
+  "minor_loss_pct": 5.0
  },
  "nodes": {
   "node-1": {

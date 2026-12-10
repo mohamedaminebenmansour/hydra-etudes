@@ -74,8 +74,8 @@ water_depth_m: 3.55            # DEMO: water depth Hw (demo tank D = 6.00 m, ref
 g_m_s2: 9.81                   # gravity for hydraulics
 kinematic_viscosity_m2_s: 1.01e-6   # water at 20 °C
 head_loss_method: darcy        # darcy (Swamee-Jain f) | hazen_williams
-velocity_min_m_s: 0.5          # DEMO
-velocity_max_m_s: 1.5          # DEMO
+velocity_min_m_s: !ref project_criteria:velocity.tank_pipework.min_m_s   # DEMO (shared criteria, C5)
+velocity_max_m_s: !ref project_criteria:velocity.tank_pipework.max_m_s   # DEMO (shared criteria, C5)
 velocity_check_roles: [inlet, outlet]   # overflow / drain are gravity pipes: not checked
 drain_hours: 2.0               # DEMO: empty the tank in N hours
 swamee_jain: {a: 0.25, b: 3.7, c: 5.74, d: 0.9}
@@ -99,8 +99,8 @@ materials:
               {dn_mm: 800, d_int_m: 0.800}, {dn_mm: 900, d_int_m: 0.900},
               {dn_mm: 1000, d_int_m: 1.000}]
   pehd:                        # PE100 PN10 (SDR17). DEMO internal diameters
-    roughness_m: 7.0e-6
-    hazen_williams_c: 150
+    roughness_m: !ref pipes:materials.PE100.roughness_m          # one roughness per material (C5)
+    hazen_williams_c: !ref pipes:materials.PE100.hazen_williams_c
     dn_list: [{dn_mm: 63, d_int_m: 0.0554}, {dn_mm: 75, d_int_m: 0.0660},
               {dn_mm: 90, d_int_m: 0.0792}, {dn_mm: 110, d_int_m: 0.0968},
               {dn_mm: 125, d_int_m: 0.1102}, {dn_mm: 160, d_int_m: 0.1410},

@@ -1,0 +1,41 @@
+# =====================================================================
+# project_criteria.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# ONE set of design criteria shared by every module (review C5, 2026-12-10): M1 (tank pipework),
+# M10 (pipe on its profile), M11 (drinking-water study), M13 (network from the map).
+# The module files point here with the YAML tag `!ref project_criteria:<key>` (config.py), so a
+# value is typed once. A project may still override a value in its own file (M13 project
+# `rules`, M11 project.yaml design_rules): that copy is the project's decision.
+# Pipe roughness and Hazen-Williams C: one source per material, config/pipes.yaml `materials`.
+# Units: m/s, m of water (pressure head), % of the linear head losses.
+# =====================================================================
+meta:
+  status: DEMO
+
+# Velocity at the design flow, per pipe role [m/s].
+velocity:
+  distribution:                  # village network and its branches (M10 kind distribution, M11, M13)
+    min_m_s: 0.30                # DEMO – to confirm: low flow tolerated at branch ends
+    max_m_s: 1.50                # DEMO – to confirm
+  adduction:                     # gravity main between structures (M10 kind adduction)
+    min_m_s: 0.50                # DEMO – to confirm
+    max_m_s: 1.50                # DEMO – to confirm
+  refoulement:                   # rising main from a pump (M10 kind refoulement)
+    min_m_s: 0.50                # DEMO – to confirm
+    max_m_s: 1.50                # DEMO – to confirm
+  tank_pipework:                 # inlet / outlet of the tank (M1)
+    min_m_s: 0.50                # DEMO – to confirm
+    max_m_s: 1.50                # DEMO – to confirm
+
+# Pressure head limits [m of water above the pipe axis]. M13 works in kPa: converted with the unit
+# weight of water of materials.yaml (`!ref ...|kPa`).
+pressure:
+  service_min_m: 10.0            # DEMO – to confirm: dynamic pressure at a delivery point (standpipe) at peak hour
+  open_min_m: 2.0                # DEMO – to confirm: delivery into an open structure (BC, tank)
+  air_min_m: 2.0                 # DEMO – to confirm: dynamic pressure everywhere (no sub-atmospheric high point)
+  static_max_m: 60.0             # DEMO – to confirm: highest static pressure in a distribution network
+
+# Minor (singular) head losses, % of the linear head losses, spread along the pipe.
+minor_losses:
+  distribution_pct: 5.0          # DEMO – to confirm: networks (M10 distribution, M13 EPANET runs)
+  adduction_pct: 5.0             # DEMO – to confirm: gravity mains
+  refoulement_pct: 5.0           # DEMO – to confirm: rising mains (M10, M11 HMT)

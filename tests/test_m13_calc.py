@@ -63,6 +63,10 @@ def pumped_tank() -> m.Project:
     return p
 
 
+# minor losses of the shared criteria (C5): EPANET C lowered so that J = (1 + s/100) J_HW
+K = 1.0 + calc.minor_loss_pct(single_pipe()) / 100.0
+
+
 @pytest.fixture(scope="module")
 def pipe_peak():
     return calc.run_case(single_pipe(), "peak")
@@ -77,15 +81,17 @@ def test_single_pipe_hazen_williams_hand_value(pipe_peak):
     r, steps = pipe_peak
     assert r.valid and r.trials_max is not None and r.trials_max <= 40
     assert r.options.hw_exponent == 1.852 and r.equivalent_c_passes == 0
-    assert r.links["P1"].headloss_m == pytest.approx(6.11, rel=REL)
-    assert r.nodes["N2"].head_m == pytest.approx(100.0 - 6.11, rel=REL)
-    assert r.nodes["N2"].pressure_m == pytest.approx(43.89, rel=REL)
+    assert K == pytest.approx(1.05)  # DEMO 5 %
+    assert r.links["P1"].headloss_m == pytest.approx(6.11 * K, rel=REL)
+    assert r.nodes["N2"].head_m == pytest.approx(100.0 - 6.11 * K, rel=REL)
+    assert r.nodes["N2"].pressure_m == pytest.approx(50.0 - 6.11 * K, rel=REL)
     assert r.links["P1"].flow_m3_s == pytest.approx(0.005, rel=1e-4)
     assert r.links["P1"].velocity_m_s == pytest.approx(0.637, rel=REL)
     ids = {s.id for s in steps}
     for sid in ("M13.CALC.peak.H.N2", "M13.CALC.peak.P.N2", "M13.CALC.peak.Q.P1",
                 "M13.CALC.peak.V.P1", "M13.CALC.peak.DH.P1", "M13.CALC.peak.CONV",
-                "M13.CALC.peak.P_NEG", "M13.CALC.peak.ARBRE"):  # fmt: skip
+                "M13.CALC.peak.P_NEG", "M13.CALC.peak.ARBRE",
+                "M13.CALC.peak.MINOR"):  # fmt: skip
         assert sid in ids, sid
     assert r.tree_check is not None and r.tree_check.ok  # M11 tree solver cross-check
 
@@ -93,7 +99,7 @@ def test_single_pipe_hazen_williams_hand_value(pipe_peak):
 def test_exponent_185_equivalent_c_matches_m11_formula():
     r, steps = calc.run_case(single_pipe(), "peak", calc.options(hw_exponent="legacy"))
     assert r.valid and r.options.hw_exponent == 1.85 and r.equivalent_c_passes >= 1
-    assert r.links["P1"].headloss_m == pytest.approx(6.23, rel=REL)
+    assert r.links["P1"].headloss_m == pytest.approx(6.23 * K, rel=REL)
     assert r.tree_check.max_diff_m < 1e-3  # same formula as the M11 solver (exponent 1.85)
     c_eq = next(s for s in steps if s.id == "M13.CALC.peak.C_EQ.P1")
     assert c_eq.value < 120.0  # 1.85 gives more loss than EPANET's 1.852 at Q < 1 m3/s
@@ -111,7 +117,7 @@ def test_static_vs_dynamic(pipe_peak):
     assert static.valid
     # static = 0.01 x peak demand (config demand.cases): loss x 0.01^1.852, pressure ~ 50 m
     assert static.nodes["N2"].demand_m3_s == pytest.approx(0.01 * 0.005, rel=REL)
-    assert static.links["P1"].headloss_m == pytest.approx(6.11 * 0.01**1.852, rel=0.02)
+    assert static.links["P1"].headloss_m == pytest.approx(6.11 * K * 0.01**1.852, rel=0.02)
     assert static.nodes["N2"].pressure_m > peak.nodes["N2"].pressure_m
     assert static.nodes["N2"].pressure_m == pytest.approx(50.0, abs=0.01)
     assert any(s.id.startswith("M13.DEM.static.") for s in steps)
@@ -162,9 +168,10 @@ def test_extended_24h_with_tank_and_pump():
 def test_negative_pressure_flagged_with_node_and_value():
     assert pains.negative_pressure_flagged() is None
     r, steps = calc.run_case(pains.valve_network(), "peak")
-    assert r.valid and r.nodes["N3"].pressure_m == pytest.approx(-9.1, abs=0.2)
+    assert r.valid and r.nodes["N3"].pressure_m == pytest.approx(115 - 14.1 * K - 110, abs=0.2)
     (a,) = r.alerts_of("negative_pressure")
-    assert a.objects == ["N3"] and "-9.15 m" in a.message and "Pression négative" in a.message
+    assert a.objects == ["N3"] and f"{r.nodes['N3'].pressure_m:.2f} m" in a.message
+    assert "Pression négative" in a.message
     chk = next(s for s in steps if s.id == "M13.CALC.peak.P_NEG")
     assert chk.check is not None and not chk.check.ok and "N3" in chk.note
 
@@ -177,7 +184,8 @@ def test_non_convergence_reported_and_invalid():
     msg = r.alerts_of("non_convergence")[0].message
     assert "2 itérations (limite 1)" in msg and "variation relative des débits" in msg
     calc_steps = [s for s in steps if s.id.startswith("M13.CALC.")]  # the rest: case demands
-    assert [s.id for s in calc_steps] == ["M13.CALC.peak.CONV"] and not calc_steps[0].check.ok
+    assert [s.id for s in calc_steps] == ["M13.CALC.peak.MINOR", "M13.CALC.peak.CONV"]
+    assert not calc_steps[-1].check.ok
     with pytest.raises(ValueError, match="invalide"):
         calc.result_colours(pains.loop_network(), r)
     assert "INVALIDE" in calc.summary(r)
