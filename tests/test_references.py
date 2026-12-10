@@ -18,7 +18,7 @@ PENDING_ITEMS = {
     ("ref_07_chaamba", "water_hammer", "protection_effect"),
 }
 # V7: emptied in step N7 (every ref_08 item has its adapter). No reference may be grey.
-PENDING_REFS: set[str] = set()  # V8: emptied in step R10 (every ref_09 item has its adapter)
+PENDING_REFS: set[str] = {"ref_10_profil_universel", "ref_10b_guattar_pl1"}  # V9: emptied in step P8 (adapters added in P1-P6)
 
 
 @pytest.fixture(scope="module")

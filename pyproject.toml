@@ -24,11 +24,13 @@ dependencies = [
     "uvicorn",
     "anthropic",
     "pypdf",
+    "scipy",  # V9 optimised line (linprog)
     "pyproj",  # DXF import: Carthage -> WGS 84, no network access
     "pyshp>=2.3,<3",  # M13 Shapefile (pure Python, step R2); 3.1 leaves the .dbf header open
 ]
 
 [project.optional-dependencies]
+ocr = ["pypdfium2", "pytesseract", "Pillow"]  # V9 PDF without text
 dev = ["pytest", "pytest-xdist", "ruff"]
 
 [tool.setuptools.packages.find]

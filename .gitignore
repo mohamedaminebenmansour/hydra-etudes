@@ -30,3 +30,7 @@ _pack_v8/
 -pack-v8/
 # DEM grids dropped by the user for the network elevations (m13_reseau.elevation, can be large)
 data/dem/
+
+_pack_v9/
+-pack-v9/
+tests/reference/ref_10b_guattar_pl1.yaml

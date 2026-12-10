@@ -41,7 +41,8 @@ OUTPUT_DIR = ROOT / "outputs" / "validation"
 
 GREEN, RED, ORANGE, GREY, INFO = "GREEN", "RED", "ORANGE", "GREY", "INFO"
 LABEL = {GREEN: "OK", RED: "FAIL", ORANGE: "INCONSISTENT", GREY: "NOT IMPLEMENTED", INFO: "INFO"}
-STATUSES = ("exact", "approx", "inconsistent", "info")
+# "shape" (ref_10): value format fixed, number not pinned; shown like "info"
+STATUSES = ("exact", "approx", "inconsistent", "info", "shape")
 SKIPPED = "SKIPPED – données privées absentes"
 _EPS = 1e-12
 
@@ -206,7 +207,7 @@ def compare(item: Item, computed: Any) -> Item:
     item.computed = computed
     if _is_number(computed) and _is_number(item.expected) and item.expected != 0:
         item.diff_pct = (computed - item.expected) / abs(item.expected) * 100.0
-    if item.status == "info":
+    if item.status in ("info", "shape"):
         item.result = INFO
         return item
     if item.status == "inconsistent":
@@ -268,7 +269,7 @@ def evaluate_block(block: Block, adapter: Adapter | None) -> list[Item]:
     except NotImplementedError:
         return items_out
     except Exception as exc:  # adapter bug: shown in the report, never silent
-        error_result = {"exact": RED, "approx": RED, "inconsistent": ORANGE, "info": INFO}
+        error_result = {"exact": RED, "approx": RED, "inconsistent": ORANGE, "info": INFO, "shape": INFO}
         for it in items:
             it.note = f"ADAPTER ERROR: {exc!r}" + (f" | {it.note}" if it.note else "")
             it.result = error_result[it.status]

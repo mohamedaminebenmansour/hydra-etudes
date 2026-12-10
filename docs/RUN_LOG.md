@@ -549,3 +549,12 @@ V7 FINISHED: N1-N10 GREEN.
 - Recomputed outside the engine (numpy / yaml / openpyxl, scratchpad): zone flow 1.24783 L/s, W 3912.60 m, G12 demand, total 4.84783 L/s, HW head loss P2 / P3 / P4 / P5 (+0.003 %, EPANET float32), velocities, PN of P2 (786 kPa -> PN 10), length / mass / excavation of the 4 DE classes, cost 180 875.51 TND (config prices and the 23 rows of annexes.xlsx): equal. Reading point: BF1 lies exactly on the zone Z1 edge and is counted inside (engine rule « un point sur un bord est dedans »).
 - Studio API on own port 8797 (stopped, nothing left listening): /api/carte/demo, /api/carte, /checks, /calc, /design (1.90 s), /outputs, /api/assistant/status, / all 200. Other python processes not touched.
 V8 FINISHED: R1-R10 GREEN.
+
+# RUN_LOG V9
+
+## PHASE 0 (2026-12-10)
+- Pack folder: -pack-v9 (gitignored with _pack_v9).
+- Tesseract: NOT FOUND (tesseract not on PATH, no C:\Program Files\Tesseract-OCR). Tests marked "ocr" skip with a reason.
+- data/real/guattar/PROFIL_ABD_FINAL.pdf: NOT PRESENT (only PL1_1.pdf, PL1_2.pdf). Private ref_10b tests skip with a reason.
+- validation.py: status "shape" accepted (shown like info) because ref_10 uses it.
+- ref_10 / ref_10b put in PENDING_REFS until P8.
