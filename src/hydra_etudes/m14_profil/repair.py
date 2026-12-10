@@ -12,7 +12,6 @@ disagree: a value in review is never corrected, the user decides. Every rule app
 from __future__ import annotations
 
 import itertools
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any

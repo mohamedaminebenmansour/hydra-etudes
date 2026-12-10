@@ -21,3 +21,37 @@ repair:
 # Sheets of one profile (spec_M14 §1)
 sheets:
   joint_tol_m: 0.015               # DEMO: the point repeated at the joint must be identical within this
+
+# DXF / DWG of a profile drawing (spec_M14 §1 rows 3-4)
+dxf:
+  # Row labels of the guitar table, matched on the letters only (accents, case, blanks, signs ignored)
+  row_labels:
+    number: ["^(NUMEROS?|N)(DES?|DU)?(PROFILS?|POINTS?)"]
+    tn: ["^ALTITUDES?(DU)?(TN|TERRAIN)", "^COTES?(DU)?TN"]
+    projet: ["^ALTITUDES?(DU)?PROJET", "^COTES?(DU)?PROJET"]
+    depth: ["^ECARTS?PROJET", "^PROFONDEURS?"]
+    pk: ["^ABSCISSES?"]
+    partial: ["^DISTANCES?PARTIELLES?"]
+  # Words of the equipment labels drawn above the table -> printed name of the equipment
+  equipment_words:
+    ventouse: Ventouse
+    vidange: Vidange
+    foncage: Fonçage
+    coude: Coude
+    raccordement: Raccordement
+    buse: Buse
+    gabion: Gabion
+  title_words: ["PROFIL EN LONG", "FEUILLE", "DU P", "REFOULEMENT", "DISTRIBUTION", "ADDUCTION", "PEHD",
+                "PLAN DE COMPARAISON", "PN"]
+  min_rows: 2                      # row labels found before the drawing is taken for a profile drawing
+  row_tol_fraction: 0.5            # a text belongs to a row when |dy| <= this x the row spacing
+  table_x_tol_heights: 15          # labels closer than this many text heights in x are one table column
+  char_width_factor: 0.6           # DEMO: width of a character / text height, to place a text box
+  tick_merge_heights: 0.05         # ticks closer than this many text heights are the same tick
+
+dwg:
+  # External converter (a separate program, never linked): leave empty when not installed.
+  oda_file_converter: ""           # e.g. C:/Program Files/ODA/ODAFileConverter/ODAFileConverter.exe
+  dwg2dxf: ""                      # LibreDWG dwg2dxf, e.g. C:/tools/libredwg/dwg2dxf.exe
+  output_version: ACAD2018
+  timeout_s: 120

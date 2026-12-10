@@ -6,13 +6,10 @@ from pathlib import Path
 
 from hydra_etudes.m14_profil.model import ReadProfile
 from hydra_etudes.m14_profil.readers.base import ReadError
+from hydra_etudes.m14_profil.readers.dwg import read_dwg
+from hydra_etudes.m14_profil.readers.dxf_profile import read_dxf_profile
 from hydra_etudes.m14_profil.readers.pdf_text import read_pdf_text
 from hydra_etudes.m14_profil.readers.table import read_table
-
-NOT_YET = {
-    ".dxf": "La lecture d'un DXF de profil en long n'est pas encore disponible dans cette version.",
-    ".dwg": ("Exportez le DWG en DXF (AutoCAD : ENREGISTRER SOUS → DXF) ou en PDF avec PDFSHX = 1."),
-}
 
 
 def read_file(path: str | Path) -> list[ReadProfile]:
@@ -25,9 +22,11 @@ def read_file(path: str | Path) -> list[ReadProfile]:
         return read_table(path)
     if ext == ".pdf":
         return read_pdf_text(path)
-    if ext in NOT_YET:
-        raise ReadError(NOT_YET[ext])
+    if ext == ".dxf":
+        return read_dxf_profile(path)  # a plan DXF is refused with a French message (import-dxf)
+    if ext == ".dwg":
+        return read_dwg(path)
     raise ReadError(f"Format non pris en charge : {path.suffix} (PDF, DXF, DWG, CSV, XLSX).")
 
 
-__all__ = ["ReadError", "read_file", "read_pdf_text", "read_table"]
+__all__ = ["ReadError", "read_dwg", "read_dxf_profile", "read_file", "read_pdf_text", "read_table"]
