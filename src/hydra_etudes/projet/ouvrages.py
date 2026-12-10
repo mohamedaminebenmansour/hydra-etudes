@@ -120,8 +120,25 @@ def _nouveau(ctx: RunContext) -> RunSummary:
 def _conduite(ctx: RunContext) -> RunSummary:
     from hydra_etudes.m10_reseau.outputs import run_outputs
 
-    r = run_outputs(ctx.first_input([".csv"]), ctx.out_dir)
+    r = run_outputs(ctx.first_input([".csv"]), ctx.out_dir, override=pipe_override(ctx.ouvrage))
     return _summary(ctx, r.folder, r.files.values(), r.bundle.trace.steps)
+
+
+def pipe_override(o: Ouvrage) -> dict[str, Any]:
+    """Values typed on a pipe ouvrage (DE, PN, Q, H0, Hs, closure time) -> M10 override.
+
+    They win over the drawing and the DEMO defaults. The M10 origins are user / owner / plan /
+    demo: a value imported from a file counts as typed, a configuration default as DEMO.
+    """
+    from hydra_etudes.m10_reseau.scenarios import UNITS
+
+    m10 = load_config("network_scenarios")["origins"]
+    out: dict[str, Any] = {}
+    for key, v in o.data.items():
+        if key in UNITS:
+            origin = v.origin if v.origin in m10 else ("demo" if v.origin == "default" else "user")
+            out[key] = {"value": float(v.value), "origin": origin, "detail": v.source}
+    return out
 
 
 @register("profil_import")
