@@ -1,0 +1,680 @@
+# =====================================================================
+# scenarios.yaml — training scenarios of the « pack de scénarios » (docs/GUIDE_SCENARIOS.md).
+# Built by `python -m hydra_etudes scenarios` (src/hydra_etudes/scenarios/): every scenario becomes
+# a saved project (.hydra), is calculated, and ships its files to import.
+#
+# PROTOTYPE, NOT FOR CONSTRUCTION. Places are real Tunisian délégations, but EVERY VALUE BELOW IS
+# INVENTED (origin `demo`, « valeur DEMO – à confirmer avec le maître d'ouvrage »), chosen to look
+# like a rural / urban AEP study of the CRDA, SONEDE or DGGREE. Only `s13-chaamba` is a real public
+# study (JICA / DGGREE 2001, already in data/real/chaamba). Real data of the owner replace these
+# values later: change them here (or in the Studio) and rebuild.
+#
+# Schema (one entry per scenario):
+#   id, title, title_en, level (1 débutant / 2 intermédiaire / 3 avancé), maitre_ouvrage, mission,
+#   gouvernorat, delegation, epsg, profile (criteria profile), site {lon, lat},
+#   story / story_en (context), learn / learn_en (what the engineer learns),
+#   data: {<bloc>: {<clé>: value}}            project values (origin demo)
+#   ouvrages: [{id, kind, name, type?, values?, profile?, file_from?, patch?, files?}]
+#   imports: [{adapter, ...}]                  files read by the exchange adapters (also shipped)
+#   exercise: true                             the .hydra is a SOLUTION: the guide gives the values
+# Units: SI (m, kPa, L/s as in the forms). Coordinates are made from site lon/lat with pyproj.
+# =====================================================================
+format: hydra_scenarios/1
+source_label: "Scénario DEMO (pack de formation) – valeur fictive réaliste, à remplacer par les données réelles"
+
+scenarios:
+
+  # ------------------------------------------------------------------ 1. Château d'eau (M1-M9)
+  - id: s01-chateau-regueb
+    level: 1
+    title: "Château d'eau 150 m3 sur fût – Regueb (Sidi Bouzid)"
+    title_en: "150 m3 water tower on a shaft – Regueb (Sidi Bouzid)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    gouvernorat: "Sidi Bouzid"
+    delegation: "Regueb"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.786, lat: 34.857}
+    story: >-
+      Le CRDA de Sidi Bouzid alimente trois douars de Regueb (1 800 habitants) à partir d'un forage.
+      Il faut un château d'eau sur fût de 150 m3 pour garantir la pression au point haut du réseau.
+    story_en: >-
+      The CRDA of Sidi Bouzid supplies three villages of Regueb (1,800 people) from a borehole. A
+      150 m3 water tower on a shaft must keep the pressure at the highest user.
+    learn: ["l'étude complète d'un château d'eau (hydraulique, charges, structure, béton armé, fondation, plans, métré)",
+            "lire la note de calcul en 12 chapitres et la maquette 3D"]
+    learn_en: ["the full study of a water tower (hydraulics, loads, structure, RC, foundation, drawings, quantities)",
+               "read the 12-chapter calculation note and the 3D model"]
+    data:
+      besoins: {population: 1800, dotation_l_j: 80, horizon_annees: 20, taux_croissance: 1.5}
+    ouvrages:
+      - id: chateau
+        kind: chateau_eau
+        name: "Château d'eau 150 m3 sur fût"
+        values:
+          project_name: "Château Regueb 150 m3"
+          population: 1800
+          dotation_l_per_day: 80.0
+          tank_volume_m3: 150.0
+          tower_height_m: 18.0
+          ground_level_m: 312.0
+          critical_user_level_m: 318.0
+          support_type: shaft
+          soil_q_adm_kpa: 180.0
+          wind_q_kpa: 0.75
+          seismic_ag_g: 0.10
+          soil_class: B
+          n_columns: 6
+          columns_batter: 0.0
+          bracing_levels: 3
+          column_foundation: footings
+
+  # ------------------------------------------------------------------ 2-9. The 8 catalogue types
+  - id: s02-bache-bou-salem
+    level: 1
+    title: "Bâche de reprise 2 cuves – station de pompage de Bou Salem (Jendouba)"
+    title_en: "Two-cell pump sump (bâche de reprise) – Bou Salem pumping station (Jendouba)"
+    maitre_ouvrage: SONEDE
+    mission: APD
+    gouvernorat: "Jendouba"
+    delegation: "Bou Salem"
+    epsg: 22391
+    profile: sonede
+    site: {lon: 8.970, lat: 36.611}
+    story: >-
+      Un forage livre 20 L/s jour et nuit. Les pompes de reprise refoulent 30 L/s pendant 16 h hors
+      de la pointe STEG. La bâche doit tamponner la différence, en deux cuves pour le nettoyage.
+    story_en: >-
+      A borehole delivers 20 L/s day and night. The booster pumps send 30 L/s for 16 h outside the
+      STEG peak. The sump absorbs the difference, in two cells for cleaning.
+    learn: ["le bilan horaire entrée / sortie et le volume utile", "la submersion des crépines (HI 9.8)",
+            "la structure d'une cuve rectangulaire enterrée"]
+    learn_en: ["the hourly inflow / outflow balance and useful volume", "pump suction submergence (HI 9.8)",
+               "the structure of a buried rectangular tank"]
+    ouvrages:
+      - id: bache
+        kind: reservoir
+        type: bache_reprise
+        name: "Bâche de reprise SP Bou Salem"
+        values: {Q_in_l_s: 20.0, in_start_h: 0, in_hours: 24, Q_p_l_s: 30.0, p_start_h: 6,
+                 p_hours: 16, t_secu_min: 30.0, Hw_m: 3.5, ratio_LB: 1.5, n_cells: 2,
+                 buried_depth_m: 1.5, calcul_structure: true}
+
+  - id: s03-brise-charge-zaghouan
+    level: 1
+    title: "Brise-charge sur adduction gravitaire – Zriba (Zaghouan)"
+    title_en: "Break-pressure chamber on a gravity main – Zriba (Zaghouan)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    gouvernorat: "Zaghouan"
+    delegation: "Zriba"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 10.205, lat: 36.330}
+    story: >-
+      L'adduction descend d'une source à 230 m vers la plaine. Au point bas (radier 160 m) la
+      pression statique dépasse le PN des tuyaux : on casse la charge dans une chambre à l'air libre.
+    story_en: >-
+      The main runs down from a spring at 230 m. At the low point (floor 160 m) the static head is
+      above the pipe PN: the head is broken in an open chamber.
+    learn: ["volume, charge cassée, robinet à flotteur, trop-plein (Francis)", "un petit ouvrage calculé en 15 étapes"]
+    learn_en: ["volume, head broken, float valve, overflow weir (Francis)", "a small structure in 15 steps"]
+    ouvrages:
+      - id: bc
+        kind: reservoir
+        type: brise_charge
+        name: "Brise-charge BC1 Zriba"
+        values: {Q_l_s: 8.0, H_up_m: 230.0, z_radier_m: 160.0, t_r_s: 120.0, Hw_m: 1.2}
+
+  - id: s04-sol-circulaire-korba
+    level: 1
+    title: "Réservoir circulaire au sol 500 m3 – Korba (Nabeul)"
+    title_en: "500 m3 circular ground tank – Korba (Nabeul)"
+    maitre_ouvrage: SONEDE
+    mission: APD
+    gouvernorat: "Nabeul"
+    delegation: "Korba"
+    epsg: 22391
+    profile: sonede
+    site: {lon: 10.858, lat: 36.578}
+    story: >-
+      Extension du stockage de Korba sur une colline à l'ouest de la ville. Sol sableux du Cap Bon
+      (contrainte admissible 150 kPa, sans étude géotechnique : à confirmer).
+    story_en: >-
+      More storage for Korba on a hill west of the town. Sandy soil of Cap Bon (150 kPa allowable
+      bearing, no soil report yet: to confirm).
+    learn: ["un réservoir posé au sol : parois, coupole, radier, sismique de la cuve"]
+    learn_en: ["a ground tank: wall, dome, raft, tank seismic"]
+    ouvrages:
+      - id: reservoir
+        kind: reservoir
+        type: sol_circulaire
+        name: "Réservoir R2 Korba 500 m3"
+        values: {V_m3: 500.0, ag_g: 0.10, soil_class: C, q_adm_kpa: 150.0}
+
+  - id: s05-semi-enterre-medenine
+    level: 1
+    title: "Réservoir semi-enterré 50 m3 – Beni Khedache (Médenine)"
+    title_en: "50 m3 semi-buried tank – Beni Khedache (Médenine)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    gouvernorat: "Médenine"
+    delegation: "Beni Khedache"
+    epsg: 22392
+    profile: dggree
+    site: {lon: 10.193, lat: 33.252}
+    story: >-
+      Petit réservoir rural du type DGGREE (comme dans les études JICA du sud) : 50 m3 enterré
+      de 1,5 m, sol rocheux altéré, faible sismicité.
+    story_en: >-
+      Small rural DGGREE-type tank (like the JICA studies of the south): 50 m3, buried 1.5 m,
+      weathered rock, low seismicity.
+    learn: ["l'effet de l'enterrement (poussée des terres, sous-pression)", "comparer avec le réservoir au sol"]
+    learn_en: ["the effect of burial (earth pressure, uplift)", "compare with the ground tank"]
+    ouvrages:
+      - id: reservoir
+        kind: reservoir
+        type: semi_enterre
+        name: "Réservoir semi-enterré 50 m3"
+        values: {V_m3: 50.0, ag_g: 0.05, soil_class: B, q_adm_kpa: 250.0, buried_depth_m: 1.5}
+
+  - id: s06-chateau-fut-bargou
+    level: 2
+    title: "Château d'eau 200 m3 sur fût de 22 m – Bargou (Siliana)"
+    title_en: "200 m3 water tower on a 22 m shaft – Bargou (Siliana)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    gouvernorat: "Siliana"
+    delegation: "Bargou"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.585, lat: 36.090}
+    story: >-
+      Zone montagneuse, vent plus fort et sismicité un peu plus élevée que la moyenne tunisienne.
+      Le château doit dominer le village de 22 m.
+    story_en: >-
+      Hilly area, stronger wind and slightly higher seismicity than the Tunisian average. The tower
+      must stand 22 m above the village.
+    learn: ["un château haut : effet du vent et du séisme sur le fût et la fondation"]
+    learn_en: ["a tall tower: wind and seismic effects on the shaft and foundation"]
+    ouvrages:
+      - id: chateau
+        kind: reservoir
+        type: chateau_fut
+        name: "Château d'eau Bargou 200 m3"
+        values: {V_m3: 200.0, ag_g: 0.12, soil_class: B, q_adm_kpa: 200.0, tower_height_m: 22.0}
+
+  - id: s07-chateau-poteaux-sbiba
+    level: 2
+    title: "Château d'eau 75 m3 sur 6 poteaux – Sbiba (Kasserine)"
+    title_en: "75 m3 water tower on 6 columns – Sbiba (Kasserine)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    gouvernorat: "Kasserine"
+    delegation: "Sbiba"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.073, lat: 35.545}
+    story: >-
+      Château sur poteaux (moins cher qu'un fût pour un petit volume) pour un groupement rural de
+      900 habitants. Hauteur 12 m, sol ferme.
+    story_en: >-
+      Tower on columns (cheaper than a shaft for a small volume) for a rural group of 900 people.
+      12 m high, firm soil.
+    learn: ["le portique 3D (poteaux, ceintures), le flambement, les semelles et le soulèvement"]
+    learn_en: ["the 3D frame (columns, bracing rings), buckling, footings and uplift"]
+    ouvrages:
+      - id: chateau
+        kind: reservoir
+        type: chateau_poteaux
+        name: "Château d'eau Sbiba 75 m3"
+        values: {V_m3: 75.0, ag_g: 0.08, soil_class: B, q_adm_kpa: 250.0, tower_height_m: 12.0, n_columns: 6}
+
+  - id: s08-rect-sol-agareb
+    level: 2
+    title: "Réservoir rectangulaire au sol 2 × 250 m3 – Agareb (Sfax)"
+    title_en: "Rectangular ground tank 2 × 250 m3 – Agareb (Sfax)"
+    maitre_ouvrage: SONEDE
+    mission: APD
+    gouvernorat: "Sfax"
+    delegation: "Agareb"
+    epsg: 22392
+    profile: sonede
+    site: {lon: 10.523, lat: 34.742}
+    story: >-
+      Réservoir de 500 m3 en deux compartiments, posé sur un sol plat, enterré de 1 m.
+    story_en: >-
+      A 500 m3 tank in two compartments on flat ground, buried 1 m.
+    learn: ["les plaques (parois longues, courtes, cloison), la couverture et le radier calculés par éléments finis"]
+    learn_en: ["the plates (long, short walls, partition), roof and raft by finite elements"]
+    ouvrages:
+      - id: reservoir
+        kind: reservoir
+        type: rect_sol
+        name: "Réservoir rectangulaire Agareb"
+        values: {L_m: 14.0, B_m: 9.0, Hw_m: 4.0, n_cells: 2, buried_depth_m: 1.0}
+
+  - id: s09-rect-enterre-raoued
+    level: 3
+    title: "Réservoir rectangulaire enterré 1 000 m3, nappe haute – Raoued (Ariana)"
+    title_en: "1,000 m3 buried rectangular tank, high groundwater – Raoued (Ariana)"
+    maitre_ouvrage: SONEDE
+    mission: APD
+    gouvernorat: "Ariana"
+    delegation: "Raoued"
+    epsg: 22391
+    profile: sonede
+    site: {lon: 10.183, lat: 36.937}
+    story: >-
+      Réservoir urbain sous un espace vert, couvert de 0,60 m de terre. Près de la sebkha, la nappe
+      est à 3 m sous le terrain : vérifier le soulèvement de la cuve vide.
+    story_en: >-
+      Urban tank under a green space, 0.60 m of soil on the roof. Near the sebkha the groundwater
+      is 3 m below the ground: check the uplift of the empty tank.
+    learn: ["un cas difficile : poussée des terres sur toute la hauteur, nappe, soulèvement",
+            "lire une vérification en échec et la corriger"]
+    learn_en: ["a hard case: earth pressure on the full height, groundwater, uplift",
+               "read a failing check and fix it"]
+    ouvrages:
+      - id: reservoir
+        kind: reservoir
+        type: rect_enterre
+        name: "Réservoir enterré Raoued"
+        values: {L_m: 20.0, B_m: 12.0, Hw_m: 4.5, n_cells: 2, cover_m: 0.6, groundwater_depth_m: 3.0}
+
+  # ------------------------------------------------------------------ 10-11. Pipes (M10)
+  - id: s10-refoulement-gafsa
+    level: 2
+    title: "Conduite de refoulement PEHD DE160 PN16, 2,6 km – El Ksar (Gafsa)"
+    title_en: "PE rising main DE160 PN16, 2.6 km – El Ksar (Gafsa)"
+    maitre_ouvrage: SONEDE
+    mission: APD
+    gouvernorat: "Gafsa"
+    delegation: "El Ksar"
+    epsg: 22392
+    profile: sonede
+    site: {lon: 8.790, lat: 34.400}
+    story: >-
+      Le forage F3 (cote 330 m) refoule 18 L/s vers le réservoir de tête (cote 395 m) à 2,6 km.
+      Le profil en long est donné en CSV (comme un relevé Covadis exporté).
+    story_en: >-
+      Borehole F3 (level 330 m) pumps 18 L/s to the head tank (level 395 m) 2.6 km away. The long
+      profile is given as a CSV (like a Covadis export).
+    learn: ["un profil en long : pentes, ventouses, vidanges, pressions, coup de bélier à l'arrêt de la pompe"]
+    learn_en: ["a long profile: slopes, air valves, drains, pressures, water hammer at pump trip"]
+    ouvrages:
+      - id: refoulement
+        kind: conduite_profil
+        name: "Refoulement F3 – réservoir de tête"
+        values: {Q_l_s: 18.0, H0_m_ngt: 436.0}
+        profile:
+          name: "refoulement_F3_el_ksar"
+          title: "CONDUITE DE REFOULEMENT PEHD DE 160 PN 16"
+          kind: refoulement
+          from: "Forage F3"
+          to: "Réservoir de tête"
+          DE_mm: 160
+          PN_bar: 16
+          spacing_m: 40
+          depth_m: 1.10
+          seed: 10
+          control: [[0, 330.0], [420, 338.5], [900, 352.0], [1250, 349.0], [1700, 366.0],
+                    [2100, 381.0], [2400, 389.5], [2600, 395.0]]
+
+  - id: s11-gravitaire-beja
+    level: 1
+    title: "Conduite gravitaire PEHD DE110 PN10, 1,8 km – Testour (Béja)"
+    title_en: "PE gravity main DE110 PN10, 1.8 km – Testour (Béja)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    gouvernorat: "Béja"
+    delegation: "Testour"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.443, lat: 36.551}
+    story: >-
+      Du réservoir (plan d'eau 263 m) vers l'entrée du village (190 m) : 6 L/s en gravitaire.
+    story_en: "From the tank (water level 263 m) to the village entrance (190 m): 6 L/s by gravity."
+    learn: ["la ligne piézométrique, la pression maximale statique et le choix du PN"]
+    learn_en: ["the hydraulic grade line, maximum static pressure and the PN choice"]
+    ouvrages:
+      - id: conduite
+        kind: conduite_profil
+        name: "Adduction réservoir – village"
+        values: {Q_l_s: 6.0, H0_m_ngt: 263.0}
+        profile:
+          name: "adduction_testour"
+          title: "CONDUITE GRAVITAIRE PEHD DE 110 PN 10"
+          kind: distribution
+          from: "Réservoir R1"
+          to: "Entrée du village"
+          DE_mm: 110
+          PN_bar: 10
+          spacing_m: 30
+          depth_m: 1.00
+          seed: 11
+          control: [[0, 260.0], [300, 249.0], [650, 236.5], [800, 239.0], [1100, 221.0],
+                    [1450, 203.0], [1800, 190.0]]
+
+  # ------------------------------------------------------------------ 12. Network from EPANET
+  - id: s12-reseau-haffouz
+    level: 2
+    title: "Réseau de distribution d'un douar importé d'EPANET – Haffouz (Kairouan)"
+    title_en: "Village distribution network imported from EPANET – Haffouz (Kairouan)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    gouvernorat: "Kairouan"
+    delegation: "Haffouz"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.676, lat: 35.633}
+    story: >-
+      Le bureau d'études a déjà le réseau dans EPANET (fichier .inp). On l'importe pour le voir sur
+      la carte, le calculer avec les critères DGGREE et sortir plans et métré.
+    story_en: >-
+      The firm already has the network in EPANET (.inp). Import it to see it on the map, check it
+      with the DGGREE criteria and get drawings and quantities.
+    learn: ["importer un fichier .inp", "lire les pressions et vitesses de chaque nœud et tronçon"]
+    learn_en: ["import an .inp file", "read the pressure and velocity of every node and pipe"]
+    ouvrages: []
+    imports:
+      - adapter: reseau
+        file: "reseau_douar_haffouz.inp"
+        ouvrage_name: "Réseau du douar"
+        network:
+          reservoir: {id: R1, dx: 0, dy: 0, head: 268.0, elevation: 262.0}
+          nodes:   # id, dx [m], dy [m], z [m], demand [L/s]
+            - [N1, 150, -80, 246.0, 0.0]
+            - [N2, 380, -160, 236.0, 0.35]
+            - [N3, 560, -90, 231.0, 0.40]
+            - [N4, 720, -260, 228.0, 0.45]
+            - [N5, 420, -420, 230.0, 0.30]
+            - [N6, 250, -560, 233.0, 0.25]
+            - [N7, 870, -120, 224.0, 0.40]
+            - [N8, 1010, -330, 220.0, 0.50]
+            - [N9, 640, -520, 226.0, 0.35]
+            - [N10, 1150, -80, 219.0, 0.30]
+            - [N11, 900, -600, 222.0, 0.30]
+            - [N12, 1260, -420, 216.0, 0.40]
+          pipes:   # id, from, to, inner diameter [mm] (PEHD PN10)
+            - [P1, R1, N1, 141.0]
+            - [P2, N1, N2, 141.0]
+            - [P3, N2, N3, 96.8]
+            - [P4, N3, N4, 79.2]
+            - [P5, N2, N5, 79.2]
+            - [P6, N5, N6, 55.4]
+            - [P7, N3, N7, 96.8]
+            - [P8, N7, N8, 79.2]
+            - [P9, N4, N9, 55.4]
+            - [P10, N7, N10, 55.4]
+            - [P11, N9, N11, 55.4]
+            - [P12, N8, N12, 55.4]
+            - [P13, N4, N8, 55.4]
+
+  # ------------------------------------------------------------------ 13. Real public study
+  - id: s13-chaamba
+    level: 2
+    title: "Étude AEP Chaâmba (étude réelle publique JICA / DGGREE 2001)"
+    title_en: "Chaâmba rural water supply (real public JICA / DGGREE 2001 study)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    gouvernorat: "Kasserine"
+    delegation: "Kasserine Sud"
+    epsg: 22391
+    profile: dggree
+    real: true
+    story: >-
+      Une vraie étude publiée : besoins, réservoir, pompage, réseau ramifié, coup de bélier,
+      quantités. Hydra refait les calculs et compare 283 valeurs avec l'étude.
+    story_en: >-
+      A real published study: demand, tank, pumping, branched network, water hammer, quantities.
+      Hydra redoes the calculation and compares 283 values with the study.
+    learn: ["comparer Hydra à une étude réelle valeur par valeur (OK, APPROX, INCONSISTENT)"]
+    learn_en: ["compare Hydra with a real study value by value (OK, APPROX, INCONSISTENT)"]
+    ouvrages:
+      - {id: etude, kind: etude_aep, name: "AEP Chaâmba", files: [data/real/chaamba]}
+
+  # ------------------------------------------------------------------ 14. A whole AEP project
+  - id: s14-aep-ouled-ayar
+    level: 3
+    title: "Projet AEP complet du douar Ouled Ayar (Siliana) : bâche, refoulement, château, réseau"
+    title_en: "Whole water-supply project of Ouled Ayar village (Siliana): sump, rising main, tower, network"
+    maitre_ouvrage: CRDA
+    mission: APD
+    gouvernorat: "Siliana"
+    delegation: "Kesra"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.364, lat: 35.814}
+    story: >-
+      Un vrai dossier de bureau d'études : 4 200 habitants, forage F1 au pied de la colline,
+      bâche de reprise, refoulement 3 km vers un château sur poteaux de 150 m3, puis réseau du
+      douar. Le levé topographique du site du château et le BPU du marché sont fournis en fichiers.
+    story_en: >-
+      A real design-office file: 4,200 people, borehole F1 at the foot of the hill, a pump sump,
+      a 3 km rising main to a 150 m3 tower on columns, then the village network. The survey of the
+      tower site and the bill of prices are given as files.
+    learn: ["un projet à plusieurs ouvrages, du besoin au dossier APD (zip)",
+            "importer un levé (CSV), un BPU (Excel), un réseau SIG (GeoJSON) et des valeurs (Excel)"]
+    learn_en: ["a project with several structures, from demand to the APD file set (zip)",
+               "import a survey (CSV), a bill of prices (Excel), a GIS network (GeoJSON) and values (Excel)"]
+    data:
+      besoins: {population: 4200, dotation_l_j: 70, horizon_annees: 25, taux_croissance: 1.2,
+                besoin_cheptel_m3_j: 18.0, besoin_equipements_m3_j: 6.0, reserve_incendie_m3: 30.0,
+                heures_alimentation: 20, debut_alimentation_h: 4}
+    ouvrages:
+      - id: bache
+        kind: reservoir
+        type: bache_reprise
+        name: "Bâche de reprise au forage F1"
+        values: {Q_in_l_s: 5.5, in_start_h: 0, in_hours: 24, Q_p_l_s: 6.6, p_start_h: 4,
+                 p_hours: 20, t_secu_min: 30.0, Hw_m: 3.0, ratio_LB: 1.5, n_cells: 2,
+                 buried_depth_m: 1.0, calcul_structure: true}
+      - id: refoulement
+        kind: conduite_profil
+        name: "Refoulement bâche – château"
+        values: {Q_l_s: 6.6, H0_m_ngt: 648.0}
+        profile:
+          name: "refoulement_ouled_ayar"
+          title: "CONDUITE DE REFOULEMENT PEHD DE 125 PN 20"
+          kind: refoulement
+          from: "Bâche de reprise F1"
+          to: "Château d'eau"
+          DE_mm: 125
+          PN_bar: 20
+          spacing_m: 40
+          depth_m: 1.10
+          seed: 14
+          control: [[0, 515.0], [500, 531.0], [950, 548.0], [1300, 544.5], [1800, 569.0],
+                    [2300, 590.0], [2700, 603.0], [3050, 612.0]]
+      - id: chateau
+        kind: reservoir
+        type: chateau_poteaux
+        name: "Château d'eau 150 m3 sur poteaux"
+        values: {V_m3: 150.0, ag_g: 0.10, soil_class: B, q_adm_kpa: 220.0, tower_height_m: 15.0, n_columns: 6}
+    imports:
+      - adapter: reseau
+        file: "reseau_ouled_ayar.geojson"
+        ouvrage_name: "Réseau du douar Ouled Ayar"
+        network:
+          reservoir: {id: CH, dx: 0, dy: 0, head: 631.0, elevation: 627.0}
+          nodes:
+            - [A1, 120, -150, 604.0, 0.0]
+            - [A2, 260, -380, 592.0, 0.80]
+            - [A3, 520, -420, 586.0, 0.90]
+            - [A4, 180, -650, 588.0, 0.70]
+            - [A5, 700, -620, 579.0, 1.00]
+            - [A6, 430, -820, 581.0, 0.80]
+            - [A7, 920, -480, 576.0, 0.90]
+            - [A8, 980, -800, 572.0, 1.10]
+            - [A9, 640, -1050, 575.0, 0.70]
+            - [A10, 1180, -650, 572.0, 0.80]
+          pipes:
+            - [T1, CH, A1, 141.0]
+            - [T2, A1, A2, 141.0]
+            - [T3, A2, A3, 110.2]
+            - [T4, A2, A4, 79.2]
+            - [T5, A3, A5, 96.8]
+            - [T6, A4, A6, 66.0]
+            - [T7, A5, A7, 96.8]
+            - [T8, A5, A8, 79.2]
+            - [T9, A6, A9, 55.4]
+            - [T10, A7, A10, 79.2]
+            - [T11, A6, A5, 55.4]
+      - adapter: points_topo
+        file: "leve_site_chateau_ouled_ayar.csv"
+        survey: {dx0: -30, dy0: -30, nx: 13, ny: 13, step_m: 5.0, z0: 627.0, slope_x: 0.035,
+                 slope_y: -0.02, seed: 14}
+      - adapter: prix_xlsx
+        file: "bpu_marche_ouled_ayar.xlsx"
+        prices: {beton_arme: 690.0, acier_ha: 4.6, beton_proprete: 230.0, coffrage_plan: 34.0,
+                 coffrage_courbe: 52.0, fouilles: 16.0, remblai: 12.0, etancheite_toiture: 48.0,
+                 waterstop: 42.0}
+      - adapter: valeurs_xlsx
+        file: "valeurs_corrigees_ouled_ayar.xlsx"
+        changes: {"chateau.q_adm_kpa": 250.0, "data.besoins.population": 4350}
+
+  # ------------------------------------------------------------------ 15. New reservoir, variants
+  - id: s15-nouveau-reservoir-el-fahs
+    level: 3
+    title: "Nouveau réservoir : choix du type et variantes – El Fahs (Zaghouan)"
+    title_en: "New reservoir: choice of type and variants – El Fahs (Zaghouan)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    gouvernorat: "Zaghouan"
+    delegation: "El Fahs"
+    epsg: 22391
+    profile: dggree
+    slow: true
+    site: {lon: 9.906, lat: 36.374}
+    story: >-
+      Le maître d'ouvrage ne sait pas encore quel réservoir construire. Hydra calcule le besoin,
+      les niveaux, puis des centaines de variantes (fût, poteaux, sol) et classe par coût global.
+    story_en: >-
+      The client does not know yet which tank to build. Hydra computes the demand and levels, then
+      hundreds of variants (shaft, columns, ground) ranked by life-cycle cost.
+    learn: ["le choix du type de réservoir, les variantes, le front de Pareto, la sensibilité"]
+    learn_en: ["choosing the tank type, variants, Pareto front, sensitivity"]
+    ouvrages:
+      - id: reservoir
+        kind: nouveau_reservoir
+        name: "Réservoir El Fahs"
+        file_from: data/demo/nouveau_reservoir.yaml
+        file_name: reservoir_el_fahs.yaml
+        patch:
+          projet.nom: "Douars d'El Fahs (scénario DEMO)"
+          projet.gouvernorat: "Zaghouan"
+          projet.delegation: "El Fahs"
+          besoin.population: 1300
+          besoin.dotation_l_j: 90
+          site.cote_tn_m: 186.0
+          reseau.cote_point_critique_m: 192.0
+
+  # ------------------------------------------------------------------ 16. Long profile drawn in Excel (M14)
+  - id: s16-profil-excel-mateur
+    level: 2
+    title: "Importer un profil en long saisi dans Excel – Mateur (Bizerte)"
+    title_en: "Import a long profile typed in Excel – Mateur (Bizerte)"
+    maitre_ouvrage: CRDA
+    mission: EXE
+    gouvernorat: "Bizerte"
+    delegation: "Mateur"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.666, lat: 37.040}
+    story: >-
+      Le topographe a envoyé le profil en long dans un classeur Excel (PK, TN, projet). Hydra le lit,
+      contrôle profondeurs et pentes et propose une ligne optimisée.
+    story_en: >-
+      The surveyor sent the long profile as an Excel workbook (chainage, ground, pipe). Hydra reads
+      it, checks depths and slopes and proposes an optimised line.
+    learn: ["importer un profil (Excel / CSV / PDF / DXF) et lire le contrôle des profondeurs"]
+    learn_en: ["import a profile (Excel / CSV / PDF / DXF) and read the depth check"]
+    ouvrages:
+      - id: pl1
+        kind: profil_import
+        name: "PL1 Mateur"
+        profile:
+          name: "PL1_mateur"
+          format: xlsx
+          title: "CONDUITE DE DISTRIBUTION PEHD DE 90 PN 10"
+          kind: distribution
+          from: "Réservoir Mateur"
+          to: "Cité Ennour"
+          DE_mm: 90
+          PN_bar: 10
+          spacing_m: 25
+          depth_m: 1.00
+          seed: 16
+          control: [[0, 48.0], [200, 44.5], [420, 40.0], [600, 41.2], [850, 35.5], [1100, 31.0]]
+
+  # ------------------------------------------------------------------ Exercises (solutions)
+  - id: e01-semi-enterre-kebili
+    level: 1
+    exercise: true
+    title: "Exercice 1 – Réservoir semi-enterré 100 m3 – Souk Lahad (Kébili)"
+    title_en: "Exercise 1 – 100 m3 semi-buried tank – Souk Lahad (Kébili)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    gouvernorat: "Kébili"
+    delegation: "Souk Lahad"
+    epsg: 22392
+    profile: dggree
+    site: {lon: 8.877, lat: 33.979}
+    story: "Créer le projet à la main, ajouter le réservoir du catalogue et saisir 5 valeurs."
+    story_en: "Create the project by hand, add the catalogue tank and type 5 values."
+    learn: ["créer un projet de zéro", "saisir un formulaire, calculer, enregistrer"]
+    learn_en: ["create a project from scratch", "fill a form, calculate, save"]
+    ouvrages:
+      - id: reservoir
+        kind: reservoir
+        type: semi_enterre
+        name: "Réservoir Souk Lahad 100 m3"
+        values: {V_m3: 100.0, ag_g: 0.05, soil_class: C, q_adm_kpa: 150.0, buried_depth_m: 2.0}
+
+  - id: e02-brise-charge-nefza
+    level: 1
+    exercise: true
+    title: "Exercice 2 – Brise-charge – Nefza (Béja)"
+    title_en: "Exercise 2 – Break-pressure chamber – Nefza (Béja)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    gouvernorat: "Béja"
+    delegation: "Nefza"
+    epsg: 22391
+    profile: dggree
+    site: {lon: 9.083, lat: 36.976}
+    story: "Saisir les 5 valeurs du brise-charge, calculer, puis changer le débit et recalculer."
+    story_en: "Type the 5 values, calculate, then change the flow and calculate again."
+    learn: ["voir un calcul « à revoir » après un changement de valeur"]
+    learn_en: ["see a run marked « à revoir » after a value changes"]
+    ouvrages:
+      - id: bc
+        kind: reservoir
+        type: brise_charge
+        name: "Brise-charge Nefza"
+        values: {Q_l_s: 4.0, H_up_m: 310.0, z_radier_m: 205.0, t_r_s: 180.0, Hw_m: 1.0}
+
+  - id: e03-chateau-fut-ksibet
+    level: 2
+    exercise: true
+    title: "Exercice 3 – Château d'eau 300 m3 sur fût – Ksibet el Médiouni (Monastir)"
+    title_en: "Exercise 3 – 300 m3 water tower on a shaft – Ksibet el Médiouni (Monastir)"
+    maitre_ouvrage: SONEDE
+    mission: APD
+    gouvernorat: "Monastir"
+    delegation: "Ksibet el Médiouni"
+    epsg: 22391
+    profile: sonede
+    site: {lon: 10.840, lat: 35.685}
+    story: "Saisir le château, calculer, ouvrir la 3D, puis faire le dossier APD (zip)."
+    story_en: "Type the tower, calculate, open the 3D, then make the APD file set (zip)."
+    learn: ["aller de la saisie jusqu'au dossier APD"]
+    learn_en: ["go from data entry to the APD file set"]
+    ouvrages:
+      - id: chateau
+        kind: reservoir
+        type: chateau_fut
+        name: "Château d'eau Ksibet 300 m3"
+        values: {V_m3: 300.0, ag_g: 0.10, soil_class: C, q_adm_kpa: 160.0, tower_height_m: 20.0}

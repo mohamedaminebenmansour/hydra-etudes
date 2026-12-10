@@ -595,6 +595,9 @@ def main(argv: list[str] | None = None) -> int:
     from hydra_etudes.projet import cli as projet_cli
 
     projet_cli.add_parser(sub)
+    from hydra_etudes.scenarios import cli as scenarios_cli
+
+    scenarios_cli.add_parser(sub)
     args = parser.parse_args(argv)
     # A Windows console or a redirected output is often cp1252: a « ≤ » in a check title must
     # not stop the run after the files are written. Unencodable characters are replaced.
@@ -633,6 +636,8 @@ def main(argv: list[str] | None = None) -> int:
         return _reseau_carte(args.file, args.out)
     if args.command == "projet":
         return projet_cli.run(args)
+    if args.command == "scenarios":
+        return scenarios_cli.run(args)
     return 2  # pragma: no cover
 
 
