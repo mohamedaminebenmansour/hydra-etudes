@@ -1100,6 +1100,15 @@ button.badge-button:hover { text-decoration: underline; }
 tr.changed td { background: var(--accent-soft); }
 tr.sev-failure td:first-child { border-left: 4px solid var(--error); }
 
+/* Cuve rectangulaire 3D (reservoir plan R4-R5) */
+.tank-tools { flex-wrap: wrap; gap: 8px; align-items: center; }
+.tank-layers { display: flex; flex-wrap: wrap; gap: 4px 12px; border: 0; padding: 0; margin: 0; }
+.tank-layers legend { float: left; margin-right: 8px; font-weight: 600; }
+.tank-track { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+.tank-track p { margin: 0; flex-basis: 100%; }
+.tank-sources, .tank-checks { padding-left: 1.2em; }
+.tank-checks li.error { color: var(--error, #b00020); }
+.tank-layers input[type="checkbox"] { width: auto; height: auto; min-height: 0; margin: 0 4px 0 0; }
 /* Profil en long (spec_M14 §3, §7): import, review of the reading, depth chart */
 .pl-body > section, .pl-body > .pl-two, .pl-body > .rc-kpis { margin-bottom: var(--s2); }
 .pl-drop { border: 2px dashed var(--line); text-align: center; margin-bottom: var(--s2); }

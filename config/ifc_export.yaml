@@ -1,0 +1,57 @@
+# =====================================================================
+# ifc_export.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# IFC4 export of a tank scene (reservoir plan R7, ifcopenshell, owner-approved 2026-12-10).
+# The IFC is written from the scene parts only (sizes from the calculation); every element
+# carries the step ids of its sizes in the property set Hydra_Calcul. SI units (m).
+# =====================================================================
+meta:
+  status: DEMO
+
+schema: IFC4
+project: "Hydra – maquette de réservoir (PROTOTYPE, NOT FOR CONSTRUCTION)"
+site: "Site (non géoréférencé)"
+building: "Réservoir"
+storey: "Niveau radier"
+pset: Hydra_Calcul
+skip_groups: [water, ground]   # water volume and ground line stay in the Studio view only
+
+# First rule whose id prefix matches the part id gives its IFC class (and predefined type).
+classes:
+  - {prefix: raft, ifc: IfcSlab, type: BASESLAB}
+  - {prefix: chamber_floor, ifc: IfcSlab, type: BASESLAB}
+  - {prefix: roof, ifc: IfcSlab, type: ROOF}
+  - {prefix: wall_, ifc: IfcWall, type: SOLIDWALL}
+  - {prefix: partition, ifc: IfcWall, type: SOLIDWALL}
+  - {prefix: chamber_wall, ifc: IfcWall, type: SOLIDWALL}
+  - {prefix: bars_, ifc: IfcReinforcingBar, type: MAIN}
+  - {prefix: pipe_, ifc: IfcPipeSegment, type: RIGIDSEGMENT}
+  - {prefix: riser_, ifc: IfcPipeSegment, type: RIGIDSEGMENT}
+  - {prefix: fit_, contains: isolation_valve, ifc: IfcValve, type: ISOLATING}
+  - {prefix: fit_, contains: check_valve, ifc: IfcValve, type: CHECK}
+  - {prefix: fit_, contains: flow_meter, ifc: IfcFlowMeter, type: WATERMETER}
+  - {prefix: fit_, ifc: IfcPipeFitting, type: CONNECTION}
+  - {prefix: strainer_, ifc: IfcFilter, type: STRAINER}
+  - {prefix: funnel_, ifc: IfcPipeFitting, type: ENTRY}
+  - {prefix: sump_, ifc: IfcBuildingElementProxy, type: USERDEFINED}
+  - {prefix: hatch_, ifc: IfcDoor, type: TRAPDOOR}
+  - {prefix: ladder_, ifc: IfcMember, type: STRINGER}
+  - {prefix: rungs_, ifc: IfcMember, type: MEMBER}
+  - {prefix: vent_, ifc: IfcAirTerminal, type: GRILLE}
+  - {prefix: guard_rail, ifc: IfcRailing, type: GUARDRAIL}
+  - {prefix: lean_, ifc: IfcFooting, type: USERDEFINED}
+  - {prefix: drain_, ifc: IfcBuildingElementProxy, type: USERDEFINED}
+  - {prefix: "", ifc: IfcBuildingElementProxy, type: USERDEFINED}
+
+# Scene material key -> IFC material name.
+materials:
+  concrete: "Béton armé (rc_design.yaml)"
+  roof: "Béton armé (rc_design.yaml)"
+  chamber: "Béton armé (rc_design.yaml)"
+  steel: "Acier HA (rc_design.yaml)"
+  steel_light: "Acier galvanisé"
+  pipe: "Fonte ductile (valve_chamber.yaml)"
+  valve: "Fonte ductile (valve_chamber.yaml)"
+  fitting: "Fonte ductile (valve_chamber.yaml)"
+  water_dark: "Béton armé (rc_design.yaml)"
+  lean: "Gros béton (béton maigre)"
+  gravel: "Gravier drainant"

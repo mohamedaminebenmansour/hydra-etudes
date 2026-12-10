@@ -166,7 +166,9 @@ def test_ground_tank_passes_without_backfill_or_uplift(ground):
     assert ground.converged and t.failed_checks() == []
     assert "M5.WALL.EARTH.none" in t and "M6.UPLIFT.none" in t  # groundwater 1 m < raft 0.3 m
     assert ground.foundation.uplift_fs is None
-    assert t.get("M3.PER.K").value == GT["lateral_stiffness_kn_m"]
+    # R6: EC8-4 A.3.2 impulsive stiffness replaces the old rigid 1e9 kN/m
+    assert t.get("M3.PER.K").value == pytest.approx(t.get("M12.EC8.K_eq").value, rel=1e-9)
+    assert t.get("M3.PER.K").value < GT["lateral_stiffness_kn_m"]
 
 
 def test_uplift_drives_the_raft_thickness():

@@ -23,6 +23,9 @@ async function request(path, options) {
   return data;
 }
 
+/** Rectangular tank demo of the reservoir plan (R4-R5): study, 3D scene and steps. */
+export const getCuveRect = () => request("/api/cuve-rect/demo");
+
 /** Form: demo values, labels and choices. */
 export const getForm = () => request("/api/form");
 

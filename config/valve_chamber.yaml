@@ -1,0 +1,64 @@
+# =====================================================================
+# valve_chamber.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Tank equipment chamber (chambre des vannes) and leak test (reservoir plan R2).
+# Pipe catalogue and velocity limits: hydraulics.yaml (materials.<material>.dn_list,
+# velocity_max_m_s, g_m_s2, drain_hours); overflow / drain formulas: durability.yaml.
+# Fitting lengths are face-to-face lengths L = a + b * DN [m]: to confirm with the supplier
+# catalogue (EN 558 series). SI units, unit in the key suffix.
+# =====================================================================
+meta:
+  status: DEMO
+
+material: fonte                # hydraulics.yaml materials key of the chamber pipework
+# lines of the chamber, in layout order (registry keys of m12_reservoir/equipment)
+lines: [inlet, outlet, overflow, drain, bypass]
+
+# Fittings on each line (names = keys of `fittings`), per cell unless shared
+line_fittings:
+  inlet: [isolation_valve, dismantling_joint, sampling_tap]
+  inlet_pumped_extra: [check_valve]
+  outlet: [isolation_valve, flow_meter, dismantling_joint, sampling_tap]
+  overflow: []                 # never a valve on the overflow (SVGW W6 9.11)
+  drain: [isolation_valve, dismantling_joint]
+  bypass: [isolation_valve]
+fittings:
+  isolation_valve:   {a_m: 0.15, b: 1.0, label: "robinet-vanne"}          # DEMO – supplier catalogue
+  check_valve:       {a_m: 0.20, b: 1.5, label: "clapet anti-retour"}     # DEMO – supplier catalogue
+  dismantling_joint: {a_m: 0.20, b: 0.0, label: "joint de démontage"}     # DEMO – supplier catalogue
+  flow_meter:        {a_m: 0.20, b: 1.0, label: "compteur"}               # DEMO – supplier catalogue
+  sampling_tap:      {a_m: 0.0, b: 0.0, label: "robinet de prise d'échantillon"}
+flow_meter_straight:           # straight pipe before / after the meter, in DN (meter type)
+  upstream_dn: 5.0             # DEMO – to confirm with the meter type (Woltmann / electromagnetic)
+  downstream_dn: 3.0           # DEMO – to confirm with the meter type
+
+inlet:
+  air_gap_m: 0.15              # inlet mouth above the overflow lip (22S803 note 9: >= 150 mm)
+  pumped: false                # DEMO – true adds a check valve
+outlet:
+  strainer_above_floor_m: 0.20 # DEMO – strainer 0.15-0.20 m above the floor (sediment stays in the tank)
+  fire_reserve: siphon         # siphon (vented siphon at the fire level) | two_takes (sealed fire valve)
+drain:
+  floor_slope: 0.005           # floor slope towards the sump (22S803 note 5)
+  sump_m: [0.60, 0.60, 0.40]   # DEMO – sump length, width, depth
+
+layout:
+  wall_clearance_m: 0.50       # DEMO – free space between the outer fittings and the walls (bolting, access)
+  line_gap_m: 0.40             # DEMO – free space between two parallel lines (flange to flange)
+  end_clearance_m: 0.60        # DEMO – free space at each end of the longest line
+  headroom_m: 2.20             # DEMO – clear height in the chamber
+  wall_thickness_m: 0.20       # DEMO
+  slab_thickness_m: 0.20       # DEMO – floor and roof
+  hatch_m: [1.00, 1.00]        # DEMO – access hatch (fittings must pass)
+  ladder_from_depth_m: 1.20    # DEMO – a fixed ladder when the floor is deeper than this
+  pipe_axis_m: 0.60            # DEMO – pipe axis above the chamber floor (drain: on the floor)
+
+# ---------------------------------------------------------------------
+# Leak test (épreuve d'étanchéité): Fascicule 74, class A (concrete alone)
+# ---------------------------------------------------------------------
+leak_test:
+  class: A
+  allowed_loss_m3_per_m2_day: {A: 0.0005}   # 500 cm3 / m2 wetted / day (F74, class A); other classes to add from F74 2021 ch. 11
+  fill_stages: 3               # DEMO – fill in stages (fraction of Hw each)
+  soak_hours: 72               # DEMO – to confirm in F74 2021 ch. 11 (concrete imbibition before measuring)
+  test_hours: 72               # DEMO – to confirm in F74 2021 ch. 11 (measuring period)
+  level_reading_mm: 1.0        # DEMO – resolution of the level reading

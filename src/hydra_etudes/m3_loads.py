@@ -721,9 +721,10 @@ def _periods(
     )
     if k_support is not None and geom.support_type in ("ground", "semi_buried"):
         # spec_M12 §1.2: tank on the ground, rigid (Ti close to 0)
-        k = rec("PER.K", "7.3", "Raideur latérale du réservoir posé sur le sol (rigide)",
+        k = rec("PER.K", "7.3", "Raideur latérale du réservoir posé sur le sol",
                 "K = K_ground", {"K_ground": k_support}, lambda K_ground: K_ground, "kN/m",
-                "ground_tank.yaml lateral_stiffness_kn_m")  # fmt: skip
+                "M12.EC8.K_eq (EC8-4 A.3.2) if ground_tank.yaml ec8_4_periods.use, "
+                "else ground_tank.yaml lateral_stiffness_kn_m (rigid)")  # fmt: skip
         i_ = rec("PER.I", "7.3", "Inertie équivalente (sans objet: pas de support)",
                  "I_eq = 0", {}, lambda: 0.0, "m4",
                  note="for the record only: the periods use K")  # fmt: skip

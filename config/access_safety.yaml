@@ -1,0 +1,27 @@
+# =====================================================================
+# access_safety.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Access and safety items of a tank, counted for the bill of quantities and placed in the
+# 3D scene (reservoir plan R3). Ladders / cages: ISO 14122-4; guard rails: ISO 14122-3;
+# lightning: EN 62305 risk assessment. Hatch and vents: durability.yaml. SI units.
+# =====================================================================
+meta:
+  status: DEMO
+
+ladder:
+  rung_spacing_m: 0.30         # ISO 14122-4 (0.225-0.30 m)
+  above_landing_m: 1.10        # DEMO – stiles above the hatch / roof edge (ISO 14122-4: 1.1 m)
+  cage_from_m: 3.0             # ISO 14122-4: fall protection when the climb exceeds 3 m
+  cage_start_m: 2.5            # DEMO – cage starts 2.2-3.0 m above the foot (ISO 14122-4)
+  rest_landing_every_m: 6.0    # DEMO – rest platform every 6 m of climb (ISO 14122-4)
+  inner_per_cell: true         # one inner ladder per cell (under the hatch)
+guard_rail:
+  height_m: 1.10               # ISO 14122-3
+  from_fall_m: 0.50            # DEMO – rail on the roof edge when the fall height exceeds this
+hatch_per_cell: 1
+hatch_m: [0.80, 0.80]          # DEMO – tank hatch (durability.yaml access.hatch)
+ladder_width_m: 0.40           # DEMO – clear width between stiles (ISO 14122-4: 0.40-0.60 m)
+vent_height_m: 0.80            # DEMO – goose-neck vent above the roof
+vents_per_cell: 1              # DEMO – goose-neck vent with insect mesh per cell (durability.yaml vent size)
+lightning:
+  elevated_only: true          # DEMO – ground tanks: earthing of metal parts only
+  down_conductors: 2           # DEMO – after the EN 62305 risk assessment

@@ -33,4 +33,4 @@ water tank (château d'eau) + an EPANET demo. Prototype, NOT for construction.
 ## Allowed libraries
 numpy, pydantic v2, pyyaml, wntr, PyniteFEA, ezdxf, openpyxl, python-docx,
 matplotlib, streamlit, anthropic, scipy, pypdfium2, pytesseract, Pillow (V9 pack, owner-approved),
-pyshp, pyproj (in use since V8).
+pyshp, pyproj (in use since V8), ifcopenshell (IFC export, owner-approved 2026-12-10).

@@ -12,6 +12,7 @@ export const state = {
   reservoir: null, // new reservoir study (GET /api/reservoir/<name>/study): results, steps of the chosen variant
   reservoirName: null, // folder of that study chosen in the views (several runs may exist)
   reservoirOn: false, // a view of the group « Nouveau réservoir » is open: its steps win over the tank demo (same M1-M6 ids)
+  cuve: null, // rectangular tank demo of the reservoir plan (GET /api/cuve-rect/demo): scene + steps M12.RECT / CHAMBER / LEAK / ACCESS
   steps: new Map(), // step id -> CalcStep of the study, of the profile (ids M10.*) and of the AEP study (M11.*)
 };
 
@@ -19,7 +20,8 @@ const listeners = new Set();
 const indexSteps = () => {
   state.steps = new Map([...(state.study?.trace ?? []), ...(state.network?.steps ?? []),
     ...Object.values(state.etude?.steps ?? {}), ...Object.values(state.etudeStudy?.steps ?? {}),
-    ...(state.reservoirOn ? Object.values(state.reservoir?.steps ?? {}) : [])].map((s) => [s.id, s]));
+    ...(state.reservoirOn ? Object.values(state.reservoir?.steps ?? {}) : []),
+    ...Object.values(state.cuve?.steps ?? {})].map((s) => [s.id, s]));
 };
 export const onStudy = (listener) => listeners.add(listener);
 
@@ -53,6 +55,13 @@ export function setEtudeStudy(study) {
 /** New reservoir study (group « Nouveau réservoir »): its steps join the others while one of its views is open. */
 export function setReservoir(study) {
   state.reservoir = study;
+  indexSteps();
+  listeners.forEach((listener) => listener(state.study));
+}
+
+/** Rectangular tank demo (view « Cuve rectangulaire 3D »): its steps join the others (ids M12.RECT, M12.CHAMBER, ...). */
+export function setCuve(study) {
+  state.cuve = study;
   indexSteps();
   listeners.forEach((listener) => listener(state.study));
 }

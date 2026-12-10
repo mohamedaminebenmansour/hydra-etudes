@@ -1,0 +1,99 @@
+# =====================================================================
+# rect_tank.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Rectangular ground / semi-buried tank, 1 or 2 cells (reservoir plan R1).
+# Walls = plates (PyNite DKMQ quads) with edge conditions per edge; wall steel per 1 m strip
+# with the M5 BAEL section design (rc_design.yaml, materials.yaml). SI units, unit in the key.
+# =====================================================================
+meta:
+  status: DEMO
+
+# ---------------------------------------------------------------------
+# Default geometry (RectTankInput overrides every value)
+# ---------------------------------------------------------------------
+defaults:
+  freeboard_m: 0.30            # DEMO – to confirm by engineer (water level to roof underside)
+  e_wall_m: 0.25               # DEMO – to confirm by engineer
+  e_partition_m: 0.25          # DEMO – to confirm by engineer
+  raft_thickness_m: 0.35       # DEMO – to confirm by engineer
+  roof_thickness_m: 0.20       # DEMO – to confirm by engineer
+  buried_depth_m: 1.50         # DEMO – to confirm by engineer (raft top below the ground)
+  groundwater_depth_m: null    # DEMO – null = no groundwater against the wall
+  phi_deg: 30.0                # DEMO – to confirm by the soil report (friction angle of the backfill)
+  surcharge_kpa: 10.0          # DEMO – to confirm by engineer (vehicles near the wall)
+  raft_overhang_m: 0.30        # DEMO – to confirm by engineer (raft beyond the outer face of the walls)
+  ground_slope_deg: 0.0        # flat ground; a slope comes from the site input (R8, site.py)
+
+# ---------------------------------------------------------------------
+# Plate solver (strategy): pynite (FEM) | table (coefficients below, optional cross-check)
+# ---------------------------------------------------------------------
+solver: pynite
+plate_nu: 0.2                  # Poisson ratio of concrete for the plate model (BAEL A.2.1,3: 0.2 uncracked)
+mesh:
+  size_m: 0.40                 # DEMO – target element size
+  min_divisions: 8             # at least this many elements along each edge
+  max_divisions: 24            # cap (run time)
+
+# Edge conditions of each panel: fixed | pinned | free. base = raft, sides = adjacent walls or
+# partition (continuity), top = roof slab (pinned if cast on the wall) or free.
+edges:
+  wall: {base: fixed, sides: fixed, top: pinned}        # DEMO – to confirm by engineer
+  partition: {base: fixed, sides: fixed, top: pinned}   # DEMO – to confirm by engineer
+
+# Plate coefficient tables (PCA "Rectangular Concrete Tanks", Bares): M = coef * p_base * H^2.
+# Empty: the table solver refuses (supply tables to cross-check the FEM).
+plate_tables: {}
+
+# ---------------------------------------------------------------------
+# Earth pressure at rest (Jaky): K0 = 1 - sin(phi); surcharge = variable action (Q)
+# ---------------------------------------------------------------------
+soil:
+  unit_weight_kn_m3: 18.0          # DEMO – to confirm by the soil report (above groundwater)
+  saturated_unit_weight_kn_m3: 20.0 # DEMO – to confirm by the soil report
+  E_kpa: 20000.0                   # DEMO – to confirm by the soil report
+  nu: 0.3                          # DEMO
+
+# ---------------------------------------------------------------------
+# Direct tension in a wall from the side reactions of the walls beside it (tank full):
+# As_N = N / (2 sigma_s) added on each face of the horizontal steel (PCA practice)
+# ---------------------------------------------------------------------
+tension_faces: 2
+
+# ---------------------------------------------------------------------
+# Settlement: rigid plate, equivalent circle of the raft (B_eq = sqrt(4 A / pi))
+# ---------------------------------------------------------------------
+settlement:
+  k_rigid: 0.785398            # pi / 4 (rigid circular plate)
+  limit_m: 0.050               # DEMO – to confirm by engineer (total settlement of a ground tank)
+
+# ---------------------------------------------------------------------
+# Tank on a slope or on rock (reservoir plan R8, rect/site.py). Ground rises at beta along one
+# axis; buried depth given at the tank centre; walls designed for the uphill wall (K0 of the
+# sloping ground, EN 1997-1 Annex C), sliding of the empty tank, cut / fill under the raft,
+# rock under part or all of the raft, drain behind the uphill wall.
+# ---------------------------------------------------------------------
+site:
+  fs_sliding_min: 1.5          # DEMO – to confirm by engineer (EN 1997-1 / Fascicule 62-V practice)
+  delta_ratio_soil: 0.667      # DEMO – base friction delta = k * phi on soil (EN 1997-1 6.5.3: k = 2/3 precast, 1 cast in place)
+  rock_friction: 0.70          # DEMO – to confirm by the soil report (concrete on sound rock)
+  downhill_resistance: 0.5     # DEMO – share of the downhill earth at rest counted against sliding
+  rock:
+    q_allow_kpa: 1000.0        # DEMO – to confirm by the soil report (allowable pressure on rock)
+  tilt_limit: 0.002            # DEMO – rigid raft tilt s / L on mixed soil-rock founding (1/500)
+  drain:
+    gravel_width_m: 0.40       # DEMO – drainage layer behind the uphill wall
+    return_m: 1.0              # DEMO – drain continued along each side wall
+  lean_concrete: "gros béton" # under the raft where the natural ground is below its underside
+
+# ---------------------------------------------------------------------
+# Demo study of the Studio view « Cuve rectangulaire 3D » (rect_study.run_demo): tank + valve
+# chamber + leak test + access. DEMO values only.
+# ---------------------------------------------------------------------
+demo:
+  tank: {L_m: 10.0, B_m: 6.0, Hw_m: 3.5, n_cells: 2, groundwater_depth_m: 1.0}
+  site: {slope_deg: 8.0, slope_axis: y, rock_depth_m: null}  # DEMO – ground rising to the north (R8)
+  Q_in_m3_s: 0.010             # DEMO – largest inlet flow
+  Q_out_m3_s: 0.020            # DEMO – peak-hour outflow
+  V_fire_m3: 60.0              # DEMO – fire reserve
+  daily_m3: 600.0              # DEMO – mean day consumption served by the tank (24 h level animation)
+  hourly_class: rural          # hydraulics.yaml hourly_distribution_pct class of that day
+  v_init_fraction: 1.0         # DEMO – tank full at the first hour of the day (etude_aep first_hour)
