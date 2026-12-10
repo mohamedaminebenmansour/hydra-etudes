@@ -229,6 +229,13 @@ def question_ids(kind: PipeKind, kind_known: bool = True) -> list[str]:
     return ([] if kind_known else ["type"]) + list(_cfg()["order"][kind])
 
 
+def _pump_stop_text(trip: dict) -> str:
+    """How the stop time of a pump trip is set (review C2): Mendiluce or a fixed value."""
+    if trip["stop_time_method"] == "fixed":
+        return f"{trip['fixed_s']:g} s"
+    return "par la formule de Mendiluce (T = C + K L V / (g Hm))"
+
+
 def _demo_text(qid: str, kind: PipeKind) -> str:
     t = _cfg()["texts"][qid]
     d = load_config("network_scenarios")["defaults"]
@@ -238,7 +245,7 @@ def _demo_text(qid: str, kind: PipeKind) -> str:
         head=d["refoulement_head_above_highest_ground_m"] if kind == "refoulement"
         else d["head_above_ground_m"],
         head_open=d["head_above_ground_open_m"], velocity=d["design_velocity_m_s"],
-        pump_stop=crit["pump_stop_time_s"],
+        pump_stop=_pump_stop_text(crit["pump_trip"]),
     )
 
 

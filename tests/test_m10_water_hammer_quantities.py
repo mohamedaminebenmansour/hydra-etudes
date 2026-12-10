@@ -298,20 +298,67 @@ def test_equipment_counted_from_the_plan_plus_proposals_not_on_it(costs):
 
 
 def test_pump_trip_gives_no_closure_time(cfg):
-    # pump stop 2 s (DEMO) < 2 L / a = 8.816 s: Joukowsky, as an instantaneous closure (27.26 m)
+    # Mendiluce (C2): Hm = 130 - 100 = 30 m, Hm / L = 0.02 -> C = 1 ; L = 1500 m -> K = 1.5 ;
+    # T = 1 + 1.5 x 1500 x 0.7860 / (9.81 x 30) = 1 + 6.009 = 7.009 s < 2 L / a = 8.816 s:
+    # Joukowsky, as an instantaneous closure (27.26 m)
     res, s, _ = study(cfg, 130, kind="refoulement")
-    assert res.case == wh.PUMP_TRIP and res.closure_time_s == cfg["pump_stop_time_s"] == 2.0
+    assert res.case == wh.PUMP_TRIP and res.screening and res.envelope == "pump_trip_linear"
+    assert (s["Hm"].value, s["C_Mendiluce"].value, s["K_Mendiluce"].value) == pytest.approx(
+        (30.0, 1.0, 1.5))  # fmt: skip
+    assert res.closure_time_s == s["T"].value == pytest.approx(7.009, rel=0.001)
     assert res.dH_m == pytest.approx(27.26, rel=0.001) and res.ok
     assert res.T_min_s is None and "aucun temps de fermeture n'est recommandé" in res.text
-    assert s["T"].title == "Durée d'arrêt de la pompe" and "PROTECTION" not in s
+    assert s["T"].title.startswith("Durée d'arrêt de la pompe") and "PROTECTION" not in s
     assert not any("plan d'eau libre" in r for r in res.remarks)
+    assert res.remarks[0] == wh.transient.SCREENING  # screening only, said first
+
+
+def test_pump_trip_envelope_by_hand(cfg):
+    # C1: full surge over x0 = L - a T / 2 = 1500 - 340.28 x 7.009 / 2 = 307.5 m from the pump,
+    # then linear to 0 at the reservoir: x = 500 m: 27.26 x 1000 / 1192.5 = 22.86 m ;
+    # x = 1000 m: dH = 27.26 x 500 / 1192.5 = 11.43 m
+    res, s, hyd = study(cfg, 130, kind="refoulement")
+    assert s["x0"].value == pytest.approx(307.5, rel=0.002)
+    assert s["dH.P1"].value == pytest.approx(27.26, rel=0.001)
+    assert s["dH.P2"].value == pytest.approx(22.86, rel=0.002)
+    assert s["dH.P3"].value == pytest.approx(11.43, rel=0.005)
+    assert s["dH.P4"].value == pytest.approx(0.0, abs=1e-9)
+    p3 = next(r for r in hyd.points if r.point == 3)
+    assert s["P_min.P3"].value == pytest.approx(p3.P_dyn_m - 11.43, rel=0.005)
+    # the drop is checked before the overpressure (pump trip)
+    ids = [x.id for x in s.values() if x.check]
+    assert ids.index("M10.WH.NOM.check_cavitation") < ids.index("M10.WH.NOM.check_surge")
+    # same pipe, valve closure: uniform surge kept (safe side, former rule)
+    valve, sv, _ = study(cfg, 130)
+    assert valve.envelope == "uniform" and "x0" not in sv and not valve.screening
+    assert sv["P_min.P3"].value == pytest.approx(p3.P_dyn_m - 27.26, rel=0.001)
+
+
+def test_mid_line_hump_fails_while_the_arrival_passes(cfg):
+    # C1: a hump at 1000 m (z 128) below a line ending at z 100: the old "arrival" view would see
+    # only the end; the envelope checks every point. H0 140, Q 5 L/s SDR11.
+    hump = HEADER + "".join(f"{i},{pk},{z + 1},{z},1.00,\n" for i, (pk, z) in
+                             enumerate([(0, 100), (500, 110), (1000, 128), (1500, 100)], 1))
+    crit = load_config("network_criteria")["hydraulics"] | {"water_temperature_c": 20.0}
+    prof = parse_profile(hump, {"level_reference": "axis"})
+    pipe = pipes.select(110, series="SDR11")[0]
+    hyd, _ = hydraulics.run(prof, pipe, Scenario(Q_m3_s=0.005, H0_m=140.0), cfg=crit,
+                            gamma_w=10.0)  # fmt: skip
+    res, steps = wh.run(prof, pipe, hyd, cfg=cfg, hyd_cfg=crit, gamma_w=10.0,
+                        elastic_modulus_mpa=1100.0, kind="refoulement")  # fmt: skip
+    rows = {r.point: r for r in res.points}
+    assert rows[4].P_min_m > res.cavitation_limit_m  # arrival: no surge at the reservoir
+    assert rows[3].P_min_m < res.cavitation_limit_m  # the hump fails
+    assert res.P_min_point == 3 and 3 in res.high_points_failed
+    assert any("Points hauts en dépression" in r and "P3" in r for r in res.remarks)
+    assert not res.ok and "M10.WH.NOM.check_cavitation" in res.failed
 
 
 def test_pump_trip_failure_calls_for_a_protection(cfg):
     cfg["k_surge"] = 1.0  # H0 = 150, PN 10: P_max = 10.865 bar > 10 (see the closure test)
     res, s, _ = study(cfg, 150, "SDR17", kind="refoulement")
     assert not res.ok and res.T_min_s is None
-    assert res.remarks[0].endswith(wh.PROTECTION) and wh.PROTECTION in res.text
+    assert any(r.endswith(wh.PROTECTION) for r in res.remarks) and wh.PROTECTION in res.text
     assert "Temps de fermeture d'au moins" not in res.text
     assert s["PROTECTION"].value == wh.PROTECTION
 

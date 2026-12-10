@@ -317,6 +317,9 @@ def run_profile(
     for pipe, scenario in cases:
         if pumped and scenario.Hs_m is None:  # pump stopped: static line at the level downstream
             scenario = scenario.model_copy(update={"static_downstream": True})
+        if pumped:  # pump against a closed valve downstream (review C4)
+            ratio = load_config("network_criteria")["water_hammer"]["pump_trip"]["shutoff_ratio"]
+            scenario = scenario.model_copy(update={"shutoff_ratio": float(ratio)})
         res, s = hydraulics.run(profile, pipe, scenario, cfg=hyd_cfg)
         results.append(res)
         steps += s

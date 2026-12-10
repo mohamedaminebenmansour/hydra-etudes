@@ -26,7 +26,9 @@ from pydantic import BaseModel
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau import hydraulics as hyd
 from hydra_etudes.m10_reseau import pipes as pe
+from hydra_etudes.m10_reseau import transient
 from hydra_etudes.m10_reseau import water_hammer as wh
+from hydra_etudes.m10_reseau.profile import load_profile
 from hydra_etudes.m11_etude_aep.pumping import compare_status
 from hydra_etudes.m11_etude_aep.study_input import (
     Inconsistency,
@@ -56,6 +58,7 @@ class Constants(BaseModel):
     cavitation_margin_m: float
     atmosphere: dict[str, float]
     water_temperature_c: float = 20.0  # PE derating of the pressure class (review C3)
+    pump_trip: dict[str, Any] = {}  # network_criteria.yaml water_hammer.pump_trip (C1, C2, C4)
 
 
 class SectionSurge(BaseModel):
@@ -96,6 +99,10 @@ class VariantSurge(BaseModel):
     study_status: str | None
     study_diff_400_pct: float | None  # same with the usual celerity (comparison only)
     text: str
+    P_shutoff_m: float = 0.0  # pump against a closed valve at the pump (C4)
+    high_point_m: float | None = None  # PK of the governing point of the down-surge (C1)
+    high_point_checked: bool = False  # True only with a long profile (C1)
+    screening: bool = True  # pump trip: screening only, transient study required (C2)
 
 
 class StudyEnvelope(BaseModel):
@@ -142,11 +149,13 @@ def michaud_line(
 
 
 def allowed_surge(
-    limits_bar: Sequence[float], P_stat_m: float, gamma_w: float, P_dyn_high_m: float, P_cav: float
-) -> float:
-    """dH_adm = min(100 (k PN_i - P_stat) / gamma_w ; P_dyn_haut - P_cav) [m]."""
+    limits_bar: Sequence[float], P_stat_m: float, gamma_w: float, P_dyn_high_m: float,
+    P_cav: float, f_x: float = 1.0,
+) -> float:  # fmt: skip
+    """dH_adm = min(100 (k PN_i - P_stat) / gamma_w ; (P_dyn_haut - P_cav) / f_x) [m];
+    f_x = share of the surge at the high point (envelope, 1 = full surge)."""
     over = min(100.0 * lim / gamma_w - P_stat_m for lim in limits_bar)
-    return min(over, P_dyn_high_m - P_cav)
+    return min(over, (P_dyn_high_m - P_cav) / f_x if f_x > 0 else float("inf"))
 
 
 def read_envelopes(path: Path) -> dict[str, list[tuple[int, float, float]]]:
@@ -166,6 +175,27 @@ def read_envelopes(path: Path) -> dict[str, list[tuple[int, float, float]]]:
     return {c: sorted(rows) for c, rows in out.items()}
 
 
+def rising_main_profile(
+    project: ProjectData, w: Mapping[str, Any], data_dir: Path | None
+) -> list[tuple[float, float]] | None:
+    """[(x from the pump, pipe level)] of project.yaml `rising_main.profile` (M10 CSV), else
+    None. Raises ValueError (French) when the file is named but missing."""
+    try:
+        name = dotted(project.raw, w["profile_key"])
+    except ValueError:
+        return None
+    if not name:
+        return None
+    path = Path(str(name))
+    if not path.is_absolute() and data_dir is not None:
+        path = Path(data_dir) / path
+    if not path.is_file():
+        raise ValueError(f"Profil en long de la conduite de refoulement introuvable : {path}")
+    prof = load_profile(path)
+    pk0 = prof.points[0].pk_m
+    return [(p.pk_m - pk0, p.projet_m) for p in prof.points]
+
+
 def constants() -> Constants:
     c = load_config("network_criteria")["water_hammer"]
     pcfg = load_config("pipes")
@@ -178,6 +208,7 @@ def constants() -> Constants:
         p_vapour_kpa=c["vapour_pressure_kpa"], cavitation_margin_m=c["cavitation_margin_m"],
         atmosphere=c["atmosphere"],
         water_temperature_c=load_config("network_criteria")["hydraulics"]["water_temperature_c"],
+        pump_trip=c["pump_trip"],
     )  # fmt: skip
 
 
@@ -248,13 +279,17 @@ def variant(
     H_down: float,
     z_pump: float,
     z_high: float,
-    T: float,
+    T: float | None,
     k: Constants,
     study: StudyEnvelope | None,
     compare: Mapping[str, float],
+    profile: Sequence[tuple[float, float]] | None = None,
 ) -> tuple[VariantSurge, list[CalcStep]]:
-    """Surge of one rising-main variant at the pump, allowed surge, protection flag."""
-    if T < 0:
+    """Surge of one rising-main variant at the pump, allowed surge, protection flag.
+
+    T None = stop time of the pump_trip strategy (Mendiluce); profile = [(x from the pump, z)]
+    of the rising main, else the high point is the arrival (C1)."""
+    if T is not None and T < 0:
         raise ValueError(f"Temps d'arrêt de la pompe négatif : {T:g} s")
     rec = Recorder(f"M11.WH.{key}", REF)
     P_stat = rec(
@@ -314,12 +349,39 @@ def variant(
         "T_c", SECTION, f"Temps critique (aller-retour de l'onde), {key}", "T_c = 2 * t",
         {"t": t}, lambda t: 2.0 * t, "s",
     )  # fmt: skip
-    rec(
-        "T", SECTION, "Temps d'arrêt de la pompe", "T = valeur retenue", {}, lambda: T, "s",
-        "etude_aep.water_hammer.stop_time_s",
-        note="Valeur DEMO – à confirmer" + (" ; arrêt instantané (cas le plus défavorable)"
-                                            if T == 0 else ""),
-    )  # fmt: skip
+    strategy = transient.stop_strategy(k.pump_trip, T)
+    if isinstance(strategy, transient.FixedStop):
+        T = rec(
+            "T", SECTION, "Temps d'arrêt de la pompe", "T = valeur retenue", {},
+            lambda: strategy.T, "s", "etude_aep.water_hammer.stop_time_s",
+            note="Valeur DEMO – à confirmer" + (" ; arrêt instantané (cas le plus défavorable)"
+                                                if strategy.T == 0 else ""),
+        )  # fmt: skip
+    else:
+        Hm = rec(
+            "Hm", SECTION, f"Hauteur manométrique approchée de la pompe de surface, {key}",
+            "Hm = H_aval - z_pompe", {"H_aval": H_down, "z_pompe": z_pump},
+            lambda H_aval, z_pompe: H_aval - z_pompe, "m",
+            note="Pertes de charge négligées (débit faible) ; à confirmer.",
+        )  # fmt: skip
+        C = rec(
+            "C_Mendiluce", SECTION, "Coefficient C de Mendiluce (pente Hm / L)",
+            "C = 1 si Hm/L <= s1 ; 0 si Hm/L >= s2 ; linéaire entre", {"Hm": Hm, "L": L},
+            lambda Hm, L: strategy.C(L, Hm), "-",
+            "Mendiluce ; network_criteria.yaml water_hammer.pump_trip.mendiluce",
+        )  # fmt: skip
+        Km = rec(
+            "K_Mendiluce", SECTION, "Coefficient K de Mendiluce (longueur)", "K = table(L)",
+            {"L": L}, lambda L: strategy.K(L), "-",
+            "Mendiluce ; network_criteria.yaml water_hammer.pump_trip.mendiluce",
+        )  # fmt: skip
+        T = rec(
+            "T", SECTION, f"Temps d'arrêt de la pompe (Mendiluce), {key}",
+            "T = C + K * L * V_1 / (g * Hm)",
+            {"C": C, "K": Km, "L": L, "V_1": raw[0][2], "g": k.g, "Hm": Hm},
+            lambda C, K, L, V_1, g, Hm: transient.mendiluce_time(L, V_1, Hm, g, C, K), "s",
+            "Mendiluce", note=f"DEMO – à confirmer. {transient.SCREENING}",
+        )  # fmt: skip
     rapid = T <= Tc
     if rapid:
         dH = rec(
@@ -349,6 +411,7 @@ def variant(
 
     sections: list[SectionSurge] = []
     limits: list[float] = []
+    f_Ts: list[float] = []
     for i, (pipe, Li, V, a, dJ, dR) in enumerate(raw, 1):
         des = f"T{i} {pipe.designation}"
         pmax = rec(
@@ -381,12 +444,34 @@ def variant(
             reference="network_criteria.yaml water_hammer.k_surge",
         )  # fmt: skip
         limits.append(lim)
+        f_Ts.append(f_T)
         sections.append(SectionSurge(
             DE_mm=pipe.DE_mm, PN_bar=pipe.PN_bar, series=pipe.series, e_mm=pipe.e_mm,
             Di_mm=pipe.Di_mm, length_m=Li, V_m_s=V, celerity_m_s=a, dH_joukowsky_m=dJ,
             dH_reference_m=dR, P_max_bar=pmax, limit_bar=lim, surge_ok=ok,
         ))  # fmt: skip
 
+    # down-surge along the line (review C1): with a long profile every point, else the arrival
+    ratio, x_high = 1.0, None
+    if profile:
+        env = transient.envelope(k.pump_trip["envelope"], L, a_eq, T, dH)
+        g_i = min(range(len(profile)), key=lambda n: H_down - profile[n][1] - env(profile[n][0]))
+        x_high, z_high = profile[g_i]
+        ratio = env(x_high) / dH if dH > 0 else 1.0
+        x0 = rec(
+            "x0", SECTION, f"Longueur soumise à la variation complète (depuis la pompe), {key}",
+            "x0 = max(0, L - a_eq * T / 2)", {"L": L, "a_eq": a_eq, "T": T},
+            lambda L, a_eq, T: transient.plateau_length(L, a_eq, T), "m",
+            note=f"Enveloppe {k.pump_trip['envelope']}. {transient.SCREENING}",
+        )  # fmt: skip
+        rec(
+            "dH_haut", SECTION, f"Dépression au point déterminant du profil, {key}",
+            "dH(x) = dH si x <= x0, sinon dH * (L - x) / (L - x0)",
+            {"dH": dH, "x": x_high, "x0": x0, "L": L},
+            lambda dH, x, x0, L: transient.surge_linear(x, L, x0, dH), "m",
+            note=f"Point déterminant à {x_high:.0f} m de la pompe, cote {z_high:.2f} m "
+            f"({len(profile)} points du profil vérifiés)",
+        )  # fmt: skip
     atm = k.atmosphere
     p_atm = rec(
         "p_atm", SECTION, "Pression atmosphérique au point haut", "p_atm = p0 * (1 - c * z)^n",
@@ -403,16 +488,22 @@ def variant(
         "network_criteria.yaml water_hammer", note="Pression relative. Marge DEMO – à confirmer.",
     )  # fmt: skip
     P_dyn_high = rec(
-        "P_dyn_haut", SECTION, "Pression en régime permanent au point haut (arrivée)",
+        "P_dyn_haut", SECTION, "Pression en régime permanent au point haut"
+        + (" (point déterminant du profil)" if profile else " (arrivée)"),
         "P_dyn_haut = H_aval - z_haut", {"H_aval": H_down, "z_haut": z_high},
         lambda H_aval, z_haut: H_aval - z_haut, "m",
-        "project.yaml rising_main.downstream_head_m, reservoir.inlet_level_m",
-        note="Profil en long non donné : point haut = arrivée au réservoir (à confirmer).",
+        "project.yaml rising_main.downstream_head_m, "
+        + ("rising_main.profile" if profile else "reservoir.inlet_level_m"),
+        note="Pertes de charge négligées (côté sécurité)." if profile else
+        "Profil en long non donné : point haut = arrivée au réservoir avec la dépression "
+        "complète (côté sécurité) ; POINTS HAUTS INTERMÉDIAIRES NON VÉRIFIÉS – profil en long "
+        "requis.",
     )  # fmt: skip
     P_min = rec(
         "P_min_haut", SECTION, f"Pression minimale au point haut sans protection, {key}",
-        "P_min = P_dyn_haut - dH", {"P_dyn_haut": P_dyn_high, "dH": dH},
-        lambda P_dyn_haut, dH: P_dyn_haut - dH, "m",
+        "P_min = P_dyn_haut - f_x * dH", {"P_dyn_haut": P_dyn_high, "f_x": ratio, "dH": dH},
+        lambda P_dyn_haut, f_x, dH: P_dyn_haut - f_x * dH, "m",
+        note="f_x = dH(x) / dH de l'enveloppe (1 sans profil).",
     )  # fmt: skip
     cav_ok = rec.check(
         "check_cavitation", SECTION, f"Dépression du coup de bélier au point haut, {key}",
@@ -421,11 +512,11 @@ def variant(
     )  # fmt: skip
     dh_adm = rec(
         "dH_adm", SECTION, f"Coup de bélier admissible sans protection, {key}",
-        "dH_adm = min(100 * (P_adm_i - P_stat_bar) / gamma_w ; P_dyn_haut - P_cav)",
+        "dH_adm = min(100 * (P_adm_i - P_stat_bar) / gamma_w ; (P_dyn_haut - P_cav) / f_x)",
         {**{f"P_adm_{i}": v for i, v in enumerate(limits, 1)},
          "P_stat_bar": hyd.to_bar(P_stat, k.gamma_w), "gamma_w": k.gamma_w,
-         "P_dyn_haut": P_dyn_high, "P_cav": P_cav},
-        lambda **v: allowed_surge(limits, P_stat, k.gamma_w, P_dyn_high, P_cav), "m",
+         "P_dyn_haut": P_dyn_high, "P_cav": P_cav, "f_x": ratio},
+        lambda **v: allowed_surge(limits, P_stat, k.gamma_w, P_dyn_high, P_cav, ratio), "m",
     )  # fmt: skip
     free = rec.check(
         "protection", SECTION, f"Coup de bélier sans protection anti-bélier, {key}",
@@ -433,6 +524,25 @@ def variant(
         reference="etude_aep.water_hammer ; network_criteria.yaml water_hammer",
         note="Non vérifié = protection anti-bélier nécessaire (réservoir d'air, à dimensionner).",
     )  # fmt: skip
+    p_sh = rec(
+        "P_vanne_fermee", SECTION, f"Pression à la pompe, vanne aval fermée pompe en marche, {key}",
+        "P_sh = r * Hm", {"r": float(k.pump_trip["shutoff_ratio"]), "Hm": P_stat},
+        lambda r, Hm: transient.shutoff_head(Hm, r), "m",
+        "network_criteria.yaml water_hammer.pump_trip.shutoff_ratio",
+        note="Hm ~ H_aval - z_pompe (aspiration en bâche, pertes négligées) ; r DEMO – à "
+        "remplacer par la hauteur à débit nul de la courbe de la pompe.",
+    )  # fmt: skip
+    sh_fail = []
+    for i, (s, f_T) in enumerate(zip(sections, f_Ts, strict=True), 1):
+        ok_sh = rec.check(
+            f"T{i}.check_vanne_fermee", SECTION,
+            f"Pompe contre une vanne fermée et PN, T{i} DE{s.DE_mm:g} PN{s.PN_bar:g}",
+            "gamma_w * P_sh / 100 <= f_T * PN", hyd.to_bar(p_sh, k.gamma_w), f_T * s.PN_bar,
+            "bar", "P_sh", "PFA", reference="pipes.yaml temperature_derating",
+            note="Cote du début du tronçon inconnue : pompe (point bas), côté sécurité.",
+        )  # fmt: skip
+        if not ok_sh:
+            sh_fail.append(f"T{i}")
     reasons = [
         f"surpression {s.P_max_bar:.2f} bar > {s.limit_bar:.2f} bar (T{i})"
         for i, s in enumerate(sections, 1) if not s.surge_ok
@@ -479,6 +589,12 @@ def variant(
         + (f" ; étude {study.surge_up_m:.2f} m, écart {diff:+.1f} % ({status}), avec "
            f"{k.a_ref:g} m/s {d400:+.1f} %"
            if study is not None and diff is not None and d400 is not None else "")
+        + (f" ; vanne aval fermée pompe en marche : {hyd.to_bar(p_sh, k.gamma_w):.2f} bar > "
+           f"f_T x PN sur {', '.join(sh_fail)} : soupape de décharge / pressostat haute pression "
+           "à la station" if sh_fail else "")
+        + ("" if profile else " ; points hauts intermédiaires non vérifiés (profil en long "
+           "requis)")
+        + f". {transient.SCREENING}"
     )  # fmt: skip
     rec.info("CONCL", SECTION, f"Conclusion du coup de bélier, {key}", text)
     return VariantSurge(
@@ -487,6 +603,7 @@ def variant(
         dH_reference_m=dH_ref, P_stat_m=P_stat, P_min_high_m=P_min, P_cav_m=P_cav,
         dH_allowed_m=dh_adm, protection_required=not free, reasons=reasons,
         study_diff_pct=diff, study_status=status, study_diff_400_pct=d400, text=text,
+        P_shutoff_m=p_sh, high_point_m=x_high, high_point_checked=bool(profile),
     ), rec.steps  # fmt: skip
 
 
@@ -503,8 +620,10 @@ def run(
     envelopes: Mapping[str, list[tuple[int, float, float]]] | None = None,
     envelopes_file: str = "",
     k: Constants | None = None,
+    data_dir: Path | None = None,
 ) -> tuple[WaterHammerResult, list[CalcStep]]:
-    """Both variants of the rising main; `envelopes` (the study's) only for the comparison."""
+    """Both variants of the rising main; `envelopes` (the study's) only for the comparison;
+    data_dir: folder of a relative `rising_main.profile`."""
     cfg = load_config("etude_aep") if cfg is None else cfg
     w = cfg["water_hammer"]
     k = constants() if k is None else k
@@ -528,10 +647,12 @@ def run(
         steps += s
     variants: dict[str, VariantSurge] = {}
     main_length = float(raw["rising_main"]["length_m"])
+    profile = rising_main_profile(project, w, data_dir)
     for key, spec in cfg["projects"][project.name]["pumping"]["rising_main_variants"].items():
         v, s = variant(
-            key, spec, q / 1000.0, main_length, H_down, z_pump, z_high, float(w["stop_time_s"]),
-            k, study, w["compare"],
+            key, spec, q / 1000.0, main_length, H_down, z_pump, z_high,
+            None if w["stop_time_s"] is None else float(w["stop_time_s"]), k, study, w["compare"],
+            profile=profile,
         )  # fmt: skip
         variants[key] = v
         steps += s
@@ -586,5 +707,6 @@ def run_water_hammer(
     project, s0 = read_project(name, data_dir, cfg)
     path = envelopes_path or Path(data_dir) / cfg["water_hammer"]["envelopes_file"]
     env = read_envelopes(path) if path.is_file() else None
-    res, s1 = run(project, cfg, q_l_s=q_l_s, envelopes=env, envelopes_file=path.name)
+    res, s1 = run(project, cfg, q_l_s=q_l_s, envelopes=env, envelopes_file=path.name,
+                  data_dir=Path(data_dir))  # fmt: skip
     return res, s0 + s1

@@ -1140,7 +1140,7 @@ def design(
             m10p = _section(mat, pn, de)
             hyd, _ = m10_hyd.run(prof, m10p, scn, cfg=hyd_cfg, hcfg=hcfg, gamma_w=gamma)  # type: ignore[arg-type]
             wh, _ = m10_wh.run(prof, m10p, hyd, upstream_open=False, hyd_cfg=hyd_cfg, hcfg=hcfg,  # type: ignore[arg-type]
-                               gamma_w=gamma)  # fmt: skip
+                               gamma_w=gamma, kind="refoulement")  # pump trip (C1, C2)
             if wh.PN_required_bar is not None and wh.PN_required_bar > pn:
                 pipe_steps.append(make_step(
                     f"{PREFIX}.PN.{name}.belier", f"PN {wh.PN_required_bar:g} retenu pour {name} : "
@@ -1157,11 +1157,14 @@ def design(
             wh_text = wh.text
         if prof is not None:
             m10p = _section(mat, pn, de)
-            hyd, s_h = m10_hyd.run(prof, m10p, scn, cfg=hyd_cfg, hcfg=hcfg, gamma_w=gamma)  # type: ignore[arg-type]
+            scn_p = scn if pid not in rising else scn.model_copy(update={  # closed valve (C4)
+                "shutoff_ratio": float(load_config("network_criteria")["water_hammer"]
+                                       ["pump_trip"]["shutoff_ratio"])})  # fmt: skip
+            hyd, s_h = m10_hyd.run(prof, m10p, scn_p, cfg=hyd_cfg, hcfg=hcfg, gamma_w=gamma)  # type: ignore[arg-type]
             pipe_steps += _prefixed(s_h, tag)
             if pid in rising:
                 wh, s_w = m10_wh.run(prof, m10p, hyd, upstream_open=False, hyd_cfg=hyd_cfg,  # type: ignore[arg-type]
-                                     hcfg=hcfg, gamma_w=gamma)  # fmt: skip
+                                     hcfg=hcfg, gamma_w=gamma, kind="refoulement")  # fmt: skip
                 pipe_steps += _prefixed(s_w, tag)
                 wh_text = wh.text
             slopes, s_s = m10_slopes.run(prof)

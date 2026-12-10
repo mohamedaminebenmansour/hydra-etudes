@@ -145,11 +145,16 @@ pumping:
 #   Allowed surge without protection: dH_adm = min(100 (k PN_i - P_stat) / gamma_w over the sections ;
 #   P_dyn_haut - P_cav) ; dH > dH_adm -> « protection anti-bélier nécessaire » (failed check).
 water_hammer:
-  stop_time_s: 0.0                 # DEMO – à confirmer: stop time of the pump (0 = instantaneous stop, the worst case; a
-                                   # real pump runs down in a few seconds, far below 2 L / a: Joukowsky stays valid)
-  # The study gives no long profile of the rising main: lowest point = the surface pump at the wellhead
-  # (project.yaml source.ground_level_m), highest point = the arrival into the reservoir (reservoir.inlet_level_m).
-  # À confirmer with the long profile (an intermediate high point would need more protection).
+  # Stop time of the pump: null = method of network_criteria.yaml water_hammer.pump_trip (Mendiluce, review C2); a
+  # number = that time [s] (0 = instantaneous stop, the worst case). A real pump runs down in a few seconds, far
+  # below 2 L / a: Joukowsky stays valid. SCREENING ONLY: a transient study stays required.
+  stop_time_s: null                # DEMO – à confirmer
+  # Long profile of the rising main (review C1): project.yaml `rising_main.profile` = CSV of M10 (point, pk_m,
+  # tn_m_ngt, projet_m_ngt, profondeur_m), PK from the pump. Given: the down-surge (envelope of pump_trip) is
+  # checked at every point, the governing one is said. Not given (Chaâmba): lowest point = the surface pump at the
+  # wellhead (source.ground_level_m), highest point = the arrival (reservoir.inlet_level_m) with the full surge
+  # (safe side), and the conclusion says that intermediate high points are NOT checked.
+  profile_key: rising_main.profile
   low_point_key: source.ground_level_m
   high_point_key: reservoir.inlet_level_m
   downstream_head_key: rising_main.downstream_head_m   # head at the reservoir end of the study's water hammer calc

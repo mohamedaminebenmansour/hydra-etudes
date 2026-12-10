@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from hydra_etudes.config import load_config
-from hydra_etudes.m10_reseau import hydraulics, pipes
+from hydra_etudes.m10_reseau import hydraulics, pipes, transient
 from hydra_etudes.m10_reseau.hydraulics import HydraulicsResult, to_bar
 from hydra_etudes.m10_reseau.pipes import Pipe
 from hydra_etudes.m10_reseau.profile import Profile
@@ -89,6 +89,9 @@ class WaterHammerResult(BaseModel):
     text: str
     remarks: list[str]
     case: str = "fermeture de vanne"  # or "disjonction de pompe" (refoulement)
+    screening: bool = False  # pump trip: screening only, transient study required (C2)
+    envelope: str = "uniform"  # uniform | pump_trip_linear (C1)
+    high_points_failed: list[int] = []  # local high points with P_min < P_cav (C1)
 
 
 PUMP_TRIP = "disjonction de pompe"
@@ -170,32 +173,34 @@ def run(
         elastic_modulus_mpa = load_config("pipes")["materials"][pipe.material][
             "elastic_modulus_mpa"
         ]
-    if closure_time_s is None and pumped:
-        closure_time_s = cfg["pump_stop_time_s"]
-        closure_note = "Disjonction de la pompe : durée d'arrêt du débit, valeur DEMO – à confirmer"
-    elif closure_time_s is None:
+    if closure_time_s is None and not pumped:
         closure_time_s = cfg["closure_time_s"]
         closure_note = "Valeur DEMO – à confirmer"
-    if closure_time_s < 0:
+    if closure_time_s is not None and closure_time_s < 0:
         raise ValueError(f"Temps de fermeture négatif : {closure_time_s:g} s")
     scn, g, K, rho = hyd.scenario, hcfg["g_m_s2"], cfg["water_bulk_modulus_pa"], \
         cfg["water_density_kg_m3"]  # fmt: skip
-    a_ref, k, T = cfg["celerity_reference_m_s"], cfg["k_surge"], closure_time_s
+    a_ref, k = cfg["celerity_reference_m_s"], cfg["k_surge"]
     E = elastic_modulus_mpa * 1e6
     rec = Recorder(f"M10.WH.{scn.id}", REF)
     basis = f". {scn.note}" if scn.note else ""
     pk = [p.pk_m for p in profile.points]
+    trip = cfg["pump_trip"]
+    shape = trip["envelope"] if pumped else "uniform"
 
     L = rec(
         "L", SECTION, "Longueur de la conduite", "L = PK_fin - PK_debut",
         {"PK_fin": pk[-1], "PK_debut": pk[0]}, lambda PK_fin, PK_debut: PK_fin - PK_debut, "m",
     )  # fmt: skip
-    rec(
-        "T", SECTION, "Durée d'arrêt de la pompe" if pumped else "Temps de fermeture",
-        "T = valeur retenue", {}, lambda: T, "s",
-        note=". ".join(t for t in (closure_note, "Fermeture instantanée (cas le plus défavorable)"
-                                   if T == 0 else "") if t),
-    )  # fmt: skip
+    if pumped:
+        T = _pump_stop_time(rec, profile, pipe, scn, L, g, trip, closure_time_s, closure_note)
+    else:
+        T = closure_time_s
+        rec(
+            "T", SECTION, "Temps de fermeture", "T = valeur retenue", {}, lambda: T, "s",
+            note=". ".join(t for t in (closure_note, "Fermeture instantanée (cas le plus "
+                                       "défavorable)" if T == 0 else "") if t),
+        )  # fmt: skip
     f_T = hydraulics.temperature_step(rec, pipe, hyd_cfg)  # same material for every class
     atm = cfg["atmosphere"]
     z_top = max(hydraulics.axis_levels(profile, pipe))
@@ -262,12 +267,25 @@ def run(
             {"gamma_w": gamma_w, "Hs": Hs, "z_min": min(z)},
             lambda gamma_w, Hs, z_min: to_bar(Hs - z_min, gamma_w), "bar",
         )  # fmt: skip
-        pmax = rec(
-            f"{pre}.P_max", SECTION, f"Pression maximale avec coup de bélier, {name}",
-            "P_max = P_stat + gamma_w * dH / 100",
-            {"P_stat": ps, "gamma_w": gamma_w, "dH": dh},
-            lambda P_stat, gamma_w, dH: P_stat + to_bar(dH, gamma_w), "bar",
-        )  # fmt: skip
+        env = transient.envelope(shape, L, a, T, dh)
+        x = [q - pk[0] for q in pk]
+        j_up = max(range(len(z)), key=lambda n: Hs - z[n] + env(x[n]))
+        if shape == "uniform":
+            pmax = rec(
+                f"{pre}.P_max", SECTION, f"Pression maximale avec coup de bélier, {name}",
+                "P_max = P_stat + gamma_w * dH / 100",
+                {"P_stat": ps, "gamma_w": gamma_w, "dH": dh},
+                lambda P_stat, gamma_w, dH: P_stat + to_bar(dH, gamma_w), "bar",
+            )  # fmt: skip
+        else:
+            pmax = rec(
+                f"{pre}.P_max", SECTION, f"Pression maximale avec coup de bélier, {name}",
+                "P_max = max(gamma_w * (Hs - z + dH(x)) / 100)",
+                {"gamma_w": gamma_w, "Hs": Hs, "z": z[j_up], "dH_x": env(x[j_up])},
+                lambda gamma_w, Hs, z, dH_x: to_bar(Hs - z + dH_x, gamma_w), "bar",
+                note=f"Enveloppe {shape} ; point déterminant {profile.points[j_up].point} "
+                f"(x = {x[j_up]:.0f} m de la pompe)",
+            )  # fmt: skip
         limit = rec(
             f"{pre}.P_adm", SECTION, f"Pression admissible en régime transitoire, {name}",
             "P_adm = k * f_T * PN", {"k": k, "f_T": f_T, "PN": p.PN_bar},
@@ -280,7 +298,8 @@ def run(
             {"Q": scn.Q_m3_s, "Di": p.Di_m, "s": hyd.singular_ratio},
             lambda Q, Di, s: hydraulics.gradient(Q, p, hyd_cfg, hcfg) * (1.0 + s), "m/m",
         )  # fmt: skip
-        i = min(range(len(z)), key=lambda n: scn.H0_m - Jt * (pk[n] - pk[0]) - z[n])
+        i = min(range(len(z)),
+                key=lambda n: scn.H0_m - Jt * (pk[n] - pk[0]) - z[n] - env(x[n]))  # fmt: skip
         pd = rec(
             f"{pre}.P_dyn", SECTION, f"Pression dynamique minimale, {name}",
             "P_dyn = H0 - J_t * (PK - PK_0) - z",
@@ -288,10 +307,19 @@ def run(
             lambda H0, J_t, PK, PK_0, z: H0 - J_t * (PK - PK_0) - z, "m",
             note=f"Point déterminant : {profile.points[i].point}",
         )  # fmt: skip
-        pmin = rec(
-            f"{pre}.P_min", SECTION, f"Pression minimale avec coup de bélier, {name}",
-            "P_min = P_dyn - dH", {"P_dyn": pd, "dH": dh}, lambda P_dyn, dH: P_dyn - dH, "m",
-        )  # fmt: skip
+        if shape == "uniform":
+            pmin = rec(
+                f"{pre}.P_min", SECTION, f"Pression minimale avec coup de bélier, {name}",
+                "P_min = P_dyn - dH", {"P_dyn": pd, "dH": dh}, lambda P_dyn, dH: P_dyn - dH, "m",
+            )  # fmt: skip
+        else:
+            pmin = rec(
+                f"{pre}.P_min", SECTION, f"Pression minimale avec coup de bélier, {name}",
+                "P_min = P_dyn - dH(x)", {"P_dyn": pd, "dH_x": env(x[i])},
+                lambda P_dyn, dH_x: P_dyn - dH_x, "m",
+                note=f"Dépression de la disjonction, enveloppe {shape} : point "
+                f"{profile.points[i].point} (x = {x[i]:.0f} m de la pompe)",
+            )  # fmt: skip
         static_ok = ps <= f_T * p.PN_bar * (1.0 - hyd_cfg["static_margin_pct"] / 100.0)
         surge_ok, cav_ok = pmax <= limit, pmin >= P_lim
         ok = static_ok and surge_ok and cav_ok
@@ -339,30 +367,69 @@ def run(
 
     # Envelope and checks of the pipe under study --------------------------------
     rows = []
+    if shape != "uniform":
+        x0 = rec(
+            "x0", SECTION, "Longueur soumise à la variation complète (depuis la pompe)",
+            "x0 = max(0, L - a * T / 2)", {"L": L, "a": own.celerity_m_s, "T": T},
+            transient.plateau_length, "m",
+            note="Au-delà, dH décroît linéairement jusqu'à 0 au réservoir (surface libre). "
+            + transient.SCREENING,
+        )  # fmt: skip
     for r in hyd.points:
         where = f"Point {r.point} (PK {r.pk_m:.2f} m)"
-        up = rec(
-            f"P_max.P{r.point}", SECTION, f"Pression maximale transitoire, point {r.point}",
-            "P_max = P_stat + dH", {"P_stat": r.P_stat_m, "dH": dH},
-            lambda P_stat, dH: P_stat + dH, "m", note=where,
-        )  # fmt: skip
-        down = rec(
-            f"P_min.P{r.point}", SECTION, f"Pression minimale transitoire, point {r.point}",
-            "P_min = P_dyn - dH", {"P_dyn": r.P_dyn_m, "dH": dH}, lambda P_dyn, dH: P_dyn - dH, "m",
-            note=where,
-        )  # fmt: skip
+        if shape == "uniform":
+            up = rec(
+                f"P_max.P{r.point}", SECTION, f"Pression maximale transitoire, point {r.point}",
+                "P_max = P_stat + dH", {"P_stat": r.P_stat_m, "dH": dH},
+                lambda P_stat, dH: P_stat + dH, "m", note=where,
+            )  # fmt: skip
+            down = rec(
+                f"P_min.P{r.point}", SECTION, f"Pression minimale transitoire, point {r.point}",
+                "P_min = P_dyn - dH", {"P_dyn": r.P_dyn_m, "dH": dH},
+                lambda P_dyn, dH: P_dyn - dH, "m", note=where,
+            )  # fmt: skip
+        else:
+            xp = r.pk_m - pk[0]
+            dx = rec(
+                f"dH.P{r.point}", SECTION, f"Variation de charge de l'enveloppe, point {r.point}",
+                "dH(x) = dH si x <= x0, sinon dH * (L - x) / (L - x0)",
+                {"dH": dH, "x": xp, "x0": x0, "L": L},
+                lambda dH, x, x0, L: transient.surge_linear(x, L, x0, dH), "m", note=where,
+            )  # fmt: skip
+            down = rec(
+                f"P_min.P{r.point}", SECTION, f"Pression minimale transitoire, point {r.point}",
+                "P_min = P_dyn - dH(x)", {"P_dyn": r.P_dyn_m, "dH_x": dx},
+                lambda P_dyn, dH_x: P_dyn - dH_x, "m", note=f"{where} ; dépression d'abord",
+            )  # fmt: skip
+            up = rec(
+                f"P_max.P{r.point}", SECTION, f"Pression maximale transitoire, point {r.point}",
+                "P_max = P_stat + dH(x)", {"P_stat": r.P_stat_m, "dH_x": dx},
+                lambda P_stat, dH_x: P_stat + dH_x, "m", note=f"{where} ; retour de l'onde",
+            )  # fmt: skip
         rows.append(SurgeRow(point=r.point, pk_m=r.pk_m, P_max_m=up, P_min_m=down))
     top, low = max(rows, key=lambda r: r.P_max_m), min(rows, key=lambda r: r.P_min_m)
-    rec.check(
-        "check_surge", SECTION, "Surpression du coup de bélier et classe du tube",
-        "P_max <= P_adm", own.P_max_bar, own.limit_bar, "bar", "P_max", "P_adm",
-        note=f"Point déterminant : {top.point} (PK {top.pk_m:.2f} m)" + basis,
-    )  # fmt: skip
-    rec.check(
-        "check_cavitation", SECTION, "Dépression du coup de bélier (cavitation)",
-        "P_min >= P_cav", own.P_min_m, P_lim, "m", "P_min", "P_cav", sense=">=",
-        note=f"Point déterminant : {low.point} (PK {low.pk_m:.2f} m)" + basis,
-    )  # fmt: skip
+
+    def check_surge() -> None:
+        rec.check(
+            "check_surge", SECTION, "Surpression du coup de bélier et classe du tube",
+            "P_max <= P_adm", own.P_max_bar, own.limit_bar, "bar", "P_max", "P_adm",
+            note=f"Point déterminant : {top.point} (PK {top.pk_m:.2f} m)" + basis,
+        )  # fmt: skip
+
+    def check_cavitation() -> None:
+        rec.check(
+            "check_cavitation", SECTION, "Dépression du coup de bélier (cavitation)",
+            "P_min >= P_cav", own.P_min_m, P_lim, "m", "P_min", "P_cav", sense=">=",
+            note=f"Point déterminant : {low.point} (PK {low.pk_m:.2f} m)" + basis,
+        )  # fmt: skip
+
+    # a pump trip is a pressure drop first, the overpressure comes with the returning wave
+    for chk in (check_cavitation, check_surge) if pumped else (check_surge, check_cavitation):
+        chk()
+    z_axis = hydraulics.axis_levels(profile, pipe)
+    high_failed = [
+        rows[n].point for n in transient.local_high_points(z_axis) if rows[n].P_min_m < P_lim
+    ]  # fmt: skip
 
     # Closure time -----------------------------------------------------------------
     dh_adm = rec(
@@ -412,6 +479,14 @@ def run(
         closure += f" ; à prévoir : {PROTECTION}"
         remarks.insert(0, f"Coup de bélier à la disjonction de la pompe non vérifié : {PROTECTION}")
         rec.info("PROTECTION", SECTION, "Protection anti-bélier", PROTECTION)
+    if high_failed:
+        remarks.insert(0, (
+            "Points hauts en dépression à la disjonction (P_min < P_cav) : "
+            + ", ".join(f"P{n}" for n in high_failed)
+            + " ; ventouse anti-bélier / protection à prévoir à chacun"
+        ))  # fmt: skip
+    if pumped:
+        remarks.insert(0, transient.SCREENING)
     if own.P_dyn_min_m < hyd_cfg["pressure_min_air_m"]:
         remarks.insert(0, (
             f"Pression dynamique déjà insuffisante en régime permanent ({own.P_dyn_min_m:.2f} m) : "
@@ -431,7 +506,49 @@ def run(
         cavitation_limit_m=P_lim, dH_allowed_m=dh_adm, T_min_s=T_min, classes=classes,
         PN_required_bar=pn_req, ok=not failed, failed=failed, points=rows, text=text,
         remarks=remarks, case=PUMP_TRIP if pumped else "fermeture de vanne",
+        screening=pumped, envelope=shape, high_points_failed=high_failed,
     ), rec.steps  # fmt: skip
+
+
+def _pump_stop_time(
+    rec: Recorder, profile: Profile, pipe: Pipe, scn: Any, L: float, g: float,
+    trip: Mapping[str, Any], given: float | None, given_note: str,
+) -> float:  # fmt: skip
+    """Stop time of the flow after a pump trip (review C2): a given value, else the strategy of
+    the config (Mendiluce: T = C + K L V / (g Hm), Hm ~ H0 - z of the pump)."""
+    strategy = transient.stop_strategy(trip, given)
+    if isinstance(strategy, transient.FixedStop):
+        note = given_note if given is not None else "Valeur de la configuration, DEMO – à confirmer"
+        return rec(
+            "T", SECTION, "Durée d'arrêt de la pompe", "T = valeur retenue", {},
+            lambda: strategy.T, "s", note=f"{note}. {transient.SCREENING}",
+        )  # fmt: skip
+    z0 = hydraulics.axis_levels(profile, pipe)[0]
+    V = rec(
+        "V_T", SECTION, "Vitesse en régime permanent (temps d'arrêt)", "V = 4 * Q / (pi * Di^2)",
+        {"Q": scn.Q_m3_s, "Di": pipe.Di_m}, hydraulics.velocity, "m/s", note=pipe.designation,
+    )  # fmt: skip
+    Hm = rec(
+        "Hm", SECTION, "Hauteur manométrique approchée de la pompe", "Hm = H0 - z_pompe",
+        {"H0": scn.H0_m, "z_pompe": z0}, lambda H0, z_pompe: H0 - z_pompe, "m",
+        note="Pompe au premier point du profil ; aspiration inconnue (à confirmer).",
+    )  # fmt: skip
+    C = rec(
+        "C_Mendiluce", SECTION, "Coefficient C de Mendiluce (pente Hm / L)",
+        "C = 1 si Hm/L <= s1 ; 0 si Hm/L >= s2 ; linéaire entre",
+        {"Hm": Hm, "L": L}, lambda Hm, L: strategy.C(L, Hm), "-",
+        reference="Mendiluce ; network_criteria.yaml water_hammer.pump_trip.mendiluce",
+    )  # fmt: skip
+    K = rec(
+        "K_Mendiluce", SECTION, "Coefficient K de Mendiluce (longueur)", "K = table(L)",
+        {"L": L}, lambda L: strategy.K(L), "-",
+        reference="Mendiluce ; network_criteria.yaml water_hammer.pump_trip.mendiluce",
+    )  # fmt: skip
+    return rec(
+        "T", SECTION, "Durée d'arrêt de la pompe (Mendiluce)", "T = C + K * L * V / (g * Hm)",
+        {"C": C, "K": K, "L": L, "V": V, "g": g, "Hm": Hm}, transient.mendiluce_time, "s",
+        reference="Mendiluce", note=f"DEMO – à confirmer. {transient.SCREENING}",
+    )  # fmt: skip
 
 
 def _remarks(

@@ -44,7 +44,23 @@ water_hammer:
   water_density_kg_m3: 1000.0
   celerity_reference_m_s: 400.0    # value often used in Tunisian studies (TUNISIE_CONTEXTE §3): recorded and compared, not adopted
   closure_time_s: 0.0              # DEMO – à confirmer: 0 = instantaneous closure, the worst case. Real value of a pipe: `T_ferm_s` (network_scenarios profiles)
-  pump_stop_time_s: 2.0            # DEMO – à confirmer: refoulement, pump trip (power cut): the flow stops in about this time
+  # Rising main (refoulement), pump trip (power cut), review C1 / C2 / C4. SCREENING ONLY: a transient study (Allievi,
+  # HAMMER) stays required. m10_reseau/transient.py: strategies chosen by name.
+  pump_trip:
+    stop_time_method: mendiluce    # DEMO – à confirmer: mendiluce (T = C + K L V / (g Hm)) | fixed (fixed_s); a value given
+                                   # for the pipe (T_ferm_s) always wins
+    fixed_s: 2.0                   # DEMO: stop time of the `fixed` method [s]
+    # Mendiluce (Spanish practice, used in Maghreb studies): C from the slope Hm / L, K from the length L.
+    # Published table: C = 1 below 20 %, 0 from 40 % (linear between, here); K = 2 (L < 500 m), 1.75 (L ~ 500),
+    # 1.5 (500 < L < 1500), 1.25 (L ~ 1500), 1 (L > 1500): the "about" rows are not used (step table). DEMO – to confirm.
+    mendiluce:
+      c_by_slope: {full_below: 0.20, zero_above: 0.40}
+      k_by_length: [{max_m: 500, K: 2.0}, {max_m: 1500, K: 1.5}, {max_m: null, K: 1.0}]
+    envelope: pump_trip_linear     # DEMO: pump_trip_linear (full dH over L - a T / 2 from the pump, then linear to 0 at
+                                   # the reservoir) | uniform (dH on the whole line, the former safe-side rule)
+    # Closed-valve (shut-off) head of the pump when no curve is given: H0 = r x HMT (review C4). Multistage pumps:
+    # about 1.1 to 1.3. Static check: z_pump + H0 - z_min <= f_T x PN, besides the static line with the pump stopped.
+    shutoff_ratio: 1.25            # DEMO – à confirmer avec la courbe de la pompe
   k_surge: 1.25                    # DEMO – engineer to confirm: P_stat + dH <= k_surge x PN
   cavitation_margin_m: 2.0         # DEMO – engineer to confirm: kept above the vapour pressure (dissolved gas comes out before)
   vapour_pressure_kpa: 2.34        # water at 20 °C

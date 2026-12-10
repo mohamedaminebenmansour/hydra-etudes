@@ -104,8 +104,11 @@ def test_counts_and_steps(study):
     E8: the DE110 length « check » that could never fail became an info step);
     every step is in the inspector form (title_fr, links)."""
     m = study["meta"]
-    assert m["n_steps"] == len(study["steps"]) == 1642  # + f_T of the 3 rising-main sections (C3)
-    assert (m["checks_ok"], m["checks_ko"]) == (113, 14)  # C3: DE75 T2 surge > 1.25 x 0.85 x PN 10
+    assert m["n_steps"] == len(study["steps"]) == 1653
+    # + f_T x 3 (C3) ; Hm, C, K x 2, P_vanne_fermee x 2, check_vanne_fermee x 3 (C2, C4)
+    # C3: DE75 T2 surge > 1.25 x 0.85 x PN 10
+    # C4: closed valve 12.60 bar > 0.85 x PN 10 (DE75 T2, DE110)
+    assert (m["checks_ok"], m["checks_ko"]) == (114, 16)
     s = study["steps"]["M11.PMP.HMT_forage"]
     assert {"id", "formula", "inputs", "value", "unit", "title_fr", "links"} <= set(s)
     assert s["value"] == pytest.approx(129.745, rel=1e-3)  # (115.95 + 2) x 1.10
