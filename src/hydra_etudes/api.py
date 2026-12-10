@@ -38,6 +38,7 @@ from hydra_etudes.m11_etude_aep.studio import (
 from hydra_etudes.m11_etude_aep.studio_study import study_contract
 from hydra_etudes.m12_reservoir import studio as reservoir_studio
 from hydra_etudes.m13_reseau import studio as carte_studio
+from hydra_etudes.m14_profil import studio as profil_studio
 from hydra_etudes.models import ProjectInput
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 from hydra_etudes.previews import PREVIEWS
@@ -146,6 +147,7 @@ def create_app(
     dem_cache: Path | None = None,
     reservoir_launch: Callable[[Path, Path, Path], Any] | None = None,
     carte: carte_studio.Workspace | None = None,
+    profil: profil_studio.ProfilWorkspace | None = None,
     network_out_root: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
@@ -576,6 +578,87 @@ def create_app(
             raise HTTPException(422, [load_config("ui_fr")["ai"]["errors"]["too_long"].format(
                 limit=load_config("ai")["max_text_chars"])])  # fmt: skip
         return JSONResponse(ws.assistant(question))
+
+    # Profil en long (spec_M14 §3, §7): one import being worked on, held by the server (memory); the file is
+    # kept in outputs/profil-entrees/ (a click on « Lancer l'étude » writes outputs/profil-<file>/<PL>/).
+    # Every POST is JSON only (a form of another site cannot upload, correct or run anything).
+    pw = profil or profil_studio.ProfilWorkspace(out_root)
+
+    async def profil_body(request: Request) -> dict[str, Any]:
+        profil_studio.require_json(request.headers.get("content-type", ""))
+        try:
+            body = json.loads(await request.body() or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            raise NetworkError(422, [profil_studio.texts()["messages"]["body"]]) from None
+        if not isinstance(body, dict):
+            raise NetworkError(422, [profil_studio.texts()["messages"]["body"]])
+        return body
+
+    @app.get("/api/profil")
+    def get_profil() -> JSONResponse:
+        """State of the import: file, job of reading (progress per page), profiles read cell by cell."""
+        return JSONResponse(pw.contract())
+
+    @app.post("/api/profil/upload")
+    async def post_profil_upload(request: Request) -> JSONResponse:
+        b = await profil_body(request)
+        return JSONResponse(pw.upload(str(b.get("name", "")), str(b.get("content_b64", ""))))
+
+    @app.post("/api/profil/demo")
+    async def post_profil_demo(request: Request) -> JSONResponse:
+        await profil_body(request)
+        return JSONResponse(pw.load_demo())
+
+    @app.get("/api/profil/crop")
+    def get_profil_crop(profile: str, point: int, field: str) -> Response:
+        data, mime = pw.crop(profile, point, field)
+        return Response(data, media_type=mime)
+
+    @app.post("/api/profil/correct")
+    async def post_profil_correct(request: Request) -> JSONResponse:
+        return JSONResponse(pw.correct(await profil_body(request)))
+
+    @app.post("/api/profil/validate")
+    async def post_profil_validate(request: Request) -> JSONResponse:
+        await profil_body(request)
+        return JSONResponse(pw.validate())
+
+    @app.post("/api/profil/answer")
+    async def post_profil_answer(request: Request) -> JSONResponse:
+        """One turn of the project-data dialogue of one profile (rules of intake.py, never a model)."""
+        return JSONResponse(pw.answer(await profil_body(request)))
+
+    @app.post("/api/profil/run")
+    async def post_profil_run(request: Request) -> JSONResponse:
+        """Click « Lancer l'étude »: background job; `preview` = temporary folder (Présentation)."""
+        b = await profil_body(request)
+        return JSONResponse(pw.start_run(preview=bool(b.get("preview"))))
+
+    @app.get("/api/profil/results/{name}")
+    def get_profil_result(name: str) -> JSONResponse:
+        return JSONResponse(pw.result(name))
+
+    @app.post("/api/profil/decision")
+    async def post_profil_decision(request: Request) -> JSONResponse:
+        """The user's decision on the proposed line (recorded only; the proposal is never adopted)."""
+        b = await profil_body(request)
+        return JSONResponse(pw.decide(str(b.get("profile", "")), str(b.get("decision", ""))))
+
+    @app.get("/api/profil/files/{name}/{kind}")
+    def get_profil_file(name: str, kind: str) -> FileResponse:
+        path = pw.file_path(name, kind)
+        return FileResponse(path, filename=path.name)
+
+    @app.post("/api/profil/assistant")
+    async def post_profil_assistant(request: Request) -> JSONResponse:
+        """Click « Demander »: the configured model may be asked (number guard on a compact JSON)."""
+        question = str((await profil_body(request)).get("question", "")).strip()
+        if not question:
+            raise HTTPException(422, [profil_studio.texts()["messages"]["empty_question"]])
+        if len(question) > load_config("ai")["max_text_chars"]:
+            raise HTTPException(422, [load_config("ui_fr")["ai"]["errors"]["too_long"].format(
+                limit=load_config("ai")["max_text_chars"])])  # fmt: skip
+        return JSONResponse(pw.assistant(question))
 
     # only pages of this computer: a web site cannot reach the API through its own domain name
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

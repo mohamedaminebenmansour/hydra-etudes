@@ -5,6 +5,7 @@
 // drawing, checks, 24 h, design, deliverables). Every number of the captions comes from the study, the profile, the AEP
 // study, the stored results of the new reservoir or the results of the engine for the drawn network (never a model).
 
+import { profilGet, profilPost } from "../api.js";
 import { html, number, reducedMotion } from "../format.js";
 import { state } from "../state.js";
 import { status as coordinates } from "./aepcarte.js";
@@ -13,6 +14,7 @@ import { model } from "./aepschema.js";
 import { loadGrid, loadIndex, loadProfile, net } from "./netparts.js";
 import { comboName } from "./parts.js";
 import * as project from "./project.js";
+import { fill as plFill, pl, setProfil } from "./plstudy.js";
 import { rc } from "./rcstudy.js";
 
 const TICK_MS = 100;
@@ -184,6 +186,20 @@ const SCENES = [
       cost: number(rc.design.total_cost, 0), currency: rc.design.currency }) : "…")) },
   { title: "Réseau depuis la carte : les livrables", path: "reseau-carte-livrables", seconds: 12, frame: ".rc-body", carte: true,
     caption: () => carte((d, C) => C.livrables) },
+  // Profil en long: the demo profile (data/demo/DEMO_profil_synthetique.csv) read in place, every answer « je ne sais pas »
+  // (DEMO values), run in a TEMPORARY folder (preview), never a model, no file of the user touched. Captions from
+  // ui_fr.yaml profil.presentation. If the user already imported a profile that is not calculated, the scenes are skipped.
+  { title: "Profil en long : l'import", path: "profil-importer", seconds: 11, frame: ".pl-body", profil: true,
+    caption: () => profil((d, L) => { const c = d.profiles[0].counts; return plFill(L.importer, { points: d.profiles[0].points.length,
+      confirmed: c.confirmed, repaired: c.repaired, review: c.review }); }) },
+  { title: "Profil en long : les données du projet", path: "profil-donnees", seconds: 8, frame: ".pl-body", profil: true,
+    caption: () => profil((d, L, r) => plFill(L.donnees, { unknown: r.intake?.unknown.length ?? 0 })) },
+  { title: "Profil en long : profondeur et ligne optimisée", path: "profil-profondeur", seconds: 14, frame: ".pl-body", profil: true,
+    caption: () => profil((d, L, r) => (r.redesign.volume_saved_m3 === null ? L.profondeur_none
+      : plFill(L.profondeur, { max: number(r.depth.max_depth_m, 2), m3: number(r.redesign.volume_saved_m3, 1),
+        cost: number(r.redesign.cost_saved, 0), currency: r.redesign.currency }))) },
+  { title: "Profil en long : les livrables", path: "profil-livrables", seconds: 12, frame: ".pl-body", profil: true,
+    caption: () => profil((d, L) => L.livrables) },
   { title: "La validation", path: "validation", seconds: 12, frame: "h1",
     caption: ({ validation: v }) => `${v ? `Le moteur refait ${v.summary.length} calculs de référence connus, ${v.ok ? "sans écart bloquant"
       : "avec des écarts à corriger"}.` : "Le moteur refait des calculs de référence connus."} Cette étude reste un prototype : un
@@ -317,6 +333,51 @@ async function carteReady(mine) {
   return !carteState.missing;
 }
 
+/* The group « Profil en long »: the demo profile is read and calculated once, in a temporary folder, when its first scene opens
+   (never over a profile of the user); without a study the first scene says why and the next ones are skipped. */
+const FIRST_PROFIL = SCENES.findIndex((s) => s.profil);
+const profilState = { missing: false, message: "", result: null };
+const profil = (write) => (profilState.result ? write(pl.data, pl.data.meta.labels.presentation, profilState.result)
+  : profilState.missing ? profilState.message : "…");
+const skippedProfil = (i) => SCENES[i]?.profil && profilState.missing && i !== FIRST_PROFIL;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function profilPrepare(mine) {
+  profilState.result = null;
+  profilState.missing = false;
+  try {
+    let d = await profilGet();
+    if (!(d.run.state === "done" && d.run.pls.some((p) => p.ok))) {
+      if (d.profiles.length || d.job.state !== "idle") {
+        profilState.missing = true;
+        profilState.message = d.meta.labels.common.no_study;
+        return false;
+      }
+      await profilPost("/demo", {});
+      while (stillHere(mine) && (d = await profilGet()).job.state === "reading") await wait(TICK_MS);
+      await profilPost("/validate", {});
+      for (const p of d.profiles) {
+        for (let n = 0; n < 8; n += 1) { // every question: « je ne sais pas » (DEMO value, à confirmer)
+          const turn = await profilPost("/answer", { profile: p.name, text: "inconnu" });
+          if (turn.done) break;
+        }
+      }
+      await profilPost("/run", { preview: true });
+      while (stillHere(mine) && (d = await profilGet()).run.state === "running") await wait(TICK_MS);
+    }
+    setProfil(await profilGet());
+    const first = pl.data.run.pls.find((p) => p.ok);
+    if (!first) throw Object.assign(new Error("run"), { messages: pl.data.run.messages });
+    profilState.result = await profilGet(`/results/${encodeURIComponent(first.name)}`);
+    pl.current = first.name;
+    return true;
+  } catch (error) {
+    profilState.missing = true;
+    profilState.message = (error.messages ?? [String(error)]).join(" ");
+    return false;
+  }
+}
+
 /** Waits until the view has read the new reservoir study; false without results (the view says why). */
 async function reservoirReady(mine) {
   while (stillHere(mine) && document.querySelector("#view .nr-body .loading")) {
@@ -446,6 +507,17 @@ async function show(next) {
   clock = mine;
   if (!$("#inspector").hidden) $("#inspector [data-action=close]").click(); // opened by a scene or by a click
   bar.querySelectorAll(".scene-steps i").forEach((step) => step.style.removeProperty("--share"));
+  if (scene.profil && index === FIRST_PROFIL) {
+    drawCaption();
+    const ok = await profilPrepare(mine);
+    if (!stillHere(mine)) return;
+    if (!ok) { // the message stays in the caption; nothing to show
+      openView(scene.path);
+      drawCaption();
+      mine.ready = true;
+      return;
+    }
+  }
   openView(scene.path);
   drawCaption();
   frame(typeof scene.frame === "function" ? scene.frame() : scene.frame);
@@ -485,6 +557,16 @@ async function show(next) {
       return;
     }
   }
+  if (scene.profil) { // the view reads the import held by the server, then draws
+    while (stillHere(mine) && document.querySelector("#view .pl-body .loading")) await wait(TICK_MS);
+    if (!stillHere(mine)) return;
+    frame(profilState.missing ? ".pl-body" : scene.frame);
+    drawCaption();
+    if (profilState.missing) {
+      mine.ready = true;
+      return;
+    }
+  }
   await scene.run?.(stageOf(mine));
   if (!stillHere(mine)) return;
   if (!canLeave()) { // the calculation failed: the form explains why
@@ -501,7 +583,7 @@ const skipped = (i) => SCENES[i]?.etude && etudeState.missing && i !== FIRST_ETU
 function go(step) {
   let next = index + step;
   while (skipped(next)) next += step;
-  while (skippedReservoir(next) || skippedCarte(next) || skipped(next)) next += step;
+  while (skippedReservoir(next) || skippedCarte(next) || skippedProfil(next) || skipped(next)) next += step;
   if (next < 0 || next >= SCENES.length || (step > 0 && !canLeave())) return;
   show(next);
 }

@@ -117,13 +117,30 @@ def run_profil(
     cells are red (they are flagged in every output). save: write the answers into
     config/network_scenarios.yaml. Raises ReadError, ReviewPending, IntakeError.
     """
-    t0 = time.perf_counter()
     path = Path(path)
     profiles = read_file(path)
     if not profiles:
         from hydra_etudes.m14_profil.readers.base import ReadError
 
         raise ReadError(f"{path.name} : aucun profil en long trouvé.")
+    return run_profiles(profiles, path, out_root, answers=answers, accept_review=accept_review,
+                        save=save, date=date)
+
+
+def run_profiles(
+    profiles: list[ReadProfile],
+    path: str | Path,
+    out_root: str | Path | None = None,
+    *,
+    answers: Mapping[str, Any] | None = None,
+    accept_review: bool = False,
+    save: bool = False,
+    date: str | None = None,
+) -> ProfilRun:
+    """Run profiles already read (and possibly corrected, Studio « Importer »): same as run_profil
+    after the reading. Raises ReviewPending, IntakeError."""
+    t0 = time.perf_counter()
+    path = Path(path)
     pending = review_messages(profiles)
     if pending and not accept_review:
         raise ReviewPending([
@@ -273,4 +290,4 @@ def summary_lines(run: ProfilRun) -> list[str]:
     return out
 
 
-__all__ = ["PLResult", "ProfilRun", "ReviewPending", "REVIEW", "run_profil", "summary_lines"]
+__all__ = ["PLResult", "ProfilRun", "ReviewPending", "REVIEW", "run_profil", "run_profiles", "summary_lines"]

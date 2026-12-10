@@ -11,7 +11,7 @@ meta:
   status: DEMO
 
 # Words that mean « I do not know »
-unknown_words: [inconnu, inconnue, "ne sait pas", nsp, "?", "non connu", "pas connu"]
+unknown_words: [inconnu, inconnue, "ne sait pas", "je ne sais pas", nsp, "?", "non connu", "pas connu"]
 
 # Origins an answer may carry (config/network_scenarios.yaml origins)
 origins: [owner, user]
