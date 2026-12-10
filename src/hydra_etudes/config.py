@@ -54,6 +54,7 @@ RESERVOIR_CONFIG_NAMES = (
     "reservoir_selection",
     "optimiser",
     "reservoir_outputs",
+    "rect_tank",
 )
 # Network drawn on the map (M13, V8): apart too.
 MAP_NETWORK_CONFIG_NAMES = ("network_design", "reseau_carte_outputs")
