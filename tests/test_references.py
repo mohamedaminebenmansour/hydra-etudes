@@ -18,7 +18,11 @@ PENDING_ITEMS = {
     ("ref_07_chaamba", "water_hammer", "protection_effect"),
 }
 # V7: emptied in step N7 (every ref_08 item has its adapter). No reference may be grey.
-PENDING_REFS: set[str] = {"ref_10_profil_universel", "ref_10b_guattar_pl1"}  # V9: emptied in step P8 (adapters added in P1-P6)
+# V9 P8: ref_10 is 100 % green and left this set. ref_10b_guattar_pl1 stays: its 12 « reading » items
+# (profiles_found, pl1_points, ...) need the OCR of the stroke PDF (Tesseract + data/real/guattar/
+# PROFIL_ABD_FINAL.pdf), neither of which is available on this machine; the 8 depth items and
+# redesign_pl1 (from the hand-read CSV) are green and no item is red.
+PENDING_REFS: set[str] = {"ref_10b_guattar_pl1"}
 
 
 @pytest.fixture(scope="module")
