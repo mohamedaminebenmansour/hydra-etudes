@@ -247,6 +247,33 @@ def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
             raise HTTPException(404, [str(exc.args[0])]) from None
         return saved(guard(lambda: wf.attach_file(repo, p, oid, nom, data)))
 
+    @app.get("/api/projets/{pid}/ouvrages/{oid}/note")
+    def get_note(pid: str, oid: str) -> FileResponse:
+        """The 12-chapter note of the last run, as data (note.json): the screen of step Note."""
+        from hydra_etudes.note import cfg as note_cfg
+
+        p = load(pid)
+        try:
+            p.ouvrage(oid)
+        except KeyError as exc:
+            raise HTTPException(404, [str(exc.args[0])]) from None
+        f = repo.outputs(pid) / oid / note_cfg()["json_file"]
+        if not f.is_file():
+            raise HTTPException(404, [f"ouvrage {oid!r} : pas encore de note, lancer le calcul"])
+        return FileResponse(f, media_type="application/json")
+
+    @app.post("/api/projets/{pid}/ouvrages/{oid}/note/pdf")
+    def post_note_pdf(pid: str, oid: str) -> JSONResponse:
+        from hydra_etudes.projet.ouvrages import note_pdf
+
+        p = load(pid)
+        try:
+            p.ouvrage(oid)
+        except KeyError as exc:
+            raise HTTPException(404, [str(exc.args[0])]) from None
+        f = guard(lambda: note_pdf(repo, pid, oid))
+        return JSONResponse({"path": f.relative_to(repo.outputs(pid)).as_posix()})
+
     @app.get("/api/projets/{pid}/sorties/{path:path}")
     def get_output(pid: str, path: str) -> FileResponse:
         load(pid)

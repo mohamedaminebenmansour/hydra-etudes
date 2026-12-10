@@ -108,3 +108,9 @@ Chromium (tests/ui/workflow_flow.cjs, marked slow, skipped without node + playwr
   top, groundwater counted from the wall top for the walls and from the ground for the raft.
 - Review C6-C10 (tank engine defaults changed): see docs/PROGRESS.md status and
   tests/test_review_c6_c10.py (hand values). Older method tests pin the pre-review config.
+
+## 13. Phase 4: one note de calcul
+
+See docs/spec_note.md: 12 chapters for every ouvrage (config/note_template.yaml), written by
+every project run in outputs/<ouvrage>/ (note_de_calcul.docx + note.json), shown in the step
+« Note de calcul ».

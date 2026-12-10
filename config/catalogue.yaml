@@ -19,18 +19,15 @@ _site: &site
 
 # Note de calcul of a catalogue type (catalogue/note.py). Section titles of the catalogue steps;
 # the engine steps keep the titles of config/outputs.yaml `sections`.
+# Note: the 12-chapter template of config/note_template.yaml; here only the section titles of the
+# catalogue steps and the chapter of the result tables (e.g. the hourly balance: 3 Besoins et volume).
 note:
-  chapters:
-    data: "1 Objet, données et hypothèses"
-    results: "2 Résultats principaux"
-    checks: "3 Synthèse des vérifications"
-    steps: "4 Justification détaillée des calculs"
+  table_chapter: 3
   sections:
     "2.1": "Volume et niveaux"
     "2.2": "Équipements hydrauliques et plan"
     "3.1": "Quantités"
     "2.3": "Réservoir enterré : profondeurs et surcharge en tête"
-  defaults_title: "Hypothèses retenues (valeurs par défaut, à confirmer)"
 
 # Section titles of the rectangular tank steps (types that use it)
 _rect_sections: &rect_sections

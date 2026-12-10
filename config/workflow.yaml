@@ -38,6 +38,6 @@ besoins_keys: [population, taux_croissance, horizon_annees, dotation_l_j, dotati
 
 # Output files by step (suffixes, lower case).
 outputs:
-  note: [".docx"]
+  note: [".docx", ".pdf"]
   plans: [".dxf", ".ifc", ".png", ".svg", ".inp"]
-  dossier: [".docx", ".xlsx", ".dxf", ".ifc", ".inp", ".csv", ".json", ".png"]
+  dossier: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".inp", ".csv", ".json", ".png"]

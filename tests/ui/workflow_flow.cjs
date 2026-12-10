@@ -23,6 +23,17 @@ const { chromium } = require("playwright");
     await page.goto(`${base}/#/p-note`);
     await page.waitForSelector(".wf-files a");
     seen.note = await page.$$eval(".wf-files a", (as) => as.map((a) => a.textContent));
+    // phase 4: the 12-chapter note on screen; the synthesis links to the failed step
+    await page.waitForSelector(".note-toc [data-ch]");
+    seen.chapters = await page.$$eval(".note-toc [data-ch]", (as) => as.length);
+    await page.click(".note-toc [data-ch='11']");
+    await page.waitForSelector(".note-table tr.ko [data-goto]");
+    seen.failedLink = (await page.textContent(".note-table tr.ko [data-goto]")).trim();
+    await page.click(".note-table tr.ko [data-goto]");
+    await page.waitForSelector(".note-step.ko.flash");
+    seen.flashed = (await page.textContent(".note-step.flash .note-head strong")).trim();
+    seen.chapterShown = (await page.textContent(".note-body h2")).trim();
+    if (process.env.WF_SHOT) await page.screenshot({ path: `${process.env.WF_SHOT}/phase4-note.png` });
     await page.goto(`${base}/#/p-donnees`);
     await page.waitForSelector("#wf-add");
     await page.fill("#wf-add-path", "data.site.cote_tn_m");

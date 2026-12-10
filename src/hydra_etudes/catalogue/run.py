@@ -14,7 +14,7 @@ from typing import Any
 from hydra_etudes.catalogue.base import TypeResult, cfg, form, get_type, resolve
 from hydra_etudes.trace import Trace
 
-FILES = {"results": "results.json", "trace": "trace.json", "note": "note_de_calcul.docx"}
+FILES = {"results": "results.json", "trace": "trace.json"}  # + the note (note_template.yaml)
 
 
 @dataclass
@@ -91,7 +91,22 @@ def run_type(
     p = run.folder / FILES["trace"]
     p.write_text(json.dumps(run.trace.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
     run.files["trace"] = p
-    from hydra_etudes.catalogue.note import write_note
-
-    run.files["note"] = write_note(run, run.folder / FILES["note"])
+    write_catalogue_note(run)
     return run
+
+
+def section_names(type_key: str) -> dict[str, str]:
+    """Titles of the sections of a type's steps (catalogue.yaml `note` + the type's own)."""
+    c = cfg()
+    return {**c["note"]["sections"], **c["types"][type_key].get("note_sections", {})}
+
+
+def write_catalogue_note(run: CatalogueRun, src: Any = None) -> dict[str, Path]:
+    """The 12-chapter note (note/): note_de_calcul.docx + note.json in the run folder."""
+    from hydra_etudes.note import write_note
+    from hydra_etudes.note.sources import from_catalogue
+
+    files = write_note(src or from_catalogue(run), run.folder,
+                       section_names=section_names(run.type_key))  # fmt: skip
+    run.files.update(files)
+    return files

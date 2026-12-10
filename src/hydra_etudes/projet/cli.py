@@ -17,7 +17,8 @@ HELP = """Projects of the general workflow (one folder per project, or a .hydra 
   projet exemple <id> [--id ID]        create a project from an example
   projet nouveau "<nom>" [--maitre-ouvrage CRDA] [--mission APD] [--profil dggree]
   projet voir <id>                     identity, ouvrages, files, values to confirm
-  projet calculer <id> <ouvrage>       run one ouvrage (outputs/<ouvrage>/)
+  projet calculer <id> <ouvrage> [--pdf]  run one ouvrage (outputs/<ouvrage>/), note de calcul
+                                       in 12 chapters (+ PDF with LibreOffice)
   projet exporter <id> [--out F]       write <id>.hydra (project.yaml + inputs/)
   projet importer <fichier.hydra>      unpack a .hydra into a new project
   projet profils                       criteria profiles (config/profiles/)
@@ -63,6 +64,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     c = a.add_parser("calculer")
     c.add_argument("id")
     c.add_argument("ouvrage")
+    c.add_argument("--pdf", action="store_true", help="also the PDF of the note (LibreOffice)")
     x = a.add_parser("exporter")
     x.add_argument("id")
     x.add_argument("--out", type=Path, default=None)
@@ -168,6 +170,12 @@ def _run(repo: ProjectRepository, args: argparse.Namespace) -> int:
         for note in s.notes:
             print(f"  {note}")
         print(f"  Dossier : {s.folder}")
+        if s.note:
+            print(f"  Note de calcul : {repo.outputs(args.id) / s.ouvrage / s.note}")
+        if args.pdf:
+            from hydra_etudes.projet.ouvrages import note_pdf
+
+            print(f"  PDF : {note_pdf(repo, args.id, args.ouvrage)}")
         return 0
     if act == "exporter":
         path = repo.export_archive(args.id, args.out)

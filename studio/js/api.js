@@ -164,5 +164,8 @@ export const uploadInput = (pid, oid, file) => request(
   `${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/fichiers?nom=${encodeURIComponent(file.name)}`,
   { method: "POST", body: file });
 export const runOuvrage = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/calcul`, { method: "POST" });
+/** The 12-chapter note of an ouvrage's last run (note.json, same content as the Word file). */
+export const getNote = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/note`);
+export const makeNotePdf = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/note/pdf`, { method: "POST" });
 export const exportUrl = (pid) => `${projetPath(pid)}/export`;
 export const outputUrl = (pid, path) => `${projetPath(pid)}/sorties/${path.split("/").map(encodeURIComponent).join("/")}`;

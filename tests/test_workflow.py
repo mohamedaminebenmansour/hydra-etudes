@@ -172,6 +172,9 @@ def test_click_through_main_path(tmp_path):
     assert seen["menu"][:2] == ["Projets", "Projet"] and "Dossier" in seen["menu"]
     assert seen["checks"].replace(" ", "") == "8/9" and seen["calculCount"] == "8/9"
     assert any(n.endswith(".docx") for n in seen["note"])
+    assert seen["chapters"] == 12  # phase 4: one note, 12 chapters
+    assert seen["flashed"] == seen["failedLink"] == "M10.WH.NOM.check_cavitation"
+    assert seen["chapterShown"].startswith("6.")
     assert seen["stale"] is True
     assert seen["export"].endswith("/export")
     assert seen["formRows"] == 5 and seen["bc"].replace(" ", "") == "3/3"  # catalogue, phase 3

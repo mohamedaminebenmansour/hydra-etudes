@@ -1,0 +1,238 @@
+# =====================================================================
+# note_template.yaml — the one note de calcul of every ouvrage (plan phase 4, docs/spec_note.md).
+# 12 chapters, same order for a château d'eau, a bâche, a brise-charge, a pipe or an AEP study, so a
+# reviewer finds things in the same place each time. Each traced step goes to one chapter by the
+# first rule below that matches its id (and its section when the rule gives one). A chapter with no
+# step says `empty`. Words only: no engineering value here.
+# =====================================================================
+meta:
+  status: DEMO
+  source: "Plan « Hydra – from 3D demo to a bureau d'études workflow » (2026-12-10), JICA / DGGREE report shape"
+
+title: "NOTE DE CALCUL"
+file: note_de_calcul.docx
+json_file: note.json
+pdf_file: note_de_calcul.pdf
+watermark: PROTOTYPE
+disclaimer: "Étude prototype produite par hydra-etudes. NE PAS UTILISER POUR L'EXÉCUTION."
+empty: "Le moteur ne fait aucun calcul de ce chapitre pour cet ouvrage ; à traiter par l'ingénieur si l'ouvrage le demande."
+toc_title: "Sommaire"
+toc_hint: "(Clic droit → Mettre à jour les champs pour remplir le sommaire.)"
+
+# Chapter number -> title and the sentence that opens it.
+chapters:
+  1:  {title: "Objet, situation et mission", intro: "Identité de l'étude, ouvrage justifié, mission et documents de référence."}
+  2:  {title: "Hypothèses et données", intro: "Codes, matériaux, sol, profil de critères ; chaque donnée avec son origine. Les valeurs DEMO et par défaut sont à confirmer."}
+  3:  {title: "Besoins et volume", intro: "Besoins en eau, règle de stockage, réserve d'incendie et niveaux."}
+  4:  {title: "Hydraulique de l'ouvrage", intro: "Arrivée, départ, trop-plein, vidange, by-pass, chambre des vannes ; écoulements et pressions."}
+  5:  {title: "Géométrie retenue et prédimensionnement", intro: "Dimensions adoptées et boucle de dimensionnement."}
+  6:  {title: "Charges et combinaisons", intro: "Poids propres, eau, terres, nappe, vent, séisme (impulsif et convectif), température, coup de bélier ; combinaisons ELU, ELS et accidentelles."}
+  7:  {title: "Sollicitations par élément", intro: "Efforts dans les voiles, la couverture, le radier, la cloison, le fût ou les poteaux."}
+  8:  {title: "Ferraillage", intro: "Sections d'acier par élément et par face, maîtrise de la fissuration."}
+  9:  {title: "Fondation", intro: "Portance, tassement, soulèvement, glissement et renversement."}
+  10: {title: "Durabilité, étanchéité, essai, accès et sécurité", intro: "Enrobages, joints, essai d'étanchéité, échelles, trappes et garde-corps."}
+  11: {title: "Synthèse des vérifications", intro: "Toutes les vérifications, avec leur marge et leur verdict ; un clic mène à l'étape."}
+  12: {title: "Annexes : métré, plans et trace complète", intro: "Quantités, liste des fichiers remis et trace complète du calcul."}
+
+# Fixed chapters filled by the template itself (not by steps).
+identity_chapter: 1
+data_chapter: 2
+summary_chapter: 11
+annex_chapter: 12
+unclassified_title: "Étapes non classées"
+
+# Rules: first match wins. `id` = regular expression matched at the start of the step id;
+# `section` (optional) = regular expression matched at the start of the step section.
+rules:
+  # --- 2 hypotheses (materials, intake)
+  - {id: 'M5\.MAT\b', chapter: 2}
+  - {id: 'M12\.IN\b', chapter: 2}
+  - {id: 'M11\.PRJ\b', chapter: 1}
+  # --- 3 needs and volume
+  - {id: 'M1\.(POP|NEED|PEAK|LOSS|CAP|LEV)\b', chapter: 3}
+  - {id: 'M12\.(NEED|LEV)\b', chapter: 3}
+  - {id: 'M11\.(DEM|RES)\b', chapter: 3}
+  - {id: 'M13\.DEM\b', chapter: 3}
+  - {id: 'M10\.SCN\b', chapter: 3}
+  - {id: 'CAT\.(BR|BC)\.', section: '2\.1\b', chapter: 3}
+  # --- 4 hydraulics of the ouvrage
+  - {id: 'M1\.PIPE\b', chapter: 4}
+  - {id: 'M1b\.', chapter: 4}
+  - {id: 'M12\.(CHAMBER|LINE)\b', chapter: 4}
+  - {id: 'M11\.(PMP|NET)\b', chapter: 4}
+  - {id: 'M10\.(HYD|EPA|EQP)\b', chapter: 4}
+  - {id: 'M13\.CALC\b', chapter: 4}
+  - {id: 'M13\.DESIGN\b', section: 'M10 §[35]', chapter: 4}
+  - {id: 'CAT\.(BR|BC)\.', section: '2\.2\b', chapter: 4}
+  # --- 5 geometry and pre-sizing
+  - {id: 'M2\.', chapter: 5}
+  - {id: 'LOOP\b', chapter: 5}
+  - {id: 'CAT\.ENT\.', chapter: 5}
+  - {id: 'M12\.RECT\.(H|V|Vc|a_long|a_short|cells)$', chapter: 5}
+  - {id: 'M12\.(TYPE|OPT|SENS)\b', chapter: 5}
+  - {id: 'M10\.(PIPE|PROF|PENTE)\b', chapter: 5}
+  - {id: 'M13\.(TOPO|PLAN|SURVEY|PIPE)\b', chapter: 5}
+  - {id: 'M13\.DESIGN\b', section: 'M10 §4', chapter: 5}
+  - {id: 'M14\.', chapter: 5}
+  # --- 6 loads and combinations
+  - {id: 'M3\.', chapter: 6}
+  - {id: 'M12\.EC', chapter: 6}
+  - {id: 'M12\.RECT\.(K0|p_W|p_Q|p_earth|h_gw)$', chapter: 6}
+  - {id: 'M12\.RSLAB\.(W_[a-z]+|q_full|A_r|h_sub)$', chapter: 6}
+  - {id: 'M12\.RSLAB\.(ROOF\.[gq]|RAFT\.p)$', chapter: 6}
+  - {id: 'M10\.WH\b', chapter: 6}
+  - {id: 'M11\.WH\b', chapter: 6}
+  - {id: 'M13\.DESIGN\b', section: 'M10 §6', chapter: 6}
+  # --- 7 internal forces per element
+  - {id: 'M4\.', chapter: 7}
+  - {id: 'M12\.RECT\.(LONG|SHORT|PART)\.[WGQ]\.', chapter: 7}
+  # --- 8 reinforcement
+  - {id: 'M5\.', chapter: 8}
+  - {id: 'M12\.RECT\.(LONG|SHORT|PART|steel)\b', chapter: 8}
+  - {id: 'M12\.RSLAB\.(ROOF|RAFT|steel)\b', chapter: 8}
+  - {id: 'M6\.(RAFT|PUNCH|FOOT|TIE)\b', section: '9\.', chapter: 8}
+  - {id: 'M12\.GRD\b', chapter: 8}
+  # --- 9 foundation
+  - {id: 'M6\.', chapter: 9}
+  - {id: 'M12\.(RECT\.SETTLE|RSLAB\.(BEARING|UPLIFT)|SITE|SETTLE|UPLIFT)\b', chapter: 9}
+  # --- 10 durability, watertightness, test, access
+  - {id: 'M12\.(DUR|LEAK|ACCESS)\b', chapter: 10}
+  # --- 12 annexes (quantities, cost)
+  - {id: 'M8\.', chapter: 12}
+  - {id: 'M12\.(COST|LCC)\b', chapter: 12}
+  - {id: 'M10\.QTY\b', chapter: 12}
+  - {id: 'M11\.QTY\b', chapter: 12}
+  - {id: 'CAT\.(BR|BC)\.', section: '3\.', chapter: 12}
+  # --- design checks of a drawn network (M13 §7) = verdicts of the pipes: chapter 4
+  - {id: 'M13\.DESIGN\b', chapter: 4}
+
+# French names of the step sections (CalcStep.section); others come from outputs.yaml and the
+# catalogue, else the section number alone.
+sections:
+  "3.1": "Projection de la population"
+  "3.2": "Besoins en eau"
+  "3.3": "Coefficients de pointe et débits"
+  "3.4": "Pertes du réseau"
+  "3.5": "Volume de stockage : bilan horaire"
+  "3.6": "Volume de stockage : méthode simplifiée"
+  "3.7": "Niveaux et réserve d'incendie"
+  "3.8.1": "Conduite d'arrivée"
+  "3.8.2": "Conduite de départ"
+  "3.8.3": "Trop-plein"
+  "3.8.4": "Vidange"
+  "3.9": "Simulation EPANET d'un village de démonstration"
+  "4": "Matériaux (BAEL 91)"
+  "5.1": "Dimensions principales"
+  "5.2": "Surfaces, volumes et centres de gravité des éléments"
+  "6.1": "Poids propres et charges d'exploitation"
+  "6.2": "Traction annulaire hydrostatique"
+  "6.3": "Combinaisons de charges"
+  "7.1": "Pression du vent"
+  "7.2": "Efforts du vent"
+  "7.3": "Périodes propres"
+  "8.1": "Modèle de Housner"
+  "8.2": "Accélération du sol"
+  "8.3": "Masses et périodes"
+  "8.4": "Spectre de calcul"
+  "8.5": "Efforts sismiques"
+  "8.6": "Ballottement"
+  "8.7": "Cuve vide"
+  "8.8": "Traction annulaire hydrodynamique"
+  "9.1": "Couverture"
+  "9.2": "Ceintures"
+  "9.3": "Paroi"
+  "9.4": "Fond"
+  "9.5": "Fût ou poteaux"
+  "9.6": "Radier, semelles et poinçonnement"
+  "9.7": "Boucle de dimensionnement"
+  "10.1": "Diamètre du radier"
+  "10.2": "Contraintes sur le sol et excentricité"
+  "10.3": "Renversement et soulèvement"
+  "10.4": "Glissement"
+  "10.5": "Soulèvement par la nappe"
+  "10.6": "Tassement"
+  "11.6": "Estimation du coût (prix DEMO)"
+  "11.7": "Ratios d'acier"
+  "11.8": "Durabilité et étanchéité"
+
+# Annex chapter, sub-headings.
+annex:
+  quantities: "Métré et quantités"
+  files: "Fichiers remis (plans, tableaux, modèles)"
+  trace: "Trace complète du calcul"
+  trace_text: "La trace complète (toutes les étapes, données d'entrée et résultats) est dans le fichier {file} remis avec la note : {n} étapes."
+  file_kinds:
+    ".dxf": "Plan DXF"
+    ".ifc": "Maquette IFC"
+    ".xlsx": "Classeur Excel"
+    ".inp": "Modèle EPANET"
+    ".png": "Figure"
+    ".svg": "Figure"
+    ".json": "Données (JSON)"
+    ".csv": "Tableau CSV"
+    ".docx": "Document Word"
+    ".pdf": "Document PDF"
+
+# Chapter 1: identity lines (project.yaml field -> label) and the codes cited by every note.
+identity:
+  - {key: name, label: "Projet"}
+  - {key: maitre_ouvrage, label: "Maître d'ouvrage"}
+  - {key: mission, label: "Mission"}
+  - {key: gouvernorat, label: "Gouvernorat"}
+  - {key: delegation, label: "Délégation"}
+  - {key: criteria_profile, label: "Profil de critères"}
+identity_headers: ["Rubrique", "Valeur"]
+object_text: "La présente note justifie l'ouvrage « {ouvrage} » ({kind})"
+object_project: " du projet « {project} »."
+ouvrage_label: "Ouvrage"
+kind_label: "Type"
+date_label: "Date du calcul"
+references_title: "Documents de référence"
+cited_title: "Références citées dans les calculs (nombre d'étapes)"
+cited_max: 25
+# Standard documents by kind of ouvrage (projects.yaml ouvrage_kinds; `reservoir` = catalogue).
+references:
+  common:
+    - "Profil de critères du projet (config/profiles/)"
+  chateau_eau: &tank_refs
+    - "BAEL 91 révisé 99 – béton armé aux états limites"
+    - "Fascicule 74 – réservoirs en béton (CCTG)"
+    - "EN 1998-4 – silos, réservoirs et canalisations (séisme)"
+    - "Règles NV 65 – neige et vent"
+  reservoir: *tank_refs
+  nouveau_reservoir: *tank_refs
+  conduite_profil:
+    - "EN 805 – alimentation en eau, réseaux extérieurs"
+    - "ISO 4427 / EN 12201 – tubes PE"
+    - "Formule de Joukowsky, méthode de Michaud (coup de bélier)"
+  reseau_carte:
+    - "EN 805 – alimentation en eau, réseaux extérieurs"
+    - "Critères DGGREE / SONEDE de vitesse et de pression"
+  etude_aep:
+    - "Critères DGGREE / SONEDE de dimensionnement des réseaux AEP"
+    - "EN 805 – alimentation en eau, réseaux extérieurs"
+  profil_import: []
+
+# Chapter 2: data table.
+data_title: "Données de l'ouvrage et leur origine"
+project_data_title: "Données du projet"
+to_confirm_title: "Valeurs à confirmer (DEMO ou par défaut)"
+data_headers: ["Donnée", "Valeur", "Unité", "Origine", "Source"]
+
+# Chapter 11: checks table.
+summary_headers: ["N°", "Étape", "Vérification", "Critère", "Marge", "Verdict", "Ch."]
+summary_ok: "OK"
+summary_ko: "NON VÉRIFIÉ"
+summary_line: "{ok} / {n} vérifications satisfaites."
+summary_failed_first: "Les vérifications non satisfaites sont listées en premier."
+chapter_line: "{n} étape(s), {c} vérification(s), {f} non satisfaite(s)."
+
+# Lines of one step (French words of the printed step).
+step_words:
+  ref: "Réf. : "
+  ok: "✔ OK"
+  ko: "✘ NON VÉRIFIÉ"
+  margin: "marge {m:.1f} %"
+  note: "Note : "
+key_results_title: "Résultats principaux"
+yes_no: ["oui", "non"]
