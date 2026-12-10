@@ -1,0 +1,139 @@
+# Reservoir catalogue (plan phase 3): every type of reservoir / hydraulic structure the studio
+# designs, with its form. One plug-in per type in src/hydra_etudes/catalogue/ (registry).
+# A form field: label (French), unit (SI), default, min / max, choices, integer, help.
+# A value left empty in the project takes the default, recorded with origin « default » and listed
+# among the « hypothèses retenues » of the note. Defaults marked DEMO are to confirm.
+meta:
+  status: DEMO
+  version: 1
+
+# Shared site fields (seismic, soil). Used by the types that call the existing tank engine.
+_site: &site
+  ag_g: {label: "Accélération sismique de calcul a_g", unit: "g", default: 0.10, min: 0.0, max: 0.5,
+         help: "Zone sismique (RPS / EC8). DEMO : zone modérée."}   # DEMO – to confirm by engineer
+  soil_class: {label: "Classe de sol", unit: "", default: B, choices: [A, B, C, D, E],
+               help: "Rapport géotechnique."}   # DEMO – to confirm by the soil report
+  q_adm_kpa: {label: "Contrainte admissible du sol", unit: "kPa",
+              default: !ref foundation:default_q_adm_kpa, min: 50.0, max: 1000.0,
+              help: "Rapport géotechnique (2 bar = 200 kPa)."}
+
+# Note de calcul of a catalogue type (catalogue/note.py). Section titles of the catalogue steps;
+# the engine steps keep the titles of config/outputs.yaml `sections`.
+note:
+  chapters:
+    data: "1 Objet, données et hypothèses"
+    results: "2 Résultats principaux"
+    checks: "3 Synthèse des vérifications"
+    steps: "4 Justification détaillée des calculs"
+  sections:
+    "2.1": "Volume et niveaux"
+    "2.2": "Équipements hydrauliques et plan"
+    "3.1": "Quantités"
+  defaults_title: "Hypothèses retenues (valeurs par défaut, à confirmer)"
+
+families:
+  stockage: "Réservoirs de stockage"
+  hydraulique: "Ouvrages hydrauliques"
+
+types:
+  # ---------------------------------------------------------------- new types (phase 3)
+  bache_reprise:
+    label: "Bâche de reprise (station de pompage)"
+    family: hydraulique
+    engine: "catalogue/bache_reprise.py + M12 cuve rectangulaire"
+    fields:
+      Q_in_l_s: {label: "Débit d'arrivée (forage, adduction)", unit: "L/s", default: 10.0, min: 0.1, max: 2000.0}
+      in_start_h: {label: "Arrivée : heure de début", unit: "h", default: 0, min: 0, max: 23, integer: true}
+      in_hours: {label: "Arrivée : durée par jour", unit: "h", default: 24, min: 1, max: 24, integer: true}
+      Q_p_l_s: {label: "Débit de pompage (refoulement)", unit: "L/s", default: 15.0, min: 0.1, max: 2000.0}
+      p_start_h: {label: "Pompage : heure de début", unit: "h", default: 4, min: 0, max: 23, integer: true}
+      p_hours: {label: "Pompage : durée par jour", unit: "h", default: 16, min: 1, max: 24, integer: true}
+      t_secu_min: {label: "Réserve de sécurité (temps de pompage)", unit: "min", default: 0.0, min: 0.0, max: 240.0,
+                   help: "Volume ajouté au volume de régulation, en minutes de débit de pompage. DEMO : 0."}   # DEMO
+      Hw_m: {label: "Hauteur d'eau maximale", unit: "m", default: 3.0, min: 1.0, max: 8.0}   # DEMO
+      ratio_LB: {label: "Rapport longueur / largeur", unit: "-", default: 1.5, min: 1.0, max: 4.0}   # DEMO
+      n_cells: {label: "Nombre de cuves", unit: "", default: 2, choices: [1, 2], integer: true,
+                help: "2 cuves : nettoyage sans arrêt du pompage."}   # DEMO
+      buried_depth_m: {label: "Enterrement du radier", unit: "m", default: 1.5, min: 0.0, max: 8.0}   # DEMO
+      calcul_structure: {label: "Calculer la structure (voiles, radier)", unit: "", default: true, choices: [true, false]}
+    rules:
+      standard_volumes_m3: [20, 30, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000]   # DEMO – usual sizes
+      v_suction_m_s: 1.0          # DEMO – to confirm (suction velocity at the bell mouth, 0.6-1.5)
+      submergence_k: 2.3          # ANSI/HI 9.8: S = D (1 + 2.3 Fr) minimum submergence against vortices
+      floor_clearance_d: 0.5      # DEMO – bell mouth height above the floor = 0.5 D (HI 9.8: 0.3-0.5 D)
+      dead_depth_min_m: 0.50      # DEMO – minimum dead water depth under the pump stop level
+      side_step_m: 0.05           # plan dimensions rounded up to 5 cm
+      pipe_material: fonte        # DN list of hydraulics.yaml materials
+      g_m_s2: 9.81                # gravity (physical constant)
+
+  brise_charge:
+    label: "Brise-charge (chambre de mise à l'air libre)"
+    family: hydraulique
+    engine: "catalogue/brise_charge.py"
+    fields:
+      Q_l_s: {label: "Débit de dimensionnement", unit: "L/s", default: 5.0, min: 0.1, max: 1000.0}
+      H_up_m: {label: "Charge piézométrique amont (arrivée)", unit: "m", default: 180.0}
+      z_radier_m: {label: "Cote du radier", unit: "m", default: 150.0}
+      t_r_s: {label: "Temps de séjour", unit: "s", default: 120.0, min: 10.0, max: 1800.0,
+              help: "Volume = débit × temps de séjour. DEMO : 2 min."}   # DEMO – to confirm by engineer
+      Hw_m: {label: "Hauteur d'eau", unit: "m", default: 1.0, min: 0.5, max: 3.0}   # DEMO
+    rules:
+      side_min_m: 1.20            # DEMO – minimum inner side (access for maintenance)
+      side_step_m: 0.05
+      freeboard_m: 0.30           # DEMO
+      e_wall_m: 0.20              # DEMO
+      e_raft_m: 0.20              # DEMO
+      e_roof_m: 0.15              # DEMO
+      v_max_m_s: !ref project_criteria:velocity.tank_pipework.max_m_s
+      weir_c: !ref durability:overflow.weir_c
+      weir_head_m: 0.10           # DEMO – head over the overflow bell mouth
+      g_m_s2: 9.81
+      pipe_material: fonte
+
+  # ---------------------------------------------------------------- existing engine (wrapped)
+  sol_circulaire:
+    label: "Réservoir circulaire au sol"
+    family: stockage
+    engine: "M2-M6 (design_loop, support ground)"
+    support_type: ground
+    fields:
+      V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 10000.0}
+      <<: *site
+  semi_enterre:
+    label: "Réservoir circulaire semi-enterré"
+    family: stockage
+    engine: "M2-M6 (design_loop, support semi_buried)"
+    support_type: semi_buried
+    fields:
+      V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 10000.0}
+      buried_depth_m: {label: "Enterrement du radier", unit: "m", default: 1.5, min: 0.0, max: 10.0}   # DEMO
+      <<: *site
+  chateau_fut:
+    label: "Château d'eau sur fût"
+    family: stockage
+    engine: "M2-M6 (design_loop, support shaft)"
+    support_type: shaft
+    fields:
+      V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 3000.0}
+      tower_height_m: {label: "Hauteur sol – fond de cuve", unit: "m", default: 20.0, min: 3.0, max: 60.0}   # DEMO
+      <<: *site
+  chateau_poteaux:
+    label: "Château d'eau sur poteaux"
+    family: stockage
+    engine: "M2-M6 (design_loop, support columns)"
+    support_type: columns
+    fields:
+      V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 1000.0}
+      tower_height_m: {label: "Hauteur sol – fond de cuve", unit: "m", default: 15.0, min: 3.0, max: 40.0}   # DEMO
+      n_columns: {label: "Nombre de poteaux", unit: "", default: 6, choices: [4, 6, 8], integer: true}   # DEMO
+      <<: *site
+  rect_sol:
+    label: "Réservoir rectangulaire au sol"
+    family: stockage
+    engine: "M12 cuve rectangulaire (plaques PyNite)"
+    fields:
+      L_m: {label: "Longueur intérieure", unit: "m", default: 10.0, min: 2.0, max: 60.0}
+      B_m: {label: "Largeur intérieure", unit: "m", default: 6.0, min: 2.0, max: 40.0}
+      Hw_m: {label: "Hauteur d'eau", unit: "m", default: 3.5, min: 1.0, max: 10.0}
+      n_cells: {label: "Nombre de cuves", unit: "", default: 2, choices: [1, 2], integer: true}
+      buried_depth_m: {label: "Enterrement du radier", unit: "m", default: 1.5, min: 0.0, max: 10.0}   # DEMO

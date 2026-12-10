@@ -33,6 +33,24 @@ const { chromium } = require("playwright");
     await page.goto(`${base}/#/p-calcul`);
     await page.waitForSelector(".wf-run");
     seen.stale = await page.isVisible("text=Les données ont changé depuis ce calcul");
+    // catalogue (phase 3): add a brise-charge, edit its form, run it
+    await page.goto(`${base}/#/p-ouvrages`);
+    await page.waitForSelector("#wf-o-type");
+    await page.selectOption("#wf-o-kind", "reservoir");
+    await page.selectOption("#wf-o-type", "brise_charge");
+    await page.fill("#wf-o-name", "BC");
+    await page.click("#wf-add-ouvrage button");
+    await page.waitForSelector("[data-ouvrage='bc'] [data-field='H_up_m']");
+    seen.formRows = await page.$$eval("[data-ouvrage='bc'] .wf-form tbody tr", (rs) => rs.length);
+    await page.fill("[data-ouvrage='bc'] [data-field='H_up_m']", "200");
+    await page.press("[data-ouvrage='bc'] [data-field='H_up_m']", "Tab");
+    await page.waitForFunction(() => document.querySelector("[data-ouvrage='bc'] [data-field='H_up_m']")
+      ?.closest("tr").textContent.includes("saisie"));
+    if (process.env.WF_SHOT) await page.screenshot({ path: `${process.env.WF_SHOT}/phase3-ouvrages.png`, fullPage: true });
+    await page.goto(`${base}/#/p-calcul`);
+    await page.click("[data-run='bc']");
+    await page.waitForSelector("[data-ouvrage='bc'] .kpis", { timeout: 60000 });
+    seen.bc = (await page.textContent("[data-ouvrage='bc'] .kpi:nth-child(2) .value")).trim();
     await page.goto(`${base}/#/p-dossier`);
     seen.export = await page.getAttribute("a[download][href$='/export']", "href");
     seen.errors = errors;

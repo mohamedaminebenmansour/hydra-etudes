@@ -21,6 +21,9 @@ HELP = """Projects of the general workflow (one folder per project, or a .hydra 
   projet exporter <id> [--out F]       write <id>.hydra (project.yaml + inputs/)
   projet importer <fichier.hydra>      unpack a .hydra into a new project
   projet profils                       criteria profiles (config/profiles/)
+  projet catalogue                     types of reservoirs / structures (config/catalogue.yaml)
+  projet reservoir <id> <type> "<nom>" add an ouvrage of the catalogue, form filled with defaults
+  projet valeur <id> <ouvrage>.<clé> <valeur>   type a value (origin « valeur saisie »)
 
 Folder of the projects: --root, else env HYDRA_PROJECTS_DIR, else projects/ (config/projects.yaml).
 """
@@ -38,6 +41,15 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     a.add_parser("liste")
     a.add_parser("exemples")
     a.add_parser("profils")
+    a.add_parser("catalogue")
+    r = a.add_parser("reservoir")
+    r.add_argument("id")
+    r.add_argument("type")
+    r.add_argument("name")
+    w = a.add_parser("valeur")
+    w.add_argument("id")
+    w.add_argument("path")
+    w.add_argument("value")
     e = a.add_parser("exemple")
     e.add_argument("example")
     e.add_argument("--id", default=None)
@@ -87,6 +99,32 @@ def _run(repo: ProjectRepository, args: argparse.Namespace) -> int:
                 f"  {name:12} {d['name']}  [{d['status']}] "
                 f"{len(profiles.overrides(name))} valeur(s)"
             )
+        return 0
+    if act == "catalogue":
+        from hydra_etudes.catalogue import catalogue_json
+
+        c = catalogue_json()
+        for fam, label in c["families"].items():
+            print(label)
+            for key, t in c["types"].items():
+                if t["family"] == fam:
+                    print(f"  {key:18} {t['label']}  ({len(t['fields'])} champs)")
+        return 0
+    if act in ("reservoir", "valeur"):
+        from hydra_etudes.projet import workflow as wf
+
+        p = repo.load(args.id)
+        if act == "reservoir":
+            p, oid = wf.add_reservoir(p, args.type, args.name)
+            print(f"Ouvrage ajouté : {oid} ({args.type}), formulaire rempli des valeurs par défaut")
+        else:
+            try:
+                value: object = float(args.value.replace(",", "."))
+            except ValueError:
+                value = args.value
+            p = wf.set_value(p, args.path, value)
+            print(f"{args.path} = {value} (valeur saisie)")
+        repo.save(p)
         return 0
     if act == "exemple":
         p = examples.materialise(args.example, repo, pid=args.id)

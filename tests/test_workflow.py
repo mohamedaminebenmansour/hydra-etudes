@@ -174,4 +174,5 @@ def test_click_through_main_path(tmp_path):
     assert any(n.endswith(".docx") for n in seen["note"])
     assert seen["stale"] is True
     assert seen["export"].endswith("/export")
+    assert seen["formRows"] == 5 and seen["bc"].replace(" ", "") == "3/3"  # catalogue, phase 3
     assert seen["errors"] == []

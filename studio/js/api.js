@@ -159,7 +159,7 @@ export const importProjet = (blob) => request("/api/projets/import", { method: "
 export const getProjetState = (pid) => request(`${projetPath(pid)}/etat`);
 export const putIdentity = (pid, fields) => request(projetPath(pid), json("PUT", fields));
 export const editValue = (pid, edit) => request(`${projetPath(pid)}/valeurs`, json("POST", edit));
-export const addOuvrage = (pid, kind, name) => request(`${projetPath(pid)}/ouvrages`, json("POST", { kind, name }));
+export const addOuvrage = (pid, kind, name, type) => request(`${projetPath(pid)}/ouvrages`, json("POST", { kind, name, type }));
 export const uploadInput = (pid, oid, file) => request(
   `${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/fichiers?nom=${encodeURIComponent(file.name)}`,
   { method: "POST", body: file });

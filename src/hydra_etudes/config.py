@@ -71,6 +71,8 @@ MAP_NETWORK_CONFIG_NAMES = ("network_design", "reseau_carte_outputs")
 CRITERIA_CONFIG_NAMES = ("project_criteria",)
 # Profile import (M14, V9): apart too.
 PROFILE_IMPORT_CONFIG_NAMES = ("profile_import", "profile_rules", "profile_intake")
+# Reservoir catalogue (plan phase 3): types and their forms.
+CATALOGUE_CONFIG_NAMES = ("catalogue",)
 
 
 def config_dir() -> Path:
