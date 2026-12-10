@@ -106,7 +106,7 @@ def test_grid_by_hand(study):
     # lowest point 11: pipe at 104.0 - 1.1 = 102.9; 150 - 102.9 = 47.1 m = 4.71 bar; PN 16 = 160 m
     assert g.heads[h].P_stat_max_bar == pytest.approx(4.71, rel=REL)
     assert g.heads[h].P_stat_max_point == 11
-    assert g.heads[h].pn_line_m == pytest.approx(150.0 - 160.0)
+    assert g.heads[h].pn_line_m == pytest.approx(150.0 - 160.0 * 0.85)  # PFA at 30 °C (C3)
     # depth 1.10 = cover 1.00 + DE 0.11 at every point: projet = bottom of the pipe (deduced),
     # axis = projet + Di / 2. End: 113.0 - 1.1 + 0.045 = 111.945; 600 m, 5 % singular losses
     assert study.profile.level_reference == "invert"

@@ -28,6 +28,7 @@ hydraulics:
   pressure_min_air_m: !ref project_criteria:pressure.air_min_m   # DEMO (C5): dynamic pressure everywhere (no sub-atmospheric high point)
   pressure_min_service_m: !ref project_criteria:pressure.service_min_m   # DEMO (C5): dynamic pressure at the delivery points (standpipe)
   pressure_min_open_m: !ref project_criteria:pressure.open_min_m   # DEMO (C5): delivery into an open structure (BC, tank), not a standpipe
+  water_temperature_c: !ref project_criteria:water.temperature_c   # DEMO (C3): PFA = f_T x PN (pipes.yaml)
   static_margin_pct: 0.0           # DEMO – to confirm: P_stat <= PN (1 - margin); the surge is checked apart (spec §6)
   bc_water_above_ground_m: 1.5     # DEMO – to confirm: water level of a proposed break-pressure tank (BC)
   epanet:

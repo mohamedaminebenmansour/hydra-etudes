@@ -11,6 +11,7 @@
   "v_max_m_s": 1.5,
   "p_min_kpa": 100.0,
   "p_max_kpa": 600.0,
+  "water_temperature_c": 30.0,
   "pn_margin_kpa": 0.0,
   "iteration_limit": 20,
   "minor_loss_pct": 5.0

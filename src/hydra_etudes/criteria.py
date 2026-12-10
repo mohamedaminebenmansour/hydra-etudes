@@ -41,6 +41,12 @@ class Pressures(BaseModel):
     static_max_m: float
 
 
+class Water(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    temperature_c: float  # PE pressure class derated above 20 °C (review C3)
+
+
 class ProjectCriteria(BaseModel):
     """The shared criteria (frozen). Build with `load_criteria`."""
 
@@ -48,6 +54,7 @@ class ProjectCriteria(BaseModel):
 
     velocity: dict[str, VelocityRange]
     pressure: Pressures
+    water: Water
     minor_losses: dict[str, float]  # <role>_pct
 
     def velocity_for(self, role: str) -> VelocityRange:
@@ -100,4 +107,5 @@ def describe(crit: ProjectCriteria | None = None) -> list[tuple[str, str, float,
                  ("Vitesse", f"{role} max", v.max_m_s, "m/s")]  # fmt: skip
     rows += [("Pression", k, val, "m") for k, val in crit.pressure.model_dump().items()]
     rows += [("Pertes singulières", k, val, "%") for k, val in crit.minor_losses.items()]
+    rows.append(("Eau", "température", crit.water.temperature_c, "°C"))
     return rows

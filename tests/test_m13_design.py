@@ -271,8 +271,11 @@ def test_bc_proposal_above_highest_pn():
     assert pd.pn_bar == 20 and pd.P_stat_max_m == pytest.approx(250.8, rel=REL)
     bc = next(x for x in res.protections if x.kind == "BC")
     assert bc.pipe == "P1" and bc.viable
-    assert bc.pk_m == pytest.approx(1576.7, rel=REL) and bc.x == pytest.approx(1576.7, rel=REL)
-    assert bc.level_m == pytest.approx(102.3, rel=REL)
+    # P_stat(x) = 10.8 + 0.12 x reaches f_T x PN 20 = 0.85 x 200 = 170 m (30 °C, C3) at 1326.7 m
+    x_bc = (0.85 * 200.0 - 10.8) / 0.12
+    assert bc.pk_m == pytest.approx(x_bc, rel=REL) and bc.x == pytest.approx(x_bc, rel=REL)
+    # the ground rises upstream: the BC water level moves up with it
+    assert bc.level_m == pytest.approx(102.3 + 0.12 * (1576.7 - x_bc), rel=REL)
     assert any(x.kind == "RED_P" for x in res.protections)
     red = next(x for x in res.protections if x.kind == "RED_SERVICE")  # 250 m > 60 m at N2
     assert red.level_m == pytest.approx(110.0, rel=REL)

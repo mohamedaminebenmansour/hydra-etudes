@@ -55,6 +55,7 @@ class Constants(BaseModel):
     p_vapour_kpa: float
     cavitation_margin_m: float
     atmosphere: dict[str, float]
+    water_temperature_c: float = 20.0  # PE derating of the pressure class (review C3)
 
 
 class SectionSurge(BaseModel):
@@ -176,6 +177,7 @@ def constants() -> Constants:
         gamma_w=load_config("materials")["water"]["unit_weight_kn_m3"],
         p_vapour_kpa=c["vapour_pressure_kpa"], cavitation_margin_m=c["cavitation_margin_m"],
         atmosphere=c["atmosphere"],
+        water_temperature_c=load_config("network_criteria")["hydraulics"]["water_temperature_c"],
     )  # fmt: skip
 
 
@@ -358,10 +360,19 @@ def variant(
             note="Cote du début du tronçon inconnue : point bas de la conduite (pompe), côté "
             "sécurité.",
         )  # fmt: skip
+        f_val, f_src = pe.temperature_factor(pipe.material, k.water_temperature_c)
+        f_T = rec(
+            f"T{i}.f_T", SECTION, f"Coefficient de déclassement du PN en température, {des}",
+            "f_T = table(T_eau)", {"T_eau": k.water_temperature_c},
+            lambda T_eau, f=f_val: f, "-",
+            f"{f_src} ; config/pipes.yaml temperature_derating",
+            note="PFA = f_T * PN. Valeur DEMO – à confirmer avec le catalogue du fournisseur.",
+        )  # fmt: skip
         lim = rec(
             f"T{i}.P_adm", SECTION, f"Pression admissible en régime transitoire, {des}",
-            "P_adm = k * PN", {"k": k.k_surge, "PN": pipe.PN_bar}, lambda k, PN: k * PN, "bar",
-            "network_criteria.yaml water_hammer.k_surge",
+            "P_adm = k * f_T * PN", {"k": k.k_surge, "f_T": f_T, "PN": pipe.PN_bar},
+            lambda k, f_T, PN: k * f_T * PN, "bar",
+            "network_criteria.yaml water_hammer.k_surge ; pipes.yaml temperature_derating",
             note="k DEMO – à confirmer par l'ingénieur.",
         )  # fmt: skip
         ok = rec.check(

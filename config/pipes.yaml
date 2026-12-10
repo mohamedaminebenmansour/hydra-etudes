@@ -17,6 +17,13 @@ materials:
     hazen_williams_c: 150        # DEMO
     elastic_modulus_mpa: 1100.0  # DEMO: short-term modulus for the wave celerity (1.1 GPa, spec_M10 §6). Engineer to confirm: a higher dynamic modulus gives a higher surge
     test_stress_mpa: 12.0        # hydrostatic test at 20 °C, ISO 1167 (EN 12201-2). Test duration: engineer to confirm
+    # Pressure reduction factor f_T for water above 20 °C (review C3): allowable pressure PFA = f_T x PN.
+    # ISO 13761:2017, PE100 (PE100+ Association technical guidance). The older EN 12201-1 Annex A table gives
+    # 0.87 at 30 °C: the stricter ISO 13761 values are adopted. Linear between two rows; above the last row the
+    # pipe is not covered (error). DEMO – to confirm with the supplier's catalogue.
+    temperature_derating:
+      source: "ISO 13761:2017 (PE100)"
+      table_c: {20: 1.00, 25: 0.92, 30: 0.85, 35: 0.79, 40: 0.73}
 
 # Nominal wall thickness e = minimum wall [mm] per DE [mm], EN 12201-2 table 2.
 # à vérifier catalogue fournisseur

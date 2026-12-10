@@ -196,6 +196,7 @@ def run(
         note=". ".join(t for t in (closure_note, "Fermeture instantanée (cas le plus défavorable)"
                                    if T == 0 else "") if t),
     )  # fmt: skip
+    f_T = hydraulics.temperature_step(rec, pipe, hyd_cfg)  # same material for every class
     atm = cfg["atmosphere"]
     z_top = max(hydraulics.axis_levels(profile, pipe))
     p_atm = rec(
@@ -269,8 +270,9 @@ def run(
         )  # fmt: skip
         limit = rec(
             f"{pre}.P_adm", SECTION, f"Pression admissible en régime transitoire, {name}",
-            "P_adm = k * PN", {"k": k, "PN": p.PN_bar}, lambda k, PN: k * PN, "bar",
-            note="k DEMO – à confirmer par l'ingénieur",
+            "P_adm = k * f_T * PN", {"k": k, "f_T": f_T, "PN": p.PN_bar},
+            lambda k, f_T, PN: k * f_T * PN, "bar",
+            note="k DEMO – à confirmer par l'ingénieur ; f_T : déclassement en température",
         )  # fmt: skip
         Jt = rec(
             f"{pre}.J_t", SECTION, f"Perte de charge unitaire totale, {name}",
@@ -290,14 +292,15 @@ def run(
             f"{pre}.P_min", SECTION, f"Pression minimale avec coup de bélier, {name}",
             "P_min = P_dyn - dH", {"P_dyn": pd, "dH": dh}, lambda P_dyn, dH: P_dyn - dH, "m",
         )  # fmt: skip
-        static_ok = ps <= p.PN_bar * (1.0 - hyd_cfg["static_margin_pct"] / 100.0)
+        static_ok = ps <= f_T * p.PN_bar * (1.0 - hyd_cfg["static_margin_pct"] / 100.0)
         surge_ok, cav_ok = pmax <= limit, pmin >= P_lim
         ok = static_ok and surge_ok and cav_ok
         dh_r = surge(L, V, a_ref, g, T)
         ok_ref = static_ok and ps + to_bar(dh_r, gamma_w) <= limit and pd - dh_r >= P_lim
         faults = [
             t for good, t in (
-                (static_ok, f"pression statique {ps:.2f} bar > PN"),
+                (static_ok,
+                 f"pression statique {ps:.2f} bar > f_T x PN = {f_T * p.PN_bar:.2f} bar"),
                 (surge_ok, f"surpression : {pmax:.2f} bar > {limit:.2f} bar"),
                 (cav_ok, f"cavitation possible : {pmin:.2f} m < {P_lim:.2f} m"),
             ) if not good
@@ -309,8 +312,8 @@ def run(
         )
         rec(
             f"{pre}.verdict", SECTION, f"Verdict coup de bélier, {name}",
-            "P_stat <= PN ; P_max <= P_adm ; P_min >= P_cav",
-            {"P_stat": ps, "PN": p.PN_bar, "P_max": pmax, "P_adm": limit, "P_min": pmin,
+            "P_stat <= f_T * PN ; P_max <= P_adm ; P_min >= P_cav",
+            {"P_stat": ps, "PN": p.PN_bar, "f_T": f_T, "P_max": pmax, "P_adm": limit, "P_min": pmin,
              "P_cav": P_lim},
             lambda **_: "VÉRIFIÉ" if ok else "NON VÉRIFIÉ", "-",
             note=("Classe de la conduite. " if adopted else "Autre classe, pour comparaison. ")
@@ -398,8 +401,9 @@ def run(
     pn_req = next((c.PN_bar for c in classes if c.static_ok and c.surge_ok), None)
     rec(
         "PN_requis", SECTION, "Classe de pression minimale, coup de bélier compris",
-        "PN_requis = plus petit PN avec P_stat <= PN et P_max <= k * PN", {"k": k},
-        lambda k: f"> PN {classes[-1].PN_bar:g}" if pn_req is None else pn_req, "bar",
+        "PN_requis = plus petit PN avec P_stat <= f_T * PN et P_max <= k * f_T * PN",
+        {"k": k, "f_T": f_T},
+        lambda k, f_T: f"> PN {classes[-1].PN_bar:g}" if pn_req is None else pn_req, "bar",
         note="La cavitation ne se règle pas par le PN : temps de fermeture ou protection",
     )  # fmt: skip
     remarks = _remarks(classes, rows, own, P_lim, a_ref, k, T, T_min,

@@ -200,6 +200,24 @@ def minimum_pressures(
 
 
 # --------------------------------------------------------------------------- #
+# Temperature derating of the pressure class (review C3)
+# --------------------------------------------------------------------------- #
+
+
+def temperature_step(rec: Recorder, pipe: Pipe, cfg: Mapping[str, Any]) -> float:
+    """f_T of the pipe material at cfg water_temperature_c, recorded as step `f_T`."""
+    T = float(cfg["water_temperature_c"])
+    f, source = pipes.temperature_factor(pipe.material, T)
+    return rec(
+        "f_T", SECTION, "Coefficient de déclassement du PN en température",
+        "f_T = table(T_eau)", {"T_eau": T}, lambda T_eau: f, "-",
+        reference=f"{source} ; config/pipes.yaml temperature_derating ; "
+        "project_criteria.yaml water.temperature_c",
+        note="PFA = f_T * PN. Valeur DEMO – à confirmer avec le catalogue du fournisseur.",
+    )  # fmt: skip
+
+
+# --------------------------------------------------------------------------- #
 # Run
 # --------------------------------------------------------------------------- #
 
@@ -368,10 +386,12 @@ def run(
         "P = gamma_w * P_stat_max / 100", {"gamma_w": gamma_w, "P_stat_max": ps_max},
         lambda gamma_w, P_stat_max: to_bar(P_stat_max, gamma_w), "bar",
     )  # fmt: skip
+    f_T = temperature_step(rec, pipe, cfg)
     limit = rec(
-        "PN_lim", SECTION, "Pression statique admissible", "PN_lim = PN * (1 - m / 100)",
-        {"PN": pipe.PN_bar, "m": cfg["static_margin_pct"]},
-        lambda PN, m: PN * (1.0 - m / 100.0), "bar", note=pipe.designation,
+        "PN_lim", SECTION, "Pression statique admissible", "PN_lim = f_T * PN * (1 - m / 100)",
+        {"f_T": f_T, "PN": pipe.PN_bar, "m": cfg["static_margin_pct"]},
+        lambda f_T, PN, m: f_T * PN * (1.0 - m / 100.0), "bar",
+        note=f"{pipe.designation} ; PFA = f_T * PN (eau à {cfg['water_temperature_c']:g} °C)",
     )  # fmt: skip
     rec.check(
         "check_PN", SECTION, "Pression statique et classe du tube", "P_stat_max <= PN_lim",
@@ -518,6 +538,7 @@ def _propose(
 ) -> Proposal:  # fmt: skip
     """Required PN and, if the PN is exceeded, the options with their viability."""
     margin = 1.0 - cfg["static_margin_pct"] / 100.0
+    margin *= pipes.temperature_factor(pipe.material, cfg["water_temperature_c"])[0]
     classes = sorted(
         (p for p in pipes.catalogue() if p.DE_mm == pipe.DE_mm and p.material == pipe.material),
         key=lambda p: p.PN_bar,
@@ -527,7 +548,7 @@ def _propose(
     highest = max((p.PN_bar for p in classes), default=pipe.PN_bar)
     rec(
         "PN_requis", SECTION, "Classe de pression minimale (statique)",
-        "PN_requis = plus petit PN du catalogue avec PN * (1 - m / 100) >= P_stat_max",
+        "PN_requis = plus petit PN du catalogue avec f_T * PN * (1 - m / 100) >= P_stat_max",
         {"m": cfg["static_margin_pct"], "P_stat_max": ps_bar},
         lambda m, P_stat_max: f"> PN {highest:g}" if pn_req is None else pn_req, "bar",
         note="Avant vérification au coup de bélier (spec §6)",

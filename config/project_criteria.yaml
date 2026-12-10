@@ -34,6 +34,10 @@ pressure:
   air_min_m: 2.0                 # DEMO – to confirm: dynamic pressure everywhere (no sub-atmospheric high point)
   static_max_m: 60.0             # DEMO – to confirm: highest static pressure in a distribution network
 
+# Water in the pipes (review C3): PE100 pressure class derated above 20 °C (config/pipes.yaml).
+water:
+  temperature_c: 30.0            # DEMO – to confirm: summer water temperature in buried pipes (Tunisia)
+
 # Minor (singular) head losses, % of the linear head losses, spread along the pipe.
 minor_losses:
   distribution_pct: 5.0          # DEMO – to confirm: networks (M10 distribution, M13 EPANET runs)

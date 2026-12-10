@@ -976,23 +976,26 @@ def _pn_rule(P_stat_m: float, de: float, material: str, rules: Mapping[str, floa
         )  # fmt: skip
         return pn, s
     margin = rules["pn_margin_kpa"]
+    T = float(rules.get("water_temperature_c", c["design"]["water_temperature_c"]))
+    f_T, f_src = m10_pipes.temperature_factor(material, T)  # PFA = f_T x PN (review C3)
     P_kpa = P_stat_m * gamma
-    pn = next((x for x in classes if P_kpa + margin <= 100.0 * x + _EPS), None)
+    pn = next((x for x in classes if P_kpa + margin <= 100.0 * f_T * x + _EPS), None)
     why = (f"PN {pn:g} retenu : P_stat_max = {_fr(P_kpa, 0)} kPa"
-           + (f" + {_frg(margin)} kPa" if margin else "") + f" ≤ {_frg(100 * pn)} kPa"
+           + (f" + {_frg(margin)} kPa" if margin else "") + f" ≤ {_fr(100 * f_T * pn, 0)} kPa"
            if pn is not None else
            f"P_stat_max = {_fr(P_kpa, 0)} kPa > PN {max(classes):g} (plus haut PN du "
            "catalogue) : PN maximal + brise-charge ou réducteur proposés")  # fmt: skip
     if pn is not None and pn > classes[0]:
-        why += (f" ; PN {classes[0]:g} insuffisant ({_frg(100 * classes[0])} kPa < "
+        why += (f" ; PN {classes[0]:g} insuffisant ({_fr(100 * f_T * classes[0], 0)} kPa < "
                 f"{_fr(P_kpa + margin, 0)} kPa)")
     s = make_step(
         sid, f"PN de {name} (enveloppe statique du profil)",
-        "PN = min{PN_i : gamma_w * P_stat_max + m <= 100 * PN_i}",
-        {"gamma_w": gamma, "P_stat_max": P_stat_m, "m": margin},
+        "PN = min{PN_i : gamma_w * P_stat_max + m <= 100 * f_T * PN_i}",
+        {"gamma_w": gamma, "P_stat_max": P_stat_m, "m": margin, "f_T": f_T},
         pn if pn is not None else f"> PN {max(classes):g}", "bar",
-        "network_design.design.pn_margin_kpa ; config/pipes.yaml (PN du catalogue)",
-        section=SECTION, note=why,
+        "network_design.design.pn_margin_kpa ; config/pipes.yaml (PN du catalogue) ; "
+        f"déclassement {f_src}",
+        section=SECTION, note=f"{why} (f_T = {_fr(f_T, 3)} à {_frg(T)} °C)",
     )  # fmt: skip
     return pn, s
 

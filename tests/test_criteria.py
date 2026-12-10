@@ -19,7 +19,7 @@ from hydra_etudes.m10_reseau.hydraulics import Scenario
 from hydra_etudes.m10_reseau.profile import parse_profile
 from hydra_etudes.m11_etude_aep import network as m11_net
 from hydra_etudes.m11_etude_aep import project as m11_prj
-from hydra_etudes.m13_reseau import calc
+from hydra_etudes.m13_reseau import calc, design
 from hydra_etudes.m13_reseau import model as m
 
 REL = 0.01
@@ -169,8 +169,8 @@ def test_same_pipe_same_velocity_verdict_in_m10_m11_m13():
 
     # M11: flow check of a solved tree pipe
     crit11 = m11_prj.flow_criteria(load_config("etude_aep"))
-    tree = m11_net.TreeResult.model_construct(case="dynamic", pipes={"1": m11_net.PipeResult
-                                              .model_construct(J_m_m=0.001, V_m_s=V_HAND)})  # fmt: skip
+    pipe11 = m11_net.PipeResult.model_construct(J_m_m=0.001, V_m_s=V_HAND)
+    tree = m11_net.TreeResult.model_construct(case="dynamic", pipes={"1": pipe11})
     _, _, s11 = m11_net.flow_checks(tree, crit11)
     m11_ok = next(s for s in s11 if ".VMAX." in s.id).check.ok
 
@@ -194,3 +194,49 @@ def test_minor_loss_factor_hand_value():
     assert calc.minor_loss_pct(old) == 5.0  # project saved before C5: shared value
     own = p.model_copy(update={"rules": {**p.rules, "minor_loss_pct": 0.0}})
     assert calc.minor_loss_pct(own) == 0.0  # the project's own decision wins
+
+
+# --------------------------------------------------------------------------- #
+# C3: PE100 pressure class derated above 20 °C
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(("T", "f"), [(15.0, 1.0), (20.0, 1.0), (25.0, 0.92), (30.0, 0.85),
+                                      (32.5, 0.82), (40.0, 0.73)])  # fmt: skip
+def test_derating_factor_iso_13761(T, f):
+    # 32.5 °C: 0.85 + (0.79 - 0.85) x 2.5 / 5 = 0.82 (linear between rows)
+    table = load_config("pipes")["materials"]["PE100"]["temperature_derating"]["table_c"]
+    assert pipes.derating_factor(T, table) == pytest.approx(f, abs=1e-9)
+
+
+def test_derating_outside_the_table_and_without_table():
+    with pytest.raises(ValueError, match="non couvert"):
+        pipes.temperature_factor("PE100", 45.0)
+    f, src = pipes.temperature_factor("PE100", 30.0)
+    assert f == pytest.approx(0.85) and "ISO 13761" in src
+    cfg = load_config("pipes")
+    del cfg["materials"]["PE100"]["temperature_derating"]
+    assert pipes.temperature_factor("PE100", 30.0, cfg) == (1.0, "pas de table de déclassement "
+                                                                  "pour PE100")  # fmt: skip
+
+
+def test_water_temperature_is_shared():
+    T = load_config("project_criteria")["water"]["temperature_c"]
+    assert T == 30.0  # DEMO
+    assert load_config("network_criteria")["hydraulics"]["water_temperature_c"] == T
+    assert load_config("network_design")["design"]["water_temperature_c"] == T
+    assert criteria.load_criteria().water.temperature_c == T
+
+
+def test_m13_pn_rule_uses_the_derated_class():
+    # P_stat 90 m = 900 kPa: PN 10 at 20 °C (1000 kPa) but PN 16 at 30 °C (0.85 x 1000 = 850 kPa)
+    c = load_config("network_design")
+    gamma = load_config("materials")["water"]["unit_weight_kn_m3"]
+    rules = dict(c["design"])
+    pn30, s30 = design._pn_rule(90.0, 110, "PE100", rules, c, gamma, "M13.X", "P1")
+    pn20, s20 = design._pn_rule(90.0, 110, "PE100", {**rules, "water_temperature_c": 20.0}, c,
+                                gamma, "M13.X", "P1")  # fmt: skip
+    assert (pn20, pn30) == (10, 16)
+    assert "f_T = 0,850 à 30 °C" in s30.note and "PN 10 insuffisant (850 kPa" in s30.note
+    old = {k: v for k, v in rules.items() if k != "water_temperature_c"}  # saved before C3
+    assert design._pn_rule(90.0, 110, "PE100", old, c, gamma, "M13.X", "P1")[0] == 16

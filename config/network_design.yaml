@@ -65,6 +65,7 @@ design:
   v_max_m_s: !ref project_criteria:velocity.distribution.max_m_s   # DEMO (C5): maximum velocity at peak [m/s]
   p_min_kpa: !ref project_criteria:pressure.service_min_m|kPa   # DEMO (C5): minimum service pressure at peak [kPa]
   p_max_kpa: !ref project_criteria:pressure.static_max_m|kPa   # DEMO (C5): maximum static pressure [kPa]
+  water_temperature_c: !ref project_criteria:water.temperature_c   # DEMO (C3): PN rule with PFA = f_T x PN
   pn_margin_kpa: 0.0             # DEMO: PN rule: static pressure + surge + margin <= PN [kPa]
   iteration_limit: 20            # DEMO: maximum passes of the automatic design loop [-]
   # Minor losses of the EPANET runs (C5): H-W C of each pipe lowered to C (1 + s/100)^(-1/n), same head loss as

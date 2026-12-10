@@ -34,7 +34,7 @@ def study(cfg, H0, series="SDR11", **kw):
     """DE 110, Q = 5 L/s: V = 0.7860 m/s (SDR 11) or 0.6794 m/s (SDR 17); E = 1100 MPa."""
     crit = load_config("network_criteria")["hydraulics"] | {
         "head_loss_method": "colebrook", "singular_pct": 5.0, "static_margin_pct": 0.0,
-        "pressure_min_air_m": 2.0,
+        "pressure_min_air_m": 2.0, "water_temperature_c": kw.pop("T_water", 20.0),
     }  # fmt: skip
     prof = parse_profile(VALLEY, {"level_reference": "axis"})
     pipe = pipes.select(110, series=series)[0]
@@ -103,6 +103,19 @@ def test_comparison_class_fails_without_failing_the_pipe(cfg):
     assert res.ok and [c.ok for c in res.classes][:2] == [False, True]
     assert [x.id for x in s.values() if x.check] == [
         "M10.WH.NOM.check_surge", "M10.WH.NOM.check_cavitation"]
+
+
+def test_water_at_30_c_derates_the_class(cfg):
+    # f_T(30 °C) = 0.85 (ISO 13761): P_adm = 1.25 x 0.85 x 10 = 10.625 bar < P_max 10.865 bar
+    # (accepted at 20 °C, 12.5 bar); P_stat 9.0 bar > 0.85 x 10 = 8.5 bar: the static fails too
+    res, s, hyd = study(cfg, 150, "SDR17", T_water=30.0)
+    assert s["f_T"].value == pytest.approx(0.85) and "ISO 13761" in s["f_T"].reference
+    c10 = res.classes[0]
+    assert c10.limit_bar == pytest.approx(10.625, rel=1e-6)
+    assert not c10.static_ok and not c10.surge_ok and not res.ok
+    assert "f_T x PN = 8.50 bar" in c10.text
+    assert hyd.PN_limit_bar == pytest.approx(8.5)
+    assert res.PN_required_bar == 16  # 1.25 x 0.85 x 16 = 17.0 bar >= 9.0 + 1.865
 
 
 def test_above_pn_but_accepted_by_k_is_said(cfg):
