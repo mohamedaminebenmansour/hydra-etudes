@@ -63,3 +63,16 @@ tension_faces: 2
 settlement:
   k_rigid: 0.785398            # pi / 4 (rigid circular plate)
   limit_m: 0.050               # DEMO – to confirm by engineer (total settlement of a ground tank)
+
+# ---------------------------------------------------------------------
+# Demo study of the Studio view « Cuve rectangulaire 3D » (rect_study.run_demo): tank + valve
+# chamber + leak test + access. DEMO values only.
+# ---------------------------------------------------------------------
+demo:
+  tank: {L_m: 10.0, B_m: 6.0, Hw_m: 3.5, n_cells: 2, groundwater_depth_m: 1.0}
+  Q_in_m3_s: 0.010             # DEMO – largest inlet flow
+  Q_out_m3_s: 0.020            # DEMO – peak-hour outflow
+  V_fire_m3: 60.0              # DEMO – fire reserve
+  daily_m3: 600.0              # DEMO – mean day consumption served by the tank (24 h level animation)
+  hourly_class: rural          # hydraulics.yaml hourly_distribution_pct class of that day
+  v_init_fraction: 1.0         # DEMO – tank full at the first hour of the day (etude_aep first_hour)

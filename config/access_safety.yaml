@@ -18,6 +18,9 @@ guard_rail:
   height_m: 1.10               # ISO 14122-3
   from_fall_m: 0.50            # DEMO – rail on the roof edge when the fall height exceeds this
 hatch_per_cell: 1
+hatch_m: [0.80, 0.80]          # DEMO – tank hatch (durability.yaml access.hatch)
+ladder_width_m: 0.40           # DEMO – clear width between stiles (ISO 14122-4: 0.40-0.60 m)
+vent_height_m: 0.80            # DEMO – goose-neck vent above the roof
 vents_per_cell: 1              # DEMO – goose-neck vent with insect mesh per cell (durability.yaml vent size)
 lightning:
   elevated_only: true          # DEMO – ground tanks: earthing of metal parts only

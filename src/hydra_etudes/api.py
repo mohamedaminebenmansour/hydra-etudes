@@ -415,6 +415,14 @@ def create_app(
     def get_reservoir_file(name: str, file: str) -> FileResponse:
         return FileResponse(reservoir_studio.file_path(name, file, out_root), filename=file)
 
+    @app.get("/api/cuve-rect/demo")
+    def get_cuve_rect_demo() -> JSONResponse:
+        """Reservoir plan R4-R5: rectangular tank, chamber, leak test, access, 24 h level and its
+        3D scene (computed once per process)."""
+        from hydra_etudes.m12_reservoir.scene.rect_study import demo_contract
+
+        return JSONResponse(demo_contract())
+
     @app.get("/api/reservoir/{name}/preview/{file}")
     def get_reservoir_preview(name: str, file: str) -> JSONResponse:
         return preview_of(lambda: reservoir_studio.preview(name, file, out_root))

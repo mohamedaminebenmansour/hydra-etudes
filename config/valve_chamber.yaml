@@ -50,6 +50,7 @@ layout:
   slab_thickness_m: 0.20       # DEMO – floor and roof
   hatch_m: [1.00, 1.00]        # DEMO – access hatch (fittings must pass)
   ladder_from_depth_m: 1.20    # DEMO – a fixed ladder when the floor is deeper than this
+  pipe_axis_m: 0.60            # DEMO – pipe axis above the chamber floor (drain: on the floor)
 
 # ---------------------------------------------------------------------
 # Leak test (épreuve d'étanchéité): Fascicule 74, class A (concrete alone)

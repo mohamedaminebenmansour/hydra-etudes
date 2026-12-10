@@ -1332,3 +1332,31 @@ carte:                           # V8 « Réseau depuis la carte » in the Studi
     calcul: "Calcul EPANET sur 24 h : la couleur de chaque nœud suit sa pression, heure par heure."
     dimensionnement: "Le moteur choisit les diamètres : {changed} conduite(s) changent de DE en {n} itération(s), pour un coût DEMO de {cost} {currency}."
     livrables: "Un clic produit le dossier complet : note APD, annexes Excel, DXF, INP, KML et GeoJSON. Ce n'est qu'un prototype."
+
+cuve3d:                          # Reservoir plan R4-R5: view « Cuve rectangulaire 3D » (route /api/cuve-rect/demo, studio/js/views/cuve3d.js)
+  title: "Cuve rectangulaire 3D"
+  lead: "Cuve semi-enterrée à deux cellules, sa chambre des vannes et ses équipements. Chaque pièce est dessinée à partir des résultats du calcul : un clic sur une pièce ouvre les étapes qui la dimensionnent."
+  loading: "Calcul de la cuve (modèle de plaques), environ 20 s la première fois…"
+  loading_3d: "Chargement de la vue 3D…"
+  no_3d: "La vue 3D n'a pas pu se charger (pas de WebGL ou pas d'accès au CDN de Three.js)."
+  aria: "Vue 3D de la cuve rectangulaire. Flèches du clavier pour tourner."
+  kpi_volume: "Volume utile"
+  kpi_steel: "Acier des voiles"
+  kpi_settle: "Tassement"
+  kpi_chamber: "Chambre des vannes"
+  kpi_leak: "Épreuve d'étanchéité"
+  layers: "Couches"
+  groups: {structure: "Structure", water: "Eau", rebar: "Armatures", equipment: "Canalisations", chamber: "Chambre", access: "Accès et sécurité", ground: "Terrain"}
+  section: "Coupe"
+  section_axis: {none: "aucune", x: "longitudinale (x)", y: "transversale (y)"}
+  time: "Heure"
+  play: "Lecture"
+  pause: "Pause"
+  source: "Source : {source}"
+  part: "Pièce sélectionnée"
+  pick: "Cliquez une pièce de la vue 3D."
+  sizes_from: "Dimensionnée par :"
+  checks: "Vérifications"
+  missing: "Pièces sans étape de calcul : {ids}"
+  tools: {left: "Tourner à gauche", right: "Tourner à droite", home: "Vue initiale"}
+  prototype: "PROTOTYPE – pas pour la construction. Valeurs DEMO."

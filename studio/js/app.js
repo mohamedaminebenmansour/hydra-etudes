@@ -32,6 +32,7 @@ import * as nrComparaison from "./views/nrcomparaison.js";
 import * as nrLivrables from "./views/nrlivrables.js";
 import * as nrQuestions from "./views/nrquestions.js";
 import * as nrRetenue from "./views/nrretenue.js";
+import * as cuve3d from "./views/cuve3d.js";
 import * as nrRevue from "./views/nrrevue.js";
 import * as nrRisques from "./views/nrrisques.js";
 import * as nrSensibilite from "./views/nrsensibilite.js";
@@ -90,6 +91,7 @@ const ROUTES = [
   { path: "nouveau-reservoir-risques", name: "Risques & durabilité", view: nrRisques, reservoir: true, checks: ["M12.DUR."] },
   { path: "nouveau-reservoir-revue", name: "Revue ingénieur", view: nrRevue, reservoir: true },
   { path: "nouveau-reservoir-livrables", name: "Livrables", title: "Livrables du nouveau réservoir", view: nrLivrables, reservoir: true },
+  { path: "cuve-rectangulaire-3d", name: "Cuve rectangulaire 3D", view: cuve3d, cuve: true, checks: ["M12.RECT.", "M12.CHAMBER.", "M12.LEAK.", "M12.ACCESS."], group: "Réservoir : maquette 3D" },
   { path: "reseau-carte", name: "Carte", title: "Réseau depuis la carte – éditeur", view: rcViews.carte, carte: true, group: "Réseau depuis la carte" },
   { path: "reseau-carte-controles", name: "Contrôles", title: "Contrôles du dessin", view: rcViews.controles, carte: true },
   { path: "reseau-carte-altitudes", name: "Altitudes", view: rcViews.altitudes, carte: true },
@@ -108,6 +110,12 @@ let leave = null; // cleanup of the current view
 let current = null;
 
 function stepStatus(route) {
+  if (route.cuve) {
+    const checks = Object.values(state.cuve?.steps ?? {}).filter((s) => s.check && route.checks.some((p) => s.id.startsWith(p)));
+    if (!checks.length) return null;
+    const ok = checks.filter((s) => s.check.ok).length;
+    return { status: ok < checks.length ? "error" : "ok", count: `${ok}/${checks.length}` };
+  }
   if (route.carte) return null; // the group « Réseau depuis la carte » shows its own counts in its views
   if (route.reservoir) {
     const checks = route.checks && state.reservoir
@@ -184,7 +192,7 @@ function navigate() {
   drawStepper();
   main.className = `view-${route.path}`;
   setReservoirScope(Boolean(route.reservoir));
-  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !route.carte && !state.study) {
+  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !route.carte && !route.cuve && !state.study) {
     main.innerHTML = html`
       <h1 tabindex="-1">${route.title ?? route.name}</h1>
       <div class="card empty">
