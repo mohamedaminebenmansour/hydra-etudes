@@ -142,3 +142,27 @@ export const profilGet = (path = "") => request(`/api/profil${path}`);
 
 /** Explicit action of the user (upload, correction, validation, answer, run, decision, assistant): JSON POST only. */
 export const profilPost = (path, body = {}) => post(`/api/profil${path}`, body);
+
+/* Projets (workflow, plan phases 1-2) ----------------------------------------------------------- */
+
+const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const projetPath = (pid) => `/api/projets/${encodeURIComponent(pid)}`;
+
+/** Steps, identity form, ouvrage kinds and origin words (config/workflow.yaml, projects.yaml). */
+export const getWorkflow = () => request("/api/workflow");
+/** Projects of this computer, examples, profiles. */
+export const listProjets = () => request("/api/projets");
+export const createProjet = (body) => request("/api/projets", json("POST", body));
+export const fromExample = (eid) => request(`/api/projets/exemples/${encodeURIComponent(eid)}`, { method: "POST" });
+export const importProjet = (blob) => request("/api/projets/import", { method: "POST", body: blob });
+/** Project + step statuses + last run of each ouvrage + output files. */
+export const getProjetState = (pid) => request(`${projetPath(pid)}/etat`);
+export const putIdentity = (pid, fields) => request(projetPath(pid), json("PUT", fields));
+export const editValue = (pid, edit) => request(`${projetPath(pid)}/valeurs`, json("POST", edit));
+export const addOuvrage = (pid, kind, name) => request(`${projetPath(pid)}/ouvrages`, json("POST", { kind, name }));
+export const uploadInput = (pid, oid, file) => request(
+  `${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/fichiers?nom=${encodeURIComponent(file.name)}`,
+  { method: "POST", body: file });
+export const runOuvrage = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/calcul`, { method: "POST" });
+export const exportUrl = (pid) => `${projetPath(pid)}/export`;
+export const outputUrl = (pid, path) => `${projetPath(pid)}/sorties/${path.split("/").map(encodeURIComponent).join("/")}`;

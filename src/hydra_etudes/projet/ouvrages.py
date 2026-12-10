@@ -55,13 +55,14 @@ class RunSummary:
     runtime_s: float = 0.0
     profile: str = ""
     notes: list[str] = field(default_factory=list)
+    inputs_hash: str = ""  # workflow.inputs_hash at the run: a later change = « à revoir »
 
     def to_json(self) -> dict[str, Any]:
         return {
             "ouvrage": self.ouvrage, "kind": self.kind, "folder": str(self.folder),
             "files": [str(f) for f in self.files], "n_steps": self.n_steps,
             "n_checks": self.n_checks, "failed": self.failed, "runtime_s": round(self.runtime_s, 2),
-            "profile": self.profile, "notes": self.notes,
+            "profile": self.profile, "notes": self.notes, "inputs_hash": self.inputs_hash,
         }  # fmt: skip
 
 
@@ -166,7 +167,10 @@ def run_ouvrage(repo: ProjectRepository, pid: str, oid: str) -> RunSummary:
     t0 = time.perf_counter()
     with profiles.profile_config(p.criteria_profile):
         s = runner(ctx)
+    from hydra_etudes.projet.workflow import inputs_hash
+
     s.runtime_s, s.profile = time.perf_counter() - t0, p.criteria_profile
+    s.inputs_hash = inputs_hash(p, oid)
     (out_dir / "run.json").write_text(json.dumps(s.to_json(), ensure_ascii=False, indent=1),
                                       encoding="utf-8")  # fmt: skip
     return s

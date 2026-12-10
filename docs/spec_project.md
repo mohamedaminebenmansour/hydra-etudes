@@ -59,3 +59,21 @@ Round trips (folder, .hydra), refusals (unsafe archive, bad mission / owner / ki
 profile), profile reaching `!ref` values, AI value blocking a run, changed input blocking a run,
 and the same steps / checks through a project as the direct run: demo tank 1147 / 119 / 0 fail,
 DEMO profile 9 checks / cavitation fails, Chaâmba = direct M11 run.
+
+## 10. Workflow in the Studio (phase 2)
+config/workflow.yaml = the 8 steps (id, label, help), the status words, the identity form of the
+step Projet, the keys shown in Besoins and the output suffixes of Note / Plans / Dossier. The menu
+is « Projets » + the 8 steps of the open project (status dot + count from GET
+/api/projets/{pid}/etat) + « Outils (pages avancées) » = every former page, folded.
+Status: Projet ok when named; Données warning while an AI value waits, else ok with the count of
+values to confirm; Calcul pending / error (failed checks) / ok, warning when a run is « à revoir »
+(run.json `inputs_hash` ≠ hash of the ouvrage, its files, the project data and the profile now)
+or an ouvrage has no run; Note / Plans / Dossier ok when output files exist.
+Edits (projet/workflow.py, routes): PUT /api/projets/{pid} (identity keys only), POST
+/api/projets/{pid}/valeurs {path, item | action accept / remove}, POST .../ouvrages {kind, name},
+POST .../ouvrages/{oid}/fichiers?nom= (body = the file, stored in inputs/<oid>/<base name>), GET
+.../sorties/<path> (inside outputs/ only), GET /api/workflow.
+AI box (Données, château d'eau ouvrage): /api/describe proposes values, written with origin `ai`;
+each must be accepted (« Valider ») before Calcul runs. The AI never writes a result.
+Tests: tests/test_workflow.py (statuses, stale run, edits, routes) + click-through in headless
+Chromium (tests/ui/workflow_flow.cjs, marked slow, skipped without node + playwright).

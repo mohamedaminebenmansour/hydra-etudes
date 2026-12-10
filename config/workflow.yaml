@@ -1,0 +1,43 @@
+# =====================================================================
+# workflow.yaml — the 8 steps of a project in the Studio (plan phase 2, docs/spec_project.md §10).
+# The menu, the step titles, the help sentences and the identity form are read from here: the
+# Studio has no list of its own. No engineering value.
+# =====================================================================
+steps:
+  - {id: projet,   label: "Projet",          help: "Identité de l'étude, mission, maître d'ouvrage et profil de critères."}
+  - {id: donnees,  label: "Données",         help: "Toutes les valeurs du projet, saisies à la main d'abord ; chacune dit d'où elle vient."}
+  - {id: besoins,  label: "Besoins",         help: "Population, dotations et volumes : les valeurs qui fixent la taille des ouvrages."}
+  - {id: ouvrages, label: "Ouvrages",        help: "Réservoirs, conduites et réseaux étudiés, avec leurs fichiers."}
+  - {id: calcul,   label: "Calcul",          help: "Le moteur calcule chaque ouvrage ; toutes les vérifications, vertes ou rouges."}
+  - {id: note,     label: "Note de calcul",  help: "La justification complète : formule, valeurs, résultat, référence, verdict."}
+  - {id: plans,    label: "Plans et 3D",     help: "Plans DXF, maquettes IFC et vues 3D construites à partir des résultats."}
+  - {id: dossier,  label: "Dossier",         help: "Tous les fichiers à remettre, et le projet complet en un fichier .hydra."}
+
+# Status words of a step (same dots as the module stepper: ok, warning, error, pending, none).
+status_words:
+  ok: "à jour"
+  warning: "à revoir"
+  error: "vérification(s) non satisfaite(s)"
+  pending: "à compléter"
+  none: ""
+
+# Identity form of the step Projet (field of project.yaml -> label, type).
+identity_form:
+  - {key: name, label: "Nom du projet", type: text}
+  - {key: maitre_ouvrage, label: "Maître d'ouvrage", type: choice, choices_from: "projects:maitres_ouvrage"}
+  - {key: mission, label: "Mission", type: choice, choices_from: "projects:missions"}
+  - {key: gouvernorat, label: "Gouvernorat", type: text}
+  - {key: delegation, label: "Délégation", type: text}
+  - {key: epsg, label: "Système de coordonnées (EPSG)", type: integer, help: "22391 Nord Tunisie, 22332 Carthage UTM 32N"}
+  - {key: criteria_profile, label: "Profil de critères", type: choice, choices_from: "profiles"}
+
+# Keys of the values shown in the step Besoins (any block or ouvrage holding them).
+besoins_keys: [population, taux_croissance, horizon_annees, dotation_l_j, dotation_l_per_day,
+               besoin_cheptel_m3_j, besoin_equipements_m3_j, reserve_incendie_m3, heures_alimentation,
+               debut_alimentation_h, tank_volume_m3]
+
+# Output files by step (suffixes, lower case).
+outputs:
+  note: [".docx"]
+  plans: [".dxf", ".ifc", ".png", ".svg", ".inp"]
+  dossier: [".docx", ".xlsx", ".dxf", ".ifc", ".inp", ".csv", ".json", ".png"]

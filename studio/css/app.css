@@ -1174,3 +1174,18 @@ tr.sev-failure td:first-child { border-left: 4px solid var(--error); }
 .pl-variant-b { border-left-color: var(--consumption); }
 .pl-decision { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
 .pl-radios { display: flex; gap: var(--s2); }
+
+/* Workflow of a project (plan phase 2) */
+.sidebar .tools details > summary { cursor: pointer; padding: 6px 0; }
+.sidebar .tools details ol { position: static; max-height: none; overflow: visible; margin-top: 4px; font-weight: 400; }
+.sidebar .tools { margin-top: var(--s2); }
+[class^="view-p-"] section.card, .view-projets section.card { margin-top: var(--s2); }
+.wf-projects tr.current td { font-weight: 650; }
+.wf-examples li { margin: 6px 0; }
+.wf-values input.wf-edit { min-width: 120px; }
+.badge.origin-ai { color: var(--warning, #9a5b00); background: #fff1d6; }
+.badge.origin-demo, .badge.origin-default { color: var(--muted); background: var(--bg); }
+.badge.origin-user, .badge.origin-owner, .badge.origin-plan, .badge.origin-imported { color: var(--accent); background: var(--accent-soft); }
+.errors.warning { color: #9a5b00; }
+.wf-files li { margin: 4px 0; }
+.wf-run .kpis { margin: var(--s1) 0; }
