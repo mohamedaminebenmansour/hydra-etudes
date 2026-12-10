@@ -48,7 +48,7 @@ exposure:
 # tension). OFF by default: the walls keep the BAEL FTP stress limit of M5 only.
 # ---------------------------------------------------------------------
 crack_control:
-  enabled: false               # DEMO – to confirm by engineer (true = add the EN 1992-3 crack width checks)
+  enabled: true                # review C9: EN 1992-3 crack width checked; M5 raises the hoop steel to meet it. DEMO – class to confirm
   tightness_class: 1           # DEMO – to confirm by engineer (0 or 1; 2 and 3 = no through crack, not coded)
   kt: 0.4                      # EN 1992-1-1 7.3.4(2): long-term loading
   alpha_e: 6.35                # DEMO – to confirm by engineer (Es / Ecm, Ecm = 31.5 GPa for C25/30)

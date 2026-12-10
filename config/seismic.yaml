@@ -6,7 +6,7 @@
 meta:
   status: DEMO
 
-importance_factor: 1.0         # DEMO: project ag taken as the design value; EC8-4 class IV would be 1.4
+importance_factor: 1.2         # review C8: EN 1998-4 2.1.4 class III (drinking-water tank), recommended gamma_I = 1.2 (I 0.8, II 1.0, III 1.2, IV 1.6). DEMO – class to confirm (IV = vital after an earthquake)
 behaviour_factor_q: 1.5        # DEMO: elevated tank, low dissipation (impulsive)
 behaviour_factor_q_convective: 1.0   # EC8-4: convective response not reduced (q = 1)
 default_soil_class: B          # DEMO: used when the project gives no soil class

@@ -23,6 +23,12 @@ DEMO = load_config("ui_fr")["demo_project"]
 SLUG = "demo-chateau-100-m3"
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
     """(base url, output root) of a running Studio server."""

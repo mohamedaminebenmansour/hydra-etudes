@@ -287,9 +287,7 @@ def bar_checks(
             note=e.bars.label,
         )
         assert s.check is not None
-        out.append(
-            s.model_copy(update={"check": s.check.model_copy(update={"margin_pct": None})})
-        )
+        out.append(s.model_copy(update={"check": s.check.model_copy(update={"margin_pct": None})}))
     return out
 
 
@@ -309,6 +307,7 @@ class _Ctx:
         def cfg(name: str) -> Mapping[str, Any]:
             return cfgs.get(name) or load_config(name)
 
+        self.cfg = cfg
         self.mat = cfg("materials")
         self.rc = cfg("rc_design")
         self.loads_cfg = cfg("loads")
@@ -554,6 +553,7 @@ def _roof(
             "kNm/m",
             "Timoshenko",
         )
+        ms = _thermal(rec, cx, "ROOF", "9.1", "Roof slab", ms, t, "dT_roof_k")
         d = _rect_element(
             rec,
             cx,
@@ -1054,6 +1054,80 @@ def plate_on_ring(
     )
 
 
+def _crack_hoop_as(
+    rec: Recorder, cx: _Ctx, pid: str, sec: str, band: Any, e: float, as_req: float
+) -> float | None:
+    """Review C9: when durability.yaml crack_control is on, the hoop steel is raised until the
+    EN 1992-1-1 7.3.4 crack width under the ELS hoop tension meets the EN 1992-3 limit (bars of
+    choose_bars, steps of 5 %). None when the option is off or the band needs no through-crack
+    check (class 2-3)."""
+    from hydra_etudes.m12_reservoir.durability import crack_width, wk_limit
+
+    ccfg = cx.cfg("durability")["crack_control"]
+    if not ccfg["enabled"]:
+        return None
+    lim = wk_limit(band.h_m, e, ccfg)
+    if lim is None:
+        return None
+    c_axis = cx.rc["cover"]["water_m"]
+    fct = cx.ft28 if ccfg["fct_eff"] == "ft28" else float(ccfg["fct_eff"])
+    es = cx.es / 1000
+    hc = min(ccfg["hc_eff_k"] * c_axis, e / 2)
+
+    def wk(a: float) -> float:
+        bars = choose_bars(a, 2, cx.rc)
+        rho = bars.As_prov_m2 / (bars.layers * hc)
+        sig = band.T_kn_per_m / bars.As_prov_m2 / 1000
+        phi = bars.bar_mm / 1000
+        return crack_width(sig, phi, c_axis - phi / 2, rho, fct, es, ccfg)[2]
+
+    a = as_req
+    for _ in range(80):
+        if wk(a) <= lim:
+            break
+        a *= 1.05
+    return rec(
+        f"{pid}.As_crack",
+        sec,
+        f"Hoop steel band {band.band} for the crack width limit",
+        "As = min As >= As_req with wk(As) <= wk_lim",
+        {"As_req": as_req, "wk_lim": lim, "T": band.T_kn_per_m},
+        lambda **_: a,
+        "m2/m",
+        "EN 1992-1-1 7.3.4 / EN 1992-3 7.3.1 (durability.yaml crack_control)",
+    )
+
+
+def thermal_moment(
+    k_cr: float, ev_kpa: float, alpha: float, dt: float, e: float, nu: float
+) -> float:
+    """Moment per metre of a plate restrained against the curvature of a linear gradient dT."""
+    return k_cr * ev_kpa * alpha * dt * e**2 / (12 * (1 - nu))
+
+
+def _thermal(rec: Recorder, cx: _Ctx, pid: str, sec: str, what: str, ms: float, e: float,
+             key: str) -> float:  # fmt: skip
+    """Review C10: ELS moment + temperature gradient moment (rc_design.yaml thermal)."""
+    th = cx.rc.get("thermal") or {}
+    if not th.get("enabled"):
+        return ms
+    m_t = rec(f"{pid}.M_T", sec, f"{what}: temperature gradient moment, ELS",
+              "M_T = k_cr * Ev * alpha * dT * e^2 / (12 * (1 - nu))",
+              {"k_cr": th["k_cracked"], "Ev": cx.m.Evj_mpa * KPA, "alpha": th["alpha_per_k"],
+               "dT": th[key], "e": e, "nu": cx.rc["plate"]["nu_els"]},
+              lambda k_cr, Ev, alpha, dT, e, nu: thermal_moment(k_cr, Ev, alpha, dT, e, nu),
+              "kNm/m", "Fascicule 74 art. 4.2.3 (rc_design.yaml thermal, DEMO)")  # fmt: skip
+    return rec(
+        f"{pid}.Mser_T",
+        sec,
+        f"{what}: ELS moment with temperature",
+        "Ms = M + M_T",
+        {"M": ms, "M_T": m_t},
+        lambda M, M_T: M + M_T,
+        "kNm/m",
+    )
+
+
 def _wall(
     rec: Recorder, cx: _Ctx, geom: Geometry, loads: LoadsResult
 ) -> tuple[list[ElementDesign], list[dict[str, Any]], float]:
@@ -1108,15 +1182,30 @@ def _wall(
                 lambda rho, e: rho * e,
                 "m2/m",
             )
+        need = {"As_u": as_u, "As_ser": as_ser, "As_min": as_min}
+        if band.T_E_kn_per_m > 0:  # review C6: seismic situation, accidental ELU (G + E)
+            need["As_E"] = rec(
+                f"{pid}.As_E",
+                sec,
+                f"Hoop steel band {band.band}, seismic situation",
+                "As_E = (T + N_E) / fsu_acc",
+                {"T": t, "N_E": band.T_E_kn_per_m, "fsu_acc": cx.fsu_acc},
+                lambda T, N_E, fsu_acc: (T + N_E) / fsu_acc,
+                "m2/m",
+                "BAEL 91 A.4.3 (accidental) / EC8-4 A.2",
+            )
         as_req = rec(
             f"{pid}.As_req",
             sec,
             f"Hoop steel required band {band.band}",
-            "As_req = max(As_u, As_ser, As_min)",
-            {"As_u": as_u, "As_ser": as_ser, "As_min": as_min},
-            lambda As_u, As_ser, As_min: max(As_u, As_ser, As_min),
+            f"As_req = max({', '.join(need)})",
+            dict(need),
+            lambda **v: max(v.values()),
             "m2/m",
         )
+        crack = _crack_hoop_as(rec, cx, pid, sec, band, e, as_req)
+        if crack is not None:
+            as_req = crack
         bars = choose_bars(as_req, 2, cx.rc)
         as_prov = rec(
             f"{pid}.As_prov",
@@ -1264,6 +1353,7 @@ def _wall(
         lambda k_Wa, M: k_Wa * M,
         "kNm/m",
     )
+    ms = _thermal(rec, cx, "WALL.base", "9.3.2", "Wall base", ms, e, "dT_wall_k")
     d = _rect_element(
         rec,
         cx,
@@ -1570,6 +1660,7 @@ def _shaft(
     while fits and not ok_for(as_req, design) and as_req < as_max:
         as_req = min(as_req * 1.05, as_max)
     fits = fits and ok_for(as_req, design)
+
     def strengths(r: Any) -> tuple[float, float]:
         return (cx.fbu_acc, cx.fsu_acc) if r.type == "ACC" else (cx.fbu, cx.fsu)
 

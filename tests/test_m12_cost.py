@@ -28,6 +28,12 @@ def ground_run(tank_type):
                                ag_g=0.10, soil_class="B", q10_kpa=0.7, q_adm_kpa=200.0)  # fmt: skip
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 @pytest.fixture(scope="module")
 def hyd():
     return m1.run(m1.HydraulicsInput.from_project(ProjectInput(**DEMO)))[0]

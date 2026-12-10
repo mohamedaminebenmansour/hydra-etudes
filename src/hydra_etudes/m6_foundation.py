@@ -507,9 +507,13 @@ def run(
         lambda Ds_ext, Ds_int: (Ds_ext + Ds_int) / 4,
         "m",
     )
+    acc = [r for r in rows if r.type == "ACC"]  # review C7: seismic situation on the raft
+    cases = [("u", gu, cx.kG), ("ser", gs_, 1.0)]
+    if acc:
+        cases.append(("acc", max(acc, key=lambda r: r.sigma_34_kpa), 1.0))
     loads_by_tag = {}
-    for tag, row, k_g in (("u", gu, cx.kG), ("ser", gs_, 1.0)):
-        lbl = "ELU" if tag == "u" else "ELS"
+    for tag, row, k_g in cases:
+        lbl = {"u": "ELU", "ser": "ELS", "acc": "ACC"}[tag]
         p_in = rec(
             f"RAFT.p_in_{tag}",
             sec,
@@ -551,6 +555,22 @@ def run(
         b,
         cx.rc["plate"]["raft_support"],
     )
+    m_sup_u, m_span_u = f.M_sup_u, f.M_span_u
+    if "acc" in loads_by_tag:
+        fa = plate_on_ring(rec, cx, "RAFT.ACC", sec, "raft, seismic situation",
+                           loads_by_tag["acc"], loads_by_tag["ser"], dr / 2, b,
+                           cx.rc["plate"]["raft_support"])  # fmt: skip
+        ratio = {"fsu": cx.fsu, "fsu_acc": cx.fsu_acc}
+        m_sup_u = rec("RAFT.Mu_sup", sec, "Raft design moment, load face (ELU or seismic)",
+                      "Mu = max(Mu_ELU, Mu_ACC * fsu / fsu_acc)",
+                      {"Mu_ELU": f.M_sup_u, "Mu_ACC": fa.M_sup_u, **ratio},
+                      lambda Mu_ELU, Mu_ACC, fsu, fsu_acc: max(Mu_ELU, Mu_ACC * fsu / fsu_acc),
+                      "kNm/m", "BAEL 91 A.4.3 (accidental steel stress), review C7")  # fmt: skip
+        m_span_u = rec("RAFT.Mu_span", sec, "Raft design moment, far face (ELU or seismic)",
+                       "Mu = max(Mu_ELU, Mu_ACC * fsu / fsu_acc)",
+                       {"Mu_ELU": f.M_span_u, "Mu_ACC": fa.M_span_u, **ratio},
+                       lambda Mu_ELU, Mu_ACC, fsu, fsu_acc: max(Mu_ELU, Mu_ACC * fsu / fsu_acc),
+                       "kNm/m", "BAEL 91 A.4.3 (accidental steel stress), review C7")  # fmt: skip
     c_f = cx.rc["cover"]["foundation_m"]
     area = PI * dr**2 / 4
     # upward load: far face = top face (positive M), load face = bottom face (hogging)
@@ -561,14 +581,14 @@ def run(
             "raft (bottom face)",
             "RAFT.bot",
             sec,
-            f.M_sup_u,
+            m_sup_u,
             f.M_sup_s,
             t_r,
             c_f,
             cx.sigma_s_fp,
             area,
             2,
-            f"Mu = {f.M_sup_u:.1f} kNm/m",
+            f"Mu = {m_sup_u:.1f} kNm/m",
             "raft",
         ),
         _rect_element(
@@ -577,14 +597,14 @@ def run(
             "raft (top face)",
             "RAFT.top",
             sec,
-            f.M_span_u,
+            m_span_u,
             f.M_span_s,
             t_r,
             c_f,
             cx.sigma_s_fp,
             area,
             2,
-            f"Mu = {f.M_span_u:.1f} kNm/m",
+            f"Mu = {m_span_u:.1f} kNm/m",
             "raft",
         ),
     ]

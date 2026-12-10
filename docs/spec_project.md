@@ -106,3 +106,5 @@ Chromium (tests/ui/workflow_flow.cjs, marked slow, skipped without node + playwr
   and uplift (empty, groundwater). Steps M12.RSLAB.* (note 9.7). Used by rect_sol, bâche.
 - Type `rect_enterre`: earth over the whole wall height, roof + cover as a surcharge at the wall
   top, groundwater counted from the wall top for the walls and from the ground for the raft.
+- Review C6-C10 (tank engine defaults changed): see docs/PROGRESS.md status and
+  tests/test_review_c6_c10.py (hand values). Older method tests pin the pre-review config.

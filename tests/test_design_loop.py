@@ -13,6 +13,12 @@ REL = 0.01
 DEMO = m2.GeometryInput(V_m3=100, tower_height_m=20)
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 @pytest.fixture(scope="module")
 def demo(no_uplift_foundation):
     cfgs = {"foundation": no_uplift_foundation}  # pinned: hand values without uplift

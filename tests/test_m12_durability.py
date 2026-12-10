@@ -52,6 +52,12 @@ def trace_of(steps):
     return t
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 @pytest.fixture(scope="module")
 def hyd():
     return m1.run(m1.HydraulicsInput.from_project(ProjectInput(**DEMO)))[0]
@@ -276,9 +282,9 @@ def test_failing_items_follow_the_config(designs, hyd):
     assert set(res.failing) == {"M12.DUR.OVER.check", "M12.DUR.DRAIN.check", "M12.DUR.VENT.check"}
 
 
-def test_config_registered_and_off_by_default():
+def test_config_registered_and_on_by_default():
     assert "durability" in RESERVOIR_CONFIG_NAMES
-    assert DC["crack_control"]["enabled"] is False
+    assert DC["crack_control"]["enabled"] is True  # review C9 (2026-12-10); off before
     assert DC["meta"]["status"] == "DEMO"
 
 
