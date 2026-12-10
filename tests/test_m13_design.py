@@ -193,13 +193,14 @@ def test_pressure_driven_upsizing(upsized):
     up = res.diameters.upsizing
     assert [(r.pipe, r.de_before_mm, r.de_after_mm, r.node) for r in up] == [
         ("P1", 125, 160, "N3")]  # fmt: skip
-    assert up[0].pressure_m == pytest.approx(122 - 9.09 - 8.32 - 100, abs=0.1)
-    assert up[0].dH_before_m == pytest.approx(9.09, rel=REL)
-    assert up[0].dH_after_m == pytest.approx(9.09 * (110.2 / 141.0) ** 4.87, rel=REL)
-    assert up[0].dH_after_m == pytest.approx(2.74, rel=REL)
+    k = 1.0 + CFG["design"]["minor_loss_pct"] / 100.0  # minor losses of the shared criteria (C5)
+    assert up[0].pressure_m == pytest.approx(122 - (9.09 + 8.32) * k - 100, abs=0.1)
+    assert up[0].dH_before_m == pytest.approx(9.09 * k, rel=REL)
+    assert up[0].dH_after_m == pytest.approx(9.09 * k * (110.2 / 141.0) ** 4.87, rel=REL)
+    assert up[0].dH_after_m == pytest.approx(2.74 * k, rel=REL)
     s = next(x for x in steps if x.id == "M13.DESIGN.UP1.P1.DE160")
-    assert s.title.startswith("DE 160 retenu pour P1 : pression au nœud N3 = 4,")
-    assert res.peak.nodes["N3"].pressure_m == pytest.approx(10.9, abs=0.1)
+    assert s.title.startswith("DE 160 retenu pour P1 : pression au nœud N3 = 3,")
+    assert res.peak.nodes["N3"].pressure_m == pytest.approx(122 - (2.74 + 8.32) * k - 100, abs=0.1)
     assert res.diameters.pressures_ok and res.ok
     chk = next(x for x in steps if x.id == "M13.DESIGN.CHK.P_MIN.N3")
     assert chk.check is not None and chk.check.ok
@@ -213,7 +214,8 @@ def test_pressure_driven_upsizing(upsized):
 def test_cost_ranking_compliant_only(upsized):
     res, steps = upsized
     o = res.optimisation
-    assert o is not None and set(o.axes) == {"P1", "P2"}
+    # with the 5 % minor losses (C5) P3 also feeds a node near p_min: varied too
+    assert o is not None and set(o.axes) == {"P1", "P2", "P3"}
     assert o.n_evaluated >= len(o.options) and o.n_compliant < o.n_evaluated
     assert o.rejected.get("P_MIN", 0) >= 1  # e.g. P1 DE 125 + P2 DE 110: N3 below 10 m
     costs = [x.cost for x in o.options]
@@ -269,8 +271,11 @@ def test_bc_proposal_above_highest_pn():
     assert pd.pn_bar == 20 and pd.P_stat_max_m == pytest.approx(250.8, rel=REL)
     bc = next(x for x in res.protections if x.kind == "BC")
     assert bc.pipe == "P1" and bc.viable
-    assert bc.pk_m == pytest.approx(1576.7, rel=REL) and bc.x == pytest.approx(1576.7, rel=REL)
-    assert bc.level_m == pytest.approx(102.3, rel=REL)
+    # P_stat(x) = 10.8 + 0.12 x reaches f_T x PN 20 = 0.85 x 200 = 170 m (30 °C, C3) at 1326.7 m
+    x_bc = (0.85 * 200.0 - 10.8) / 0.12
+    assert bc.pk_m == pytest.approx(x_bc, rel=REL) and bc.x == pytest.approx(x_bc, rel=REL)
+    # the ground rises upstream: the BC water level moves up with it
+    assert bc.level_m == pytest.approx(102.3 + 0.12 * (1576.7 - x_bc), rel=REL)
     assert any(x.kind == "RED_P" for x in res.protections)
     red = next(x for x in res.protections if x.kind == "RED_SERVICE")  # 250 m > 60 m at N2
     assert red.level_m == pytest.approx(110.0, rel=REL)

@@ -61,12 +61,16 @@ dem:
 design:
   cover_m: 0.80                  # DEMO: cover above the top of the pipe [m]
   j_max_m_per_m: 0.010           # DEMO: maximum head loss gradient [m/m] (10 m/km)
-  v_min_m_s: 0.30                # DEMO: minimum velocity at peak [m/s]
-  v_max_m_s: 1.50                # DEMO: maximum velocity at peak [m/s]
-  p_min_kpa: 100.0               # DEMO: minimum service pressure at peak [kPa] (about 10 m)
-  p_max_kpa: 600.0               # DEMO: maximum static pressure [kPa] (about 60 m)
+  v_min_m_s: !ref project_criteria:velocity.distribution.min_m_s   # DEMO (C5): minimum velocity at peak [m/s]
+  v_max_m_s: !ref project_criteria:velocity.distribution.max_m_s   # DEMO (C5): maximum velocity at peak [m/s]
+  p_min_kpa: !ref project_criteria:pressure.service_min_m|kPa   # DEMO (C5): minimum service pressure at peak [kPa]
+  p_max_kpa: !ref project_criteria:pressure.static_max_m|kPa   # DEMO (C5): maximum static pressure [kPa]
+  water_temperature_c: !ref project_criteria:water.temperature_c   # DEMO (C3): PN rule with PFA = f_T x PN
   pn_margin_kpa: 0.0             # DEMO: PN rule: static pressure + surge + margin <= PN [kPa]
   iteration_limit: 20            # DEMO: maximum passes of the automatic design loop [-]
+  # Minor losses of the EPANET runs (C5): H-W C of each pipe lowered to C (1 + s/100)^(-1/n), same head loss as
+  # (1 + s/100) x the linear one. A project without this key (saved before C5) takes the shared value.
+  minor_loss_pct: !ref project_criteria:minor_losses.distribution_pct   # DEMO (C5) [% of the linear losses]
 
 # Automatic design (spec_M13 §7, step R7: m13_reseau/design.py). Numeric rules (J_max, V_min / V_max, P_min / P_max,
 # PN margin, iteration limit, cover) are the `design` block above (copied into each project); this block holds the
@@ -79,9 +83,8 @@ design_auto:
   # with P_stat_max + design.pn_margin_kpa <= PN; `m11` = rule of config/etude_aep.yaml pn_rule (threshold in m).
   pn_rule: catalogue
   # The M10 checks of each pipe (m10_reseau.hydraulics) run with the M13 rules (design block) and the head loss of the
-  # network calculation: Hazen-Williams, no singular loss (EPANET of M13 has none).
+  # network calculation: Hazen-Williams, same minor losses as the EPANET runs (design.minor_loss_pct, C5).
   m10_head_loss_method: hazen_williams
-  m10_singular_pct: 0.0          # DEMO: singular losses of the M10 pipe checks [% of the linear losses]
   min_flow_m3_s: 1.0e-6          # numerical flow of a pipe without flow in the M10 checks [m3/s]
   profile_label: "profil issu des cotes du modèle (nœuds et sommets)"   # profile from the model elevations
   # Cost-optimal option (machinery of m12_reservoir.optimise: Latin hypercube, neighbours, rank, Pareto front, cache
@@ -266,7 +269,7 @@ calc:
   demand_model: DDA              # DEMO: DDA (demand-driven, default) | PDA (pressure-driven, EPANET 2.2)
   pda:                           # DEMO – to confirm: pressure-driven demand (EPANET 2.2 PDA)
     minimum_pressure_kpa: 0.0    # below it no water is delivered [kPa]
-    required_pressure_kpa: 100.0 # full demand delivered from it (design.p_min_kpa) [kPa]
+    required_pressure_kpa: !ref project_criteria:pressure.service_min_m|kPa   # full demand from it (= design.p_min_kpa) [kPa]
     pressure_exponent: 0.5       # [-]
   leakage:                       # DEMO – to confirm: leakage as EPANET emitters q = C p^beta at the junctions
     enabled: false

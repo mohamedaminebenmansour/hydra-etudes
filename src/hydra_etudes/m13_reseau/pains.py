@@ -347,8 +347,9 @@ def dem_elevation_extraction() -> str | None:
 def valve_network() -> m.Project:
     """Reservoir R (head 120 m) - P1 (1000 m, Di 100 mm) - PRV V drawn as a node (z 95 m,
     setting 196.2 kPa = 20 m) - P2 (500 m, Di 50 mm) - J (z 110 m, 2 L/s). Hand: head after the
-    PRV 115 m; J_HW = 10.67 x 0.002^1.852 / (130^1.852 x 0.05^4.87) = 0.0283 m/m -> 14.1 m on P2:
-    P(J) = 115 - 14.1 - 110 = -9.1 m (EPANET: -9.15 m). Plane coordinates."""
+    PRV 115 m; J_HW = 10.67 x 0.002^1.852 / (130^1.852 x 0.05^4.87) = 0.0283 m/m -> 14.1 m on P2,
+    x 1.05 minor losses (project_criteria.yaml, C5) = 14.8 m: P(J) = 115 - 14.8 - 110 = -9.8 m
+    (EPANET: -9.86 m; -9.15 m without minor losses). Plane coordinates."""
     gamma = io_inp._gamma_w()
     p = m.new_project("ref_09 negative_pressure_flagged (synthétique)", local=True)
     p, r, _ = m.add_node(p, "reservoir", xy=(0.0, 0.0), props={"elevation_m": 100.0,

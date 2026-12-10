@@ -27,6 +27,7 @@ def _k():
         g=9.81, K=2.2e9, rho=1000.0, E_pa=1.1e9, a_ref=400.0, k_surge=1.25, gamma_w=10.0,
         p_vapour_kpa=2.34, cavitation_margin_m=2.0,
         atmosphere={"p0_kpa": 101.325, "c_per_m": 2.25577e-5, "n": 5.25588},
+        pump_trip=load_config("network_criteria")["water_hammer"]["pump_trip"],
     )  # fmt: skip
 
 
@@ -185,3 +186,71 @@ def test_ref_07_water_hammer():
     assert prot.result == validation.GREY
     assert "PROTECTION NÉCESSAIRE" in prot.note
     assert math.isclose(len(items), 2)
+
+
+# --------------------------------------------------------------------------- #
+# Review C1, C2, C4: high point from the long profile, stop time, closed valve
+# --------------------------------------------------------------------------- #
+
+
+def test_high_point_from_the_long_profile_by_hand():
+    """DE75, T = 10 s (< T_c 22.28 s): dH = 11.70 m. a_eq = 3124 / 11.138 = 280.5 m/s,
+    x0 = 3124 - 280.5 x 10 / 2 = 1721.6 m. Hump at x = 2000 m, z = 777.0: dH(x) = 11.70 x
+    1124 / 1402.4 = 9.377 m, P_min = 777.19 - 777.0 - 9.377 = -9.19 m < P_cav -7.00: fails,
+    while the arrival (0.65 m, no surge at the reservoir) would pass."""
+    prof = [(0.0, 676.4), (1000.0, 760.0), (2000.0, 777.0), (3124.0, 776.54)]
+    v, steps = wh.variant(
+        "DE75", VARIANTS["DE75"], Q, 3124.0, 777.19, 676.4, 776.54, 10.0, _k(), None,
+        {"tol_pct": 1.0, "approx_pct": 5.0}, profile=prof,
+    )  # fmt: skip
+    t = Trace(steps=steps)
+    assert t.get("M11.WH.DE75.x0").value == pytest.approx(1721.6, rel=REL)
+    assert t.get("M11.WH.DE75.dH_haut").value == pytest.approx(9.377, rel=REL)
+    assert v.high_point_checked and v.high_point_m == 2000.0
+    assert v.P_min_high_m == pytest.approx(-9.19, rel=REL)
+    assert not t.get("M11.WH.DE75.check_cavitation").ok
+    assert "non vérifiés" not in v.text and wh.transient.SCREENING in v.text
+
+
+def test_without_profile_the_arrival_is_said_unchecked():
+    v, steps = _variant("DE75")
+    assert not v.high_point_checked and v.high_point_m is None
+    assert "points hauts intermédiaires non vérifiés" in v.text
+    assert "NON VÉRIFIÉS" in Trace(steps=steps).get("M11.WH.DE75.P_dyn_haut").note
+
+
+def test_mendiluce_stop_time_by_hand():
+    """Hm = 777.19 - 676.4 = 100.79 m, Hm / L = 0.032 -> C = 1 ; L 3124 > 1500 -> K = 1 ;
+    T = 1 + 3124 x 0.3377 / (9.81 x 100.79) = 1 + 1.067 = 2.067 s < T_c: Joukowsky kept."""
+    v, steps = _variant("DE75", T=None)
+    t = Trace(steps=steps)
+    assert t.get("M11.WH.DE75.C_Mendiluce").value == 1.0
+    assert t.get("M11.WH.DE75.K_Mendiluce").value == 1.0
+    assert v.stop_time_s == pytest.approx(2.067, rel=REL)
+    assert v.rapid and v.dH_m == pytest.approx(11.70, rel=REL)
+
+
+def test_closed_valve_head_by_hand():
+    """P_sh = 1.25 x 100.79 = 125.99 m = 12.60 bar (gamma_w 10): above PN 10 (f_T 1 here, 20 °C)
+    -> T2 (PN 10) fails, T1 (PN 16) passes."""
+    v, steps = _variant("DE75")
+    t = Trace(steps=steps)
+    assert v.P_shutoff_m == pytest.approx(125.99, rel=REL)
+    assert t.get("M11.WH.DE75.T1.check_vanne_fermee").ok
+    assert not t.get("M11.WH.DE75.T2.check_vanne_fermee").ok
+    assert "soupape de décharge" in v.text and "T2" in v.text
+
+
+def test_profile_file_is_read(tmp_path):
+    csv = tmp_path / "refoulement.csv"
+    csv.write_text("point,pk_m,tn_m_ngt,projet_m_ngt,profondeur_m,source_note\n"
+                   "1,0,677.4,676.4,1.00,\n2,2000,778.0,777.0,1.00,\n"
+                   "3,3124,777.54,776.54,1.00,\n", encoding="utf-8")  # fmt: skip
+    project, _ = wh.read_project("chaamba", CHAAMBA, CFG)
+    raw = {**project.raw, "rising_main": {**project.raw["rising_main"], "profile": csv.name}}
+    project = project.model_copy(update={"raw": raw})
+    prof = wh.rising_main_profile(project, CFG["water_hammer"], tmp_path)
+    assert prof == [(0.0, 676.4), (2000.0, 777.0), (3124.0, 776.54)]
+    raw["rising_main"]["profile"] = "absent.csv"
+    with pytest.raises(ValueError, match="introuvable"):
+        wh.rising_main_profile(project, CFG["water_hammer"], tmp_path)

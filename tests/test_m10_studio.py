@@ -106,14 +106,17 @@ def test_grid_by_hand(study):
     # lowest point 11: pipe at 104.0 - 1.1 = 102.9; 150 - 102.9 = 47.1 m = 4.71 bar; PN 16 = 160 m
     assert g.heads[h].P_stat_max_bar == pytest.approx(4.71, rel=REL)
     assert g.heads[h].P_stat_max_point == 11
-    assert g.heads[h].pn_line_m == pytest.approx(150.0 - 160.0)
+    assert g.heads[h].pn_line_m == pytest.approx(150.0 - 160.0 * 0.85)  # PFA at 30 °C (C3)
     # depth 1.10 = cover 1.00 + DE 0.11 at every point: projet = bottom of the pipe (deduced),
     # axis = projet + Di / 2. End: 113.0 - 1.1 + 0.045 = 111.945; 600 m, 5 % singular losses
     assert study.profile.level_reference == "invert"
     f = g.flows[i]
     assert f.dH_m == pytest.approx(600 * 1.05 * f.J_m_m, rel=1e-9)
     assert g.nodes[i][h].P_dyn_end_m == pytest.approx(150.0 - f.dH_m - 111.945, abs=1e-6)
-    assert f"M10.HYD.{study.results[0].scenario.id}.check_Vmin" in g.nodes[half][h].failed
+    # V_min of the shared criteria (C5) = 0.30 m/s: met at half flow, failed at a quarter
+    vmin = f"M10.HYD.{study.results[0].scenario.id}.check_Vmin"
+    quarter = next(k for k, f in enumerate(g.flows) if f.Q_l_s == pytest.approx(0.954, rel=REL))
+    assert vmin not in g.nodes[half][h].failed and vmin in g.nodes[quarter][h].failed
 
 
 @pytest.mark.parametrize("csv", ["valley", DEMO])
@@ -137,7 +140,7 @@ def test_every_node_is_the_engine(folders, csv):
             assert (n.P_min_m, n.P_max_bar) == pytest.approx((w.P_min_m, w.P_max_bar), abs=1e-9)
             assert set(n.failed) == {*r.failed, *w.failed}
             seen |= set(n.failed)
-    assert len(seen) >= 4  # the grid goes beyond the limits
+    assert len(seen) >= 3  # the grid goes beyond the limits (V_max 1.5 m/s of C5 not reached)
 
 
 def test_closures(study):

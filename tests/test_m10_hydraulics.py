@@ -31,6 +31,7 @@ def crit():
         "head_loss_method": "colebrook", "singular_pct": 5.0, "static_margin_pct": 0.0,
         "velocity_min_m_s": 0.4, "velocity_max_m_s": 1.2, "pressure_min_air_m": 2.0,
         "pressure_min_service_m": 10.0, "pressure_min_open_m": 2.0, "bc_water_above_ground_m": 1.5,
+        "water_temperature_c": 20.0,  # PN not derated (f_T = 1): derating tested in test_criteria
     }  # fmt: skip
 
 
@@ -307,12 +308,14 @@ def test_several_pn_are_checked_with_the_thick_wall_too(tmp_path):
     assert (thin.Di_mm, thick.Di_mm) == (pytest.approx(79.2), pytest.approx(73.6))
     assert thin.dH_total_m == pytest.approx(8.10, rel=0.01)
     assert thick.dH_total_m == pytest.approx(11.53, rel=0.01)
-    assert thin.PN_limit_bar == thick.PN_limit_bar == 10  # the limit stays the one of the PN 10
+    # the limit stays the one of the PN 10, derated at the water temperature (0.85 at 30 °C, C3)
+    assert thin.PN_limit_bar == thick.PN_limit_bar == pytest.approx(10 * 0.85)
     # surge: a V / g with a = 269 m/s (e = 5.4 mm) and 341 m/s (e = 8.2 mm), limit 1.25 x 10 bar
     a, b = st.water_hammer
     assert a.dH_m == pytest.approx(269.3 * 0.609 / 9.81, rel=0.01)
     assert b.dH_m == pytest.approx(340.7 * 0.705 / 9.81, rel=0.01)
-    assert next(c for c in b.classes if c.adopted).limit_bar == pytest.approx(12.5)
+    adopted = next(c for c in b.classes if c.adopted)
+    assert adopted.limit_bar == pytest.approx(1.25 * 0.85 * 10)  # f_T at 30 °C (C3)
     assert set(st.epanet) == {"NOM", "NOM_ENV"} and all(c.ok for c in st.epanet.values())
     assert [p.name for p in tmp_path.glob("*.inp")] == ["mixte_NOM.inp"]
     assert any("sous-estimés" in t for t in st.quantities.remarks)

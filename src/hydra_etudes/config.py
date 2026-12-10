@@ -2,6 +2,12 @@
 
 The config directory is `<repo>/config` unless the HYDRA_CONFIG_DIR
 environment variable points elsewhere. Call `clear_cache()` after changing it.
+
+A value may point to another file instead of repeating it (one source per value):
+    velocity_max_m_s: !ref project_criteria:velocity.distribution.max_m_s
+    p_min_kpa: !ref project_criteria:pressure.service_min_m|kPa
+`|kPa` converts a pressure head [m of water] to kPa with materials.yaml water.unit_weight_kn_m3.
+References are resolved when the file is loaded; a missing target raises KeyError.
 """
 
 from __future__ import annotations
@@ -61,6 +67,8 @@ RESERVOIR_CONFIG_NAMES = (
 )
 # Network drawn on the map (M13, V8): apart too.
 MAP_NETWORK_CONFIG_NAMES = ("network_design", "reseau_carte_outputs")
+# Criteria shared by M1, M10, M11, M13 (review C5): referenced with `!ref`, listed with them.
+CRITERIA_CONFIG_NAMES = ("project_criteria",)
 # Profile import (M14, V9): apart too.
 PROFILE_IMPORT_CONFIG_NAMES = ("profile_import", "profile_rules", "profile_intake")
 
@@ -72,13 +80,97 @@ def config_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "config"
 
 
+REF_TAG = "!ref"
+_CONVERSIONS = ("kPa",)
+
+
+class Ref:
+    """`!ref <file>:<dotted key>[|<unit>]` of a config file, resolved at load time."""
+
+    def __init__(self, text: str) -> None:
+        target, _, unit = text.strip().partition("|")
+        name, sep, key = target.partition(":")
+        if not sep or not name or not key:
+            raise ValueError(f"Référence de configuration invalide : {text!r} (fichier:clé)")
+        if unit and unit not in _CONVERSIONS:
+            known = ", ".join(_CONVERSIONS)
+            raise ValueError(f"Conversion inconnue {unit!r} dans {text!r} ({known})")
+        self.name, self.key, self.unit = name, key, unit
+
+    def __repr__(self) -> str:
+        return f"Ref({self.name}:{self.key}{'|' + self.unit if self.unit else ''})"
+
+
+class _Loader(yaml.SafeLoader):
+    """SafeLoader + the `!ref` tag."""
+
+
+_Loader.add_constructor(REF_TAG, lambda loader, node: Ref(loader.construct_scalar(node)))
+
+
+def _lookup(data: Any, key: str, where: str) -> Any:
+    node = data
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node:
+            raise KeyError(f"Missing config key {key!r} in {where}")
+        node = node[part]
+    return node
+
+
+def _resolve(node: Any, chain: tuple[str, ...]) -> Any:
+    if isinstance(node, Ref):
+        here = f"{node.name}:{node.key}"
+        if here in chain:
+            loop = " -> ".join((*chain, here))
+            raise ValueError(f"Références de configuration circulaires : {loop}")
+        target = _lookup(_load_resolved(node.name, (*chain, here)), node.key, f"{node.name}.yaml")
+        if node.unit == "kPa":
+            gamma = float(_lookup(_load_resolved("materials", chain), "water.unit_weight_kn_m3",
+                                  "materials.yaml"))
+            return float(target) * gamma
+        return copy.deepcopy(target)
+    if isinstance(node, dict):
+        return {k: _resolve(v, chain) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_resolve(v, chain) for v in node]
+    return node
+
+
+def _load_resolved(name: str, chain: tuple[str, ...]) -> dict[str, Any]:
+    path = config_dir() / f"{name}.yaml"
+    if not path.is_file():
+        raise FileNotFoundError(f"Config file not found: {path}")
+    return _resolve(_parse(str(path)), chain)
+
+
 @cache
-def _load_raw(path: str) -> dict[str, Any]:
+def _parse(path: str) -> dict[str, Any]:
     with open(path, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
+        data = yaml.load(f, Loader=_Loader)  # noqa: S506 - SafeLoader subclass + !ref only
     if not isinstance(data, dict):
         raise ValueError(f"Config {path} must contain a mapping at top level")
     return data
+
+
+@cache
+def _load_raw(path: str) -> dict[str, Any]:
+    """The file with its `!ref` values resolved (cached)."""
+    return _resolve(_parse(path), ())
+
+
+def references(name: str) -> dict[str, str]:
+    """Dotted key -> `file:key[|unit]` of every `!ref` value of config/<name>.yaml."""
+    out: dict[str, str] = {}
+
+    def walk(node: Any, path: str) -> None:
+        if isinstance(node, Ref):
+            out[path] = f"{node.name}:{node.key}" + (f"|{node.unit}" if node.unit else "")
+        elif isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, f"{path}.{k}" if path else str(k))
+
+    walk(_parse(str(config_dir() / f"{name}.yaml")), "")
+    return out
 
 
 def load_config(name: str) -> dict[str, Any]:
@@ -131,11 +223,12 @@ def demo_values(name: str) -> list[dict[str, Any]]:
                 out.append({"key": f"{name}.{key}", "value": value, "note": note})
             walk(v, f"{key}.")
 
-    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    root = yaml.compose(text, Loader=_Loader)
     if root is not None:
         walk(root, "")
     return out
 
 
 def clear_cache() -> None:
+    _parse.cache_clear()
     _load_raw.cache_clear()

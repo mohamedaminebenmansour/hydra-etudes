@@ -72,6 +72,36 @@ def hydrostatic_pressure(sigma_mpa: float, d_mm: float, e_mm: float) -> float:
     return 20.0 * sigma_mpa * e_mm / (d_mm - e_mm)
 
 
+def derating_factor(T_c: float, table: Mapping[float, float]) -> float:
+    """Pressure reduction factor f_T at the water temperature T [°C] (linear between rows).
+
+    Below the first row: the first factor (no uprating). Above the last row: ValueError (French).
+    """
+    rows = sorted((float(t), float(f)) for t, f in table.items())
+    if T_c > rows[-1][0]:
+        raise ValueError(
+            f"Température de l'eau {T_c:g} °C au-delà de la table de déclassement "
+            f"({rows[-1][0]:g} °C) : tube non couvert, avis du fournisseur requis"
+        )
+    if T_c <= rows[0][0]:
+        return rows[0][1]
+    for (t0, f0), (t1, f1) in zip(rows, rows[1:], strict=False):
+        if T_c <= t1:
+            return f0 + (f1 - f0) * (T_c - t0) / (t1 - t0)
+    return rows[-1][1]  # pragma: no cover
+
+
+def temperature_factor(
+    material: str, T_c: float, cfg: Mapping[str, Any] | None = None
+) -> tuple[float, str]:
+    """(f_T, source) of a material of config/pipes.yaml; 1.0 if it has no derating table."""
+    cfg = cfg or load_config("pipes")
+    der = _material(cfg, material).get("temperature_derating")
+    if not der:
+        return 1.0, f"pas de table de déclassement pour {material}"
+    return derating_factor(T_c, der["table_c"]), str(der["source"])
+
+
 def series_for_pn(
     PN_bar: float, material: str | None = None, cfg: Mapping[str, Any] | None = None
 ) -> str:

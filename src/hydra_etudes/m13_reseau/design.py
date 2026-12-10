@@ -976,23 +976,26 @@ def _pn_rule(P_stat_m: float, de: float, material: str, rules: Mapping[str, floa
         )  # fmt: skip
         return pn, s
     margin = rules["pn_margin_kpa"]
+    T = float(rules.get("water_temperature_c", c["design"]["water_temperature_c"]))
+    f_T, f_src = m10_pipes.temperature_factor(material, T)  # PFA = f_T x PN (review C3)
     P_kpa = P_stat_m * gamma
-    pn = next((x for x in classes if P_kpa + margin <= 100.0 * x + _EPS), None)
+    pn = next((x for x in classes if P_kpa + margin <= 100.0 * f_T * x + _EPS), None)
     why = (f"PN {pn:g} retenu : P_stat_max = {_fr(P_kpa, 0)} kPa"
-           + (f" + {_frg(margin)} kPa" if margin else "") + f" ≤ {_frg(100 * pn)} kPa"
+           + (f" + {_frg(margin)} kPa" if margin else "") + f" ≤ {_fr(100 * f_T * pn, 0)} kPa"
            if pn is not None else
            f"P_stat_max = {_fr(P_kpa, 0)} kPa > PN {max(classes):g} (plus haut PN du "
            "catalogue) : PN maximal + brise-charge ou réducteur proposés")  # fmt: skip
     if pn is not None and pn > classes[0]:
-        why += (f" ; PN {classes[0]:g} insuffisant ({_frg(100 * classes[0])} kPa < "
+        why += (f" ; PN {classes[0]:g} insuffisant ({_fr(100 * f_T * classes[0], 0)} kPa < "
                 f"{_fr(P_kpa + margin, 0)} kPa)")
     s = make_step(
         sid, f"PN de {name} (enveloppe statique du profil)",
-        "PN = min{PN_i : gamma_w * P_stat_max + m <= 100 * PN_i}",
-        {"gamma_w": gamma, "P_stat_max": P_stat_m, "m": margin},
+        "PN = min{PN_i : gamma_w * P_stat_max + m <= 100 * f_T * PN_i}",
+        {"gamma_w": gamma, "P_stat_max": P_stat_m, "m": margin, "f_T": f_T},
         pn if pn is not None else f"> PN {max(classes):g}", "bar",
-        "network_design.design.pn_margin_kpa ; config/pipes.yaml (PN du catalogue)",
-        section=SECTION, note=why,
+        "network_design.design.pn_margin_kpa ; config/pipes.yaml (PN du catalogue) ; "
+        f"déclassement {f_src}",
+        section=SECTION, note=f"{why} (f_T = {_fr(f_T, 3)} à {_frg(T)} °C)",
     )  # fmt: skip
     return pn, s
 
@@ -1004,7 +1007,8 @@ def _m10_configs(rules: Mapping[str, float], c: Mapping[str, Any], n: float, gam
     Hazen-Williams exponent of the calculation."""
     da = c["design_auto"]
     hyd = dict(load_config("network_criteria")["hydraulics"])
-    hyd |= {"head_loss_method": da["m10_head_loss_method"], "singular_pct": da["m10_singular_pct"],
+    s_pct = float(rules.get("minor_loss_pct", c["design"]["minor_loss_pct"]))  # same as EPANET (C5)
+    hyd |= {"head_loss_method": da["m10_head_loss_method"], "singular_pct": s_pct,
             "velocity_min_m_s": 0.0, "velocity_max_m_s": rules["v_max_m_s"],
             "pressure_min_service_m": rules["p_min_kpa"] / gamma}  # fmt: skip
     hc = dict(load_config("hydraulics"))
@@ -1136,7 +1140,7 @@ def design(
             m10p = _section(mat, pn, de)
             hyd, _ = m10_hyd.run(prof, m10p, scn, cfg=hyd_cfg, hcfg=hcfg, gamma_w=gamma)  # type: ignore[arg-type]
             wh, _ = m10_wh.run(prof, m10p, hyd, upstream_open=False, hyd_cfg=hyd_cfg, hcfg=hcfg,  # type: ignore[arg-type]
-                               gamma_w=gamma)  # fmt: skip
+                               gamma_w=gamma, kind="refoulement")  # pump trip (C1, C2)
             if wh.PN_required_bar is not None and wh.PN_required_bar > pn:
                 pipe_steps.append(make_step(
                     f"{PREFIX}.PN.{name}.belier", f"PN {wh.PN_required_bar:g} retenu pour {name} : "
@@ -1153,11 +1157,14 @@ def design(
             wh_text = wh.text
         if prof is not None:
             m10p = _section(mat, pn, de)
-            hyd, s_h = m10_hyd.run(prof, m10p, scn, cfg=hyd_cfg, hcfg=hcfg, gamma_w=gamma)  # type: ignore[arg-type]
+            scn_p = scn if pid not in rising else scn.model_copy(update={  # closed valve (C4)
+                "shutoff_ratio": float(load_config("network_criteria")["water_hammer"]
+                                       ["pump_trip"]["shutoff_ratio"])})  # fmt: skip
+            hyd, s_h = m10_hyd.run(prof, m10p, scn_p, cfg=hyd_cfg, hcfg=hcfg, gamma_w=gamma)  # type: ignore[arg-type]
             pipe_steps += _prefixed(s_h, tag)
             if pid in rising:
                 wh, s_w = m10_wh.run(prof, m10p, hyd, upstream_open=False, hyd_cfg=hyd_cfg,  # type: ignore[arg-type]
-                                     hcfg=hcfg, gamma_w=gamma)  # fmt: skip
+                                     hcfg=hcfg, gamma_w=gamma, kind="refoulement")  # fmt: skip
                 pipe_steps += _prefixed(s_w, tag)
                 wh_text = wh.text
             slopes, s_s = m10_slopes.run(prof)

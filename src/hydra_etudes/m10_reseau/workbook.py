@@ -12,6 +12,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from hydra_etudes import criteria
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.bundle import (
     NetworkBundle,
@@ -120,7 +121,7 @@ def _summary(b: NetworkBundle, wb: Workbook) -> None:
 def _profile(b: NetworkBundle, wb: Workbook) -> None:
     """One sheet per scenario: survey, heads, pressures and water hammer envelope per point."""
     st, several = b.study, len(b.study.results) > 1
-    crit = load_config("network_criteria")["hydraulics"]
+    crit = criteria.network_hydraulics(st.resolved.kind)
     gamma = load_config("materials")["water"]["unit_weight_kn_m3"]
     pts = st.profile.points
     for res, wh in zip(st.results, st.water_hammer, strict=True):

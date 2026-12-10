@@ -79,7 +79,7 @@ texts:
     unit: "s"
     why_refoulement: "La durée d'arrêt de la pompe décide de la surpression et de la dépression du coup de bélier."
     why_gravity: "Le temps de fermeture de la vanne décide de la surpression du coup de bélier."
-    demo_refoulement: "arrêt de la pompe en {pump_stop:g} s (cas défavorable) – valeur DEMO – à confirmer avec le maître d'ouvrage"
+    demo_refoulement: "durée d'arrêt de la pompe {pump_stop} – valeur DEMO – à confirmer avec le maître d'ouvrage (dépistage, étude transitoire requise)"
     demo_gravity: "fermeture instantanée de la vanne (cas le plus défavorable) – valeur DEMO – à confirmer avec le maître d'ouvrage"
 
 messages:

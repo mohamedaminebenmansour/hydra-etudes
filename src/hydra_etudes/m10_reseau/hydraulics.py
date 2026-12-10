@@ -41,6 +41,8 @@ class Scenario(BaseModel):
     # Rising main (refoulement): pump stopped, check valve closed, the static line stands at the
     # level downstream H0 - dH (below H0). The true highest is the shut-off head of the pump.
     static_downstream: bool = False
+    # Rising main: H0_vanne_fermee = r x Hm (pump at zero flow, no curve given), review C4
+    shutoff_ratio: float | None = None
     note: str = ""  # origin of H0 and Q, written on every check that uses them
 
 
@@ -197,6 +199,64 @@ def minimum_pressures(
     service = cfg["pressure_min_open_m" if into_open else "pressure_min_service_m"]
     air = cfg["pressure_min_air_m"]
     return delivery, service, [max(service, air) if n in delivery else air for n in numbers]
+
+
+# --------------------------------------------------------------------------- #
+# Temperature derating of the pressure class (review C3)
+# --------------------------------------------------------------------------- #
+
+
+def temperature_step(rec: Recorder, pipe: Pipe, cfg: Mapping[str, Any]) -> float:
+    """f_T of the pipe material at cfg water_temperature_c, recorded as step `f_T`."""
+    T = float(cfg["water_temperature_c"])
+    f, source = pipes.temperature_factor(pipe.material, T)
+    return rec(
+        "f_T", SECTION, "Coefficient de déclassement du PN en température",
+        "f_T = table(T_eau)", {"T_eau": T}, lambda T_eau: f, "-",
+        reference=f"{source} ; config/pipes.yaml temperature_derating ; "
+        "project_criteria.yaml water.temperature_c",
+        note="PFA = f_T * PN. Valeur DEMO – à confirmer avec le catalogue du fournisseur.",
+    )  # fmt: skip
+
+
+def _shutoff_check(rec: Recorder, rows: Sequence[Any], scn: Scenario, limit: float,
+                   gamma_w: float) -> list[str]:  # fmt: skip
+    """Pump running against a closed valve downstream (review C4): the head rises to the
+    shut-off head H_sh = z_pompe + r * Hm, above the level of the reservoir."""
+    from hydra_etudes.m10_reseau import transient
+
+    z0 = rows[0].z_pipe_m
+    low = min(rows, key=lambda r: r.z_pipe_m)
+    Hm = rec(
+        "Hm_pompe", SECTION, "Hauteur manométrique approchée de la pompe", "Hm = H0 - z_pompe",
+        {"H0": scn.H0_m, "z_pompe": z0}, lambda H0, z_pompe: H0 - z_pompe, "m",
+        note="Pompe au premier point du profil ; aspiration inconnue (à confirmer).",
+    )  # fmt: skip
+    H_sh = rec(
+        "H_vanne_fermee", SECTION, "Charge de la pompe à débit nul (vanne aval fermée)",
+        "H_sh = z_pompe + r * Hm", {"z_pompe": z0, "r": scn.shutoff_ratio, "Hm": Hm},
+        lambda z_pompe, r, Hm: z_pompe + transient.shutoff_head(Hm, r), "m",
+        reference="network_criteria.yaml water_hammer.pump_trip.shutoff_ratio",
+        note="r DEMO – à remplacer par la hauteur à débit nul de la courbe de la pompe.",
+    )  # fmt: skip
+    p_sh = rec(
+        "P_vanne_fermee", SECTION, "Pression statique maximale, vanne aval fermée",
+        "P_sh = gamma_w * (H_sh - z_min) / 100",
+        {"gamma_w": gamma_w, "H_sh": H_sh, "z_min": low.z_pipe_m},
+        lambda gamma_w, H_sh, z_min: to_bar(H_sh - z_min, gamma_w), "bar",
+        note=f"Point {low.point} (PK {low.pk_m:.2f} m)",
+    )  # fmt: skip
+    ok = rec.check(
+        "check_PN_vanne_fermee", SECTION, "Pompe en marche contre une vanne fermée et PN",
+        "P_sh <= PN_lim", p_sh, limit, "bar", "P_sh", "PN_lim",
+        note=f"Point {low.point} (PK {low.pk_m:.2f} m) ; {scn.note}".rstrip(" ;"),
+    )  # fmt: skip
+    if ok:
+        return []
+    return [
+        f"Vanne aval fermée pompe en marche : {p_sh:.2f} bar > {limit:.2f} bar : soupape de "
+        "décharge / pressostat haute pression à la station, ou PN supérieur"
+    ]
 
 
 # --------------------------------------------------------------------------- #
@@ -368,15 +428,19 @@ def run(
         "P = gamma_w * P_stat_max / 100", {"gamma_w": gamma_w, "P_stat_max": ps_max},
         lambda gamma_w, P_stat_max: to_bar(P_stat_max, gamma_w), "bar",
     )  # fmt: skip
+    f_T = temperature_step(rec, pipe, cfg)
     limit = rec(
-        "PN_lim", SECTION, "Pression statique admissible", "PN_lim = PN * (1 - m / 100)",
-        {"PN": pipe.PN_bar, "m": cfg["static_margin_pct"]},
-        lambda PN, m: PN * (1.0 - m / 100.0), "bar", note=pipe.designation,
+        "PN_lim", SECTION, "Pression statique admissible", "PN_lim = f_T * PN * (1 - m / 100)",
+        {"f_T": f_T, "PN": pipe.PN_bar, "m": cfg["static_margin_pct"]},
+        lambda f_T, PN, m: f_T * PN * (1.0 - m / 100.0), "bar",
+        note=f"{pipe.designation} ; PFA = f_T * PN (eau à {cfg['water_temperature_c']:g} °C)",
     )  # fmt: skip
     rec.check(
         "check_PN", SECTION, "Pression statique et classe du tube", "P_stat_max <= PN_lim",
         ps_bar, limit, "bar", "P_stat_max", "PN_lim", note=governing(top),
     )  # fmt: skip
+    if scn.shutoff_ratio is not None:
+        remarks += _shutoff_check(rec, rows, scn, limit, gamma_w)
     pd_min = rec(
         "P_dyn_min", SECTION, "Pression dynamique minimale", "P_dyn_min = min(P_dyn)", {},
         lambda: low.P_dyn_m, "m", note=governing(low),
@@ -518,6 +582,7 @@ def _propose(
 ) -> Proposal:  # fmt: skip
     """Required PN and, if the PN is exceeded, the options with their viability."""
     margin = 1.0 - cfg["static_margin_pct"] / 100.0
+    margin *= pipes.temperature_factor(pipe.material, cfg["water_temperature_c"])[0]
     classes = sorted(
         (p for p in pipes.catalogue() if p.DE_mm == pipe.DE_mm and p.material == pipe.material),
         key=lambda p: p.PN_bar,
@@ -527,7 +592,7 @@ def _propose(
     highest = max((p.PN_bar for p in classes), default=pipe.PN_bar)
     rec(
         "PN_requis", SECTION, "Classe de pression minimale (statique)",
-        "PN_requis = plus petit PN du catalogue avec PN * (1 - m / 100) >= P_stat_max",
+        "PN_requis = plus petit PN du catalogue avec f_T * PN * (1 - m / 100) >= P_stat_max",
         {"m": cfg["static_margin_pct"], "P_stat_max": ps_bar},
         lambda m, P_stat_max: f"> PN {highest:g}" if pn_req is None else pn_req, "bar",
         note="Avant vérification au coup de bélier (spec §6)",
