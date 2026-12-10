@@ -139,9 +139,21 @@ def _run_once(
     if isinstance(geom, m2.GroundGeometry):  # spec_M12 §1.2: rigid tank on the ground, no M4
         from hydra_etudes.m12_reservoir import ground_design, ground_foundation
 
-        k_g = (cfgs.get("ground_tank") or load_config("ground_tank"))["lateral_stiffness_kn_m"]
+        gcfg = cfgs.get("ground_tank") or load_config("ground_tank")
+        k_g, s_ec8 = gcfg["lateral_stiffness_kn_m"], []
+        if gcfg.get("ec8_4_periods", {}).get("use"):  # reservoir plan R6: EC8-4 A.3.2 periods
+            from hydra_etudes.codes import bael91
+            from hydra_etudes.m12_reservoir import ec8_tank
+
+            mat = cfgs.get("materials") or load_config("materials")
+            mats, _ = bael91.materials(mat=mat)
+            rho = mat["water"]["unit_weight_kn_m3"] / 9.81 * 1000
+            per, s_ec8 = ec8_tank.run(geom.Hw_m, geom.R_int_m, geom.e_wall_m, mats.Eij_mpa, rho,
+                                      gcfg)  # fmt: skip
+            k_g = per.K_eq_kn_m
         loads, s3 = timed("M3", m3.run, geom, ag_g=ag_g, soil_class=soil_class, q10_kpa=q10_kpa,
                           cfgs=cfgs, K_support_kn_m=k_g)  # fmt: skip
+        s3 = [*s_ec8, *s3]
         rc, s5 = timed("M5", ground_design.design, geom, loads, cfgs=cfgs)
         fd, s6 = timed("M6", ground_foundation.run, geom, loads, q_adm_kpa, cfgs=cfgs)
         return geom, loads, None, rc, fd, [*s2, *s3, *s5, *s6]
