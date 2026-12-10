@@ -1,0 +1,130 @@
+# =====================================================================
+# exchange.yaml — import and export of bureau d'études files (plan phase 5, docs/spec_exchange.md).
+# Adapters (one per kind of file), the Excel templates, the survey-point reader, the DXF cartouche
+# and the content of the dossier of each mission. Words and layouts only: no engineering value.
+# =====================================================================
+meta:
+  status: DEMO
+  source: "Plan « Hydra – from 3D demo to a bureau d'études workflow » (2026-12-10), phase 5; modèle de cahier des charges des collectivités locales (missions, pièces)"
+
+# Adapters shown in the Studio (key -> label, file suffixes, direction, where the result goes).
+adapters:
+  valeurs_xlsx:
+    label: "Valeurs du projet (Excel)"
+    suffixes: [".xlsx"]
+    import: "Valeurs modifiées dans le classeur → données du projet (origine « importé d'un fichier »)"
+    export: "Toutes les valeurs du projet et les besoins à remplir, avec leur origine"
+  prix_xlsx:
+    label: "Bordereau des prix unitaires (Excel)"
+    suffixes: [".xlsx"]
+    import: "Prix unitaires → bloc « prix » du projet"
+    export: "Modèle de BPU (prix DEMO à remplacer)"
+  points_topo:
+    label: "Points de levé topographique (CSV, TXT)"
+    suffixes: [".csv", ".txt"]
+    import: "Points N, X, Y, Z [, code] → fichier du projet + résumé (nombre, emprise, altitudes)"
+    export: "Points du levé en CSV, DXF et GeoJSON"
+  reseau:
+    label: "Réseau (EPANET .inp, GeoJSON, Shapefile, KML, GeoPackage, DXF)"
+    suffixes: [".inp", ".geojson", ".json", ".zip", ".shp", ".kml", ".kmz", ".gpkg", ".dxf"]
+    import: "Nouveau réseau sur la carte (ouvrage reseau_carte)"
+    export: "Réseau d'un ouvrage reseau_carte dans le format choisi"
+
+# Excel sheet of the values (valeurs_xlsx).
+values_sheet:
+  name: "Valeurs"
+  headers: ["Chemin", "Valeur", "Unité", "Origine", "Source"]
+  # Keys of the besoins offered as empty lines when the project has none (block `besoins`).
+  besoins_block: besoins
+  besoins_units:
+    population: "hab"
+    taux_croissance: "%"
+    horizon_annees: "an"
+    dotation_l_j: "L/hab/j"
+    besoin_cheptel_m3_j: "m3/j"
+    besoin_equipements_m3_j: "m3/j"
+    reserve_incendie_m3: "m3"
+    heures_alimentation: "h"
+    debut_alimentation_h: "h"
+  help: "Modifier la colonne Valeur (et Unité). Une ligne nouvelle « data.<bloc>.<clé> » ajoute une donnée. Les lignes inchangées ne sont pas relues."
+
+# BPU (prix_xlsx). Prefilled with the DEMO prices of costs.yaml (to replace).
+prices_sheet:
+  name: "BPU"
+  headers: ["Code", "Désignation", "Unité", "Prix unitaire"]
+  block: prix
+  currency_from: "costs:currency"
+  demo:
+    - {code: beton_arme, label: "Béton armé C25/30, fourni et mis en place", unit: "m3", from: "costs:unit_prices.concrete_per_m3"}
+    - {code: acier_ha, label: "Acier HA, fourni, façonné et posé", unit: "kg", from: "costs:unit_prices.steel_per_kg"}
+    - {code: beton_proprete, label: "Béton de propreté", unit: "m3", from: "costs:reservoir.lean_concrete_per_m3"}
+    - {code: coffrage_plan, label: "Coffrage plan", unit: "m2", from: "costs:reservoir.formwork_flat_per_m2"}
+    - {code: coffrage_courbe, label: "Coffrage courbe", unit: "m2", from: "costs:reservoir.formwork_curved_per_m2"}
+    - {code: fouilles, label: "Fouilles en terrain meuble", unit: "m3", from: "costs:reservoir.excavation_per_m3"}
+    - {code: remblai, label: "Remblai compacté", unit: "m3", from: "costs:reservoir.backfill_per_m3"}
+    - {code: etancheite_toiture, label: "Étanchéité multicouche de toiture", unit: "m2", from: "costs:reservoir.roof_waterproofing_per_m2"}
+    - {code: waterstop, label: "Joint waterstop PVC", unit: "m", from: "costs:reservoir.waterstop_per_m"}
+  help: "Remplacer les prix DEMO par ceux du BPU du marché. Code : minuscules, chiffres, « _ »."
+
+# Survey points (points_topo).
+survey:
+  separators: [";", ",", "\t", " "]
+  # header words accepted for each column (lower case, accents removed); no header = N X Y Z [code]
+  columns:
+    n: [n, no, num, numero, point, id, matricule]
+    x: [x, e, est, easting]
+    y: [y, n_y, nord, northing]
+    z: [z, h, alt, altitude, cote]
+    code: [code, desc, description, nature, att]
+  decimal_comma: true          # "12,35" read as 12.35 when the separator is not ","
+  max_points: 200000
+  block: topo
+  folder: topo                 # inputs/topo/<file>
+  dxf_layer: "TOPO_POINTS"
+  dxf_text_height_m: 0.5
+
+# DXF cartouche (title block) put on every drawing of a dossier, under the drawing, right-aligned.
+# Sizes are fractions of the largest side of the drawing (any unit: m, cm, mm).
+cartouche:
+  layer: "CARTOUCHE"
+  width_fraction: 0.35
+  row_height_fraction: 0.014
+  text_fraction: 0.006
+  gap_fraction: 0.03
+  rows:
+    - {label: "Maître d'ouvrage", key: maitre_ouvrage}
+    - {label: "Projet", key: name}
+    - {label: "Ouvrage", key: ouvrage}
+    - {label: "Mission", key: mission}
+    - {label: "Pièce", key: piece}
+    - {label: "Date", key: date}
+    - {label: "Indice", key: revision}
+  notice: "PROTOTYPE – NE PAS UTILISER POUR L'EXÉCUTION"
+  revision: "A"
+
+# Dossier of a mission: a zip, one folder per ouvrage, a bordereau d'envoi first.
+dossier:
+  file: "dossier-{project}-{mission}.zip"
+  bordereau: "00_bordereau_d_envoi.xlsx"
+  bordereau_headers: ["N°", "Pièce", "Ouvrage", "Fichier", "Nature", "Mission", "Date"]
+  project_files:              # files of the whole project, in the folder 00_projet/
+    hydra: true               # <project>.hydra (project.yaml + inputs)
+    valeurs: true             # valeurs du projet (Excel)
+    prix: [APD, EXE]          # BPU only for these missions
+  # Output files of the ouvrages kept for each mission (by suffix, lower case).
+  missions:
+    APS: [".docx", ".pdf", ".xlsx", ".png"]
+    APD: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".png", ".inp"]
+    EXE: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".png", ".inp", ".csv", ".geojson"]
+  stamp_dxf: true             # cartouche on the DXF copies (the originals are not changed)
+  natures:
+    ".docx": "Note / rapport (Word)"
+    ".pdf": "Note / rapport (PDF)"
+    ".xlsx": "Métré, tableaux (Excel)"
+    ".dxf": "Plan (DXF)"
+    ".ifc": "Maquette (IFC)"
+    ".png": "Figure"
+    ".inp": "Modèle EPANET"
+    ".csv": "Tableau CSV"
+    ".geojson": "Données SIG"
+    ".hydra": "Projet Hydra (rouvrable)"

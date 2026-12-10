@@ -19,6 +19,7 @@ ALL_NAMES = (
     + config.PROFILE_IMPORT_CONFIG_NAMES
     + config.CATALOGUE_CONFIG_NAMES
     + config.NOTE_CONFIG_NAMES
+    + config.EXCHANGE_CONFIG_NAMES
 )
 
 

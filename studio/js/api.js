@@ -167,5 +167,13 @@ export const runOuvrage = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${e
 /** The 12-chapter note of an ouvrage's last run (note.json, same content as the Word file). */
 export const getNote = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/note`);
 export const makeNotePdf = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/note/pdf`, { method: "POST" });
+/** Files in and out (phase 5): adapters, import of a file, exports, dossier of a mission. */
+export const getEchange = () => request("/api/echange");
+export const importFichier = (pid, key, file, ouvrageNom) => request(
+  `${projetPath(pid)}/importer/${encodeURIComponent(key)}?nom=${encodeURIComponent(file.name)}${ouvrageNom ? `&ouvrage_nom=${encodeURIComponent(ouvrageNom)}` : ""}`,
+  { method: "POST", body: file });
+export const exporterFichiers = (pid, key, opts = {}) => request(
+  `${projetPath(pid)}/exporter/${encodeURIComponent(key)}?${new URLSearchParams(opts)}`, { method: "POST" });
+export const construireDossier = (pid, mission) => request(`${projetPath(pid)}/dossier?mission=${encodeURIComponent(mission)}`, { method: "POST" });
 export const exportUrl = (pid) => `${projetPath(pid)}/export`;
 export const outputUrl = (pid, path) => `${projetPath(pid)}/sorties/${path.split("/").map(encodeURIComponent).join("/")}`;

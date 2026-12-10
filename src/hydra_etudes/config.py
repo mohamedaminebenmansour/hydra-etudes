@@ -75,6 +75,8 @@ PROFILE_IMPORT_CONFIG_NAMES = ("profile_import", "profile_rules", "profile_intak
 CATALOGUE_CONFIG_NAMES = ("catalogue",)
 # One note de calcul template (plan phase 4): chapters, step -> chapter rules, words.
 NOTE_CONFIG_NAMES = ("note_template",)
+# Import / export of files and dossiers (plan phase 5).
+EXCHANGE_CONFIG_NAMES = ("exchange",)
 
 
 def config_dir() -> Path:

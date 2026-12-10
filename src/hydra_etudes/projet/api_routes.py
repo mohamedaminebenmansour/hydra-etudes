@@ -7,10 +7,15 @@ GET  /api/projets/{pid}                 the project (values with origin and its 
 POST /api/projets/{pid}/ouvrages/{oid}/calcul   run one ouvrage (synchronous in phase 1)
 GET  /api/projets/{pid}/export          the .hydra file
 POST /api/projets/import                body = the .hydra bytes
+GET  /api/echange                       adapters of files (phase 5), missions
+POST /api/projets/{pid}/importer/{key}?nom=   body = the file (values, prices, survey, network)
+POST /api/projets/{pid}/exporter/{key}  files in outputs/_exports/<key>/
+POST /api/projets/{pid}/dossier?mission=      zip of the mission in outputs/_dossier/
 """
 
 from __future__ import annotations
 
+import json
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -204,6 +209,7 @@ def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
 
         return JSONResponse({"steps": c["steps"], "identity_form": form, "kinds": kinds,
                              "origins": origins, "outputs": c["outputs"],
+                             "missions": pc["missions"],
                              "catalogue": catalogue_json()})  # fmt: skip
 
     @app.get("/api/projets/{pid}/etat")
@@ -272,6 +278,57 @@ def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
         except KeyError as exc:
             raise HTTPException(404, [str(exc.args[0])]) from None
         f = guard(lambda: note_pdf(repo, pid, oid))
+        return JSONResponse({"path": f.relative_to(repo.outputs(pid)).as_posix()})
+
+    # ---------------------------------------------------------------- exchange (phase 5)
+    @app.get("/api/echange")
+    def exchange_config() -> JSONResponse:
+        from hydra_etudes.echange import adapters_json
+        from hydra_etudes.echange.base import cfg as ex_cfg
+
+        missions = load_config("projects")["missions"]
+        dossier_missions = list(ex_cfg()["dossier"]["missions"])
+        return JSONResponse({"adapters": adapters_json(), "missions": missions,
+                             "dossier_missions": dossier_missions})  # fmt: skip
+
+    @app.post("/api/projets/{pid}/importer/{key}")
+    async def post_import(pid: str, key: str, nom: str, request: Request,
+                          ouvrage_nom: str | None = None) -> JSONResponse:  # fmt: skip
+        from hydra_etudes.echange import import_file
+
+        load(pid)
+        data = await request.body()
+        if not data:
+            raise HTTPException(422, ["fichier vide"])
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / (Path(nom).name or "fichier")
+            f.write_bytes(data)
+            rep = guard(lambda: import_file(repo, pid, key, f, name=nom, ouvrage_name=ouvrage_nom))
+        out = json.loads(state(repo.load(pid)).body)
+        out["import"] = rep.to_json()
+        return JSONResponse(out)
+
+    @app.post("/api/projets/{pid}/exporter/{key}")
+    def post_export(pid: str, key: str, ouvrage: str | None = None,
+                    formats: str | None = None) -> JSONResponse:  # fmt: skip
+        from hydra_etudes.echange import export_files
+
+        load(pid)
+        opts: dict[str, Any] = {}
+        if ouvrage:
+            opts["ouvrage"] = ouvrage
+        if formats:
+            opts["formats"] = [f.strip() for f in formats.split(",") if f.strip()]
+        files = guard(lambda: export_files(repo, pid, key, **opts))
+        root = repo.outputs(pid)
+        return JSONResponse({"files": [f.relative_to(root).as_posix() for f in files]})
+
+    @app.post("/api/projets/{pid}/dossier")
+    def post_dossier(pid: str, mission: str | None = None) -> JSONResponse:
+        from hydra_etudes.echange import dossier
+
+        load(pid)
+        f = guard(lambda: dossier.build(repo, pid, mission))
         return JSONResponse({"path": f.relative_to(repo.outputs(pid)).as_posix()})
 
     @app.get("/api/projets/{pid}/sorties/{path:path}")
