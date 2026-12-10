@@ -149,6 +149,7 @@ def create_app(
     carte: carte_studio.Workspace | None = None,
     profil: profil_studio.ProfilWorkspace | None = None,
     network_out_root: Path | None = None,
+    projects_root: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Hydra Studio (PROTOTYPE, not for construction)", version=__version__)
     network = NetworkData(network_out_root or out_root, profiles_dir, network_demo_dir)
@@ -182,6 +183,12 @@ def create_app(
                 log.exception("study failed")
             status, messages = ui.run_error(exc)
             raise HTTPException(status, messages) from exc
+
+    # ---- projects of the general workflow (plan phase 1, docs/spec_project.md) ----
+    from hydra_etudes.projet import api_routes as projet_routes
+    from hydra_etudes.projet.repository import ProjectRepository
+
+    projet_routes.register(app, ProjectRepository(projects_root))
 
     @app.get("/api/form")
     def get_form() -> JSONResponse:

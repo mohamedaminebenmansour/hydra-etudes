@@ -34,3 +34,5 @@ data/dem/
 _pack_v9/
 -pack-v9/
 tests/reference/ref_10b_guattar_pl1.yaml
+projects/
+*.hydra

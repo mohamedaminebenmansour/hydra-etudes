@@ -1,0 +1,6 @@
+# Criteria profile « SONEDE ». No SONEDE criterion has been read in a public document yet: the
+# profile exists so that a project can name it; fill `overrides` from the SONEDE prescriptions.
+name: "SONEDE – à compléter"
+status: "vide – à compléter avec les prescriptions SONEDE"
+overrides: {}
+sources: []
