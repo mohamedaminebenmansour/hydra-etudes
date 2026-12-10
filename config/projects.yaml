@@ -78,6 +78,10 @@ ouvrage_kinds:
     input: data            # `type` (config/catalogue.yaml types) + the values of its form
     module: "catalogue"
 
+# Packaging (plan phase 7): on the first start of the Studio (`hydra-studio`, no project yet), this
+# example is created and opened, so a fresh install shows a real project at once.
+first_run_example: demo-reservoirs
+
 # Example projects offered on the home page. `files`: copied into inputs/<ouvrage id>/ (a folder
 # is copied whole). `private: true` = shown only when the source exists on this computer.
 examples:
@@ -87,6 +91,17 @@ examples:
     mission: APD
     ouvrages:
       - {id: chateau, kind: chateau_eau, name: "Château d'eau 100 m3", data_from: "ui_fr:demo_project"}
+  demo-reservoirs:
+    title: "Réservoirs du catalogue (village DEMO)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    ouvrages:   # `reservoir_type`: catalogue type, form filled with its defaults; `values`: DEMO values
+      - {id: chateau-fut, kind: reservoir, name: "Château d'eau sur fût 100 m3", reservoir_type: chateau_fut}
+      - {id: chateau-poteaux, kind: reservoir, name: "Château d'eau sur poteaux 100 m3", reservoir_type: chateau_poteaux}
+      - {id: semi-enterre, kind: reservoir, name: "Réservoir semi-enterré 100 m3", reservoir_type: semi_enterre}
+      - {id: cuve-enterree, kind: reservoir, name: "Cuve rectangulaire enterrée", reservoir_type: rect_enterre}
+      - {id: bache, kind: reservoir, name: "Bâche de reprise", reservoir_type: bache_reprise}
+      - {id: brise-charge, kind: reservoir, name: "Brise-charge", reservoir_type: brise_charge, values: {H_up_m: 200.0}}
   demo-nouveau-reservoir:
     title: "Nouveau réservoir (village DEMO)"
     maitre_ouvrage: CRDA

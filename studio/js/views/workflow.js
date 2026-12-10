@@ -18,6 +18,12 @@ const notify = () => wf.listeners.forEach((f) => f());
 
 export async function loadConfig() {
   wf.config = await api.getWorkflow();
+  const asked = new URLSearchParams(location.search).get("projet"); // hydra-studio first start
+  if (asked) {
+    wf.pid = asked;
+    localStorage.setItem(KEY, asked);
+    history.replaceState(null, "", location.pathname + location.hash);
+  }
   if (wf.pid) await refresh().catch(() => close());
   return wf.config;
 }

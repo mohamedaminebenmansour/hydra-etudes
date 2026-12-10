@@ -1,5 +1,6 @@
 // Third-party libraries: pinned versions, loaded from the CDN the first time they are needed.
-// Three.js is pinned in the import map of index.html (its add-ons import "three" by name).
+// Three.js is pinned in the import map of index.html (its add-ons import "three" by name) and shipped in
+// studio/vendor/ (MIT, plan phase 7), so the 3D works without Internet.
 
 const CDN = "https://cdn.jsdelivr.net/npm";
 const KATEX = `${CDN}/katex@0.16.22/dist`;

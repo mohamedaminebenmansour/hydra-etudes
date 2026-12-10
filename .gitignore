@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 build/
+!studio/vendor/*/build/
 dist/
 .pytest_cache/
 .ruff_cache/

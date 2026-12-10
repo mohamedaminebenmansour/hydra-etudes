@@ -414,7 +414,8 @@ def test_studio_files(server, demo):
     """Every module is served as JavaScript, imports existing files, pins its CDN versions, and
     names steps that the demo study really has."""
     steps = {s["id"] for s in demo[0]["trace"]}
-    files = [p for p in api.STUDIO_DIR.rglob("*") if p.suffix in (".html", ".js", ".css")]
+    files = [p for p in api.STUDIO_DIR.rglob("*") if p.suffix in (".html", ".js", ".css")
+             and "vendor" not in p.relative_to(api.STUDIO_DIR).parts]  # fmt: skip (phase 7 copies)
     assert len(files) > 10
     for path in files:
         text = path.read_text(encoding="utf-8")
