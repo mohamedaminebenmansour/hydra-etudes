@@ -127,5 +127,12 @@ def test_api_route(demo, monkeypatch, tmp_path):
         assert len(got["scene"]["parts"]) == len(demo["scene"]["parts"])
         with urlopen(f"http://127.0.0.1:{port}/js/views/cuve3d.js") as r:
             assert b"mountTank" in r.read()
+        try:
+            import ifcopenshell  # noqa: F401
+        except ImportError:
+            return
+        with urlopen(f"http://127.0.0.1:{port}/api/cuve-rect/demo.ifc") as r:  # R7
+            assert "cuve-rectangulaire.ifc" in r.headers["Content-Disposition"]
+            assert r.read().startswith(b"ISO-10303-21;")
     finally:
         srv.should_exit = True

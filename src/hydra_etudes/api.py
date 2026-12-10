@@ -423,6 +423,20 @@ def create_app(
 
         return JSONResponse(demo_contract())
 
+    @app.get("/api/cuve-rect/demo.ifc")
+    def get_cuve_rect_ifc() -> Response:
+        """Reservoir plan R7: IFC4 of the same scene (ifcopenshell; 501 when not installed)."""
+        from hydra_etudes.m12_reservoir.scene import ifc_export
+        from hydra_etudes.m12_reservoir.scene.model import Scene
+        from hydra_etudes.m12_reservoir.scene.rect_study import demo_contract
+
+        try:
+            text = ifc_export.to_text(Scene(**demo_contract()["scene"]))
+        except RuntimeError as exc:
+            raise HTTPException(501, str(exc)) from exc
+        head = {"Content-Disposition": 'attachment; filename="cuve-rectangulaire.ifc"'}
+        return Response(text, media_type="application/x-step", headers=head)
+
     @app.get("/api/reservoir/{name}/preview/{file}")
     def get_reservoir_preview(name: str, file: str) -> JSONResponse:
         return preview_of(lambda: reservoir_studio.preview(name, file, out_root))

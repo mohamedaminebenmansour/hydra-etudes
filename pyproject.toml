@@ -31,6 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ocr = ["pypdfium2", "pytesseract", "Pillow"]  # V9 PDF without text
+ifc = ["ifcopenshell"]  # reservoir plan R7 IFC export (owner-approved 2026-12-10)
 dev = ["pytest", "pytest-xdist", "ruff"]
 
 [tool.setuptools.packages.find]

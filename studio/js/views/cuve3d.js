@@ -52,6 +52,7 @@ export function mount(main, route) {
         <section class="card tower tank-3d"></section>
         <section class="card tank-part" aria-live="polite"><h2>${T.part}</h2><div class="tank-part-body">${partPanel(d, null, T)}</div></section>
       </div>
+      <p class="tank-ifc"><a class="button" href="/api/cuve-rect/demo.ifc" download>${T.ifc}</a> <span class="hint">${T.ifc_hint}</span></p>
       <p class="hint">${T.prototype}</p>`;
     const panel = body.querySelector(".tank-part-body");
     view = mountTank(body.querySelector(".tank-3d"), d.scene, T, {

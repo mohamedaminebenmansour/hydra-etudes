@@ -1360,3 +1360,5 @@ cuve3d:                          # Reservoir plan R4-R5: view « Cuve rectangula
   missing: "Pièces sans étape de calcul : {ids}"
   tools: {left: "Tourner à gauche", right: "Tourner à droite", home: "Vue initiale"}
   prototype: "PROTOTYPE – pas pour la construction. Valeurs DEMO."
+  ifc: "Télécharger la maquette IFC"
+  ifc_hint: "IFC4 (BIM) : chaque élément porte les étapes de calcul de ses dimensions (jeu de propriétés Hydra_Calcul)."

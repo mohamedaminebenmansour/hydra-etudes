@@ -46,6 +46,20 @@ class Part(BaseModel):
     checks: list[str] = Field(default_factory=list, description="Step id prefixes of its checks.")
     note: str = ""
 
+    def bar_starts(self) -> list[Vec]:
+        """Start points of the bars of a `bars` part: n = floor(width / spacing) + 1 bars from
+        `origin` across `across`, the last one capped at the width (same rule as tank3d.js)."""
+        assert self.origin and self.across and self.spacing
+        ox, oy, oz = self.origin
+        ax, ay, az = self.across
+        width = (ax * ax + ay * ay + az * az) ** 0.5
+        n = int(width / self.spacing + 1e-9) + 1
+        out: list[Vec] = []
+        for i in range(n):
+            k = min(i * self.spacing, width) / width
+            out.append((ox + k * ax, oy + k * ay, oz + k * az))
+        return out
+
 
 class Track(BaseModel):
     """A calculated value over time, played by the viewer (R5)."""
