@@ -1,0 +1,10 @@
+# Criteria profile of the company (bureau d'études): copy this file, set the values the company
+# applies, give the source of each (note interne, cahier des charges, client).
+# Example of the format (left commented on purpose):
+#   overrides:
+#     project_criteria:
+#       pressure: {service_min_m: 15.0}
+name: "Entreprise – modèle à compléter"
+status: "vide – modèle"
+overrides: {}
+sources: []

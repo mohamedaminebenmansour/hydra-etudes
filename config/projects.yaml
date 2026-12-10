@@ -1,0 +1,117 @@
+# =====================================================================
+# projects.yaml — project core of the general workflow (plan phase 1, 2026-12-10).
+# Plan: https://claude.ai/artifact/5yLgVSKPS6gddyYgkZprTk ; spec docs/spec_project.md.
+# A project = one folder (or one .hydra zip of that folder):
+#   project.yaml   identity, mission, criteria profile, data blocks of Sourced values, ouvrages, files
+#   inputs/        files the project uses (imported or typed), copied in, never edited by the engine
+#   outputs/       results of each ouvrage run (outputs/<ouvrage id>/...)
+# No engineering value here: only the vocabulary and the limits of the project files.
+# =====================================================================
+format: hydra_project/1
+manifest: project.yaml
+layout:
+  inputs: inputs
+  outputs: outputs
+# Folder of the projects: env HYDRA_PROJECTS_DIR, else this folder under the repository root.
+root_default: projects
+
+archive:
+  extension: .hydra
+  max_files: 2000                # refused above (zip bomb guard)
+  max_total_mb: 500              # uncompressed size, refused above
+
+# Mission of the study (bureau d'études practice, see the plan doc « How a Tunisian bureau d'études works »).
+missions:
+  APS: "Avant-projet sommaire"
+  APD: "Avant-projet détaillé"
+  EXE: "Études d'exécution et DCE"
+
+maitres_ouvrage: [SONEDE, CRDA, DGGREE, ONAS, Commune, Autre]
+
+# Origin of a value. Same keys and words as network_scenarios.yaml `origins` for user / owner / plan
+# / demo (tests/test_project_core.py checks it). `needs_acceptance`: the value is not used by a run
+# until the engineer accepts it (AI rule: the AI fills forms, never results).
+origins:
+  user:     {label: "valeur saisie", to_confirm: false, needs_acceptance: false}
+  owner:    {label: "donnée du maître d'ouvrage", to_confirm: false, needs_acceptance: false}
+  plan:     {label: "lu sur le plan", to_confirm: false, needs_acceptance: false}
+  imported: {label: "importé d'un fichier", to_confirm: false, needs_acceptance: false}
+  default:  {label: "valeur par défaut de la configuration", to_confirm: true, needs_acceptance: false}
+  demo:     {label: "valeur DEMO – à confirmer avec le maître d'ouvrage", to_confirm: true, needs_acceptance: false}
+  ai:       {label: "proposé par l'IA – à valider", to_confirm: true, needs_acceptance: true}
+
+# Criteria profiles: config/profiles/<name>.yaml, laid over the config files they name.
+criteria_profiles:
+  folder: profiles
+  default: base
+
+# Kinds of ouvrage a project can hold today. `input`: the file the existing engine reads (copied
+# into inputs/). `runner`: key of the runner registry (hydra_etudes.projet.ouvrages). Phase 3 turns
+# the reservoir kinds into plug-ins of one catalogue.
+ouvrage_kinds:
+  chateau_eau:
+    label: "Château d'eau sur fût ou poteaux (étude complète)"
+    input: data            # values in the project data block of the ouvrage (form of the demo)
+    module: "M1-M9"
+  nouveau_reservoir:
+    label: "Nouveau réservoir : variantes et choix du type"
+    input: reservoir_project.yaml
+    module: "M12"
+  conduite_profil:
+    label: "Conduite sur son profil en long (CSV)"
+    input: profile.csv
+    module: "M10"
+  profil_import:
+    label: "Profil en long à importer (PDF, DXF, CSV, XLSX)"
+    input: drawing
+    module: "M14"
+  etude_aep:
+    label: "Étude AEP existante (projet M11)"
+    input: project.yaml
+    module: "M11"
+  reseau_carte:
+    label: "Réseau dessiné sur la carte"
+    input: reseau.json
+    module: "M13"
+
+# Example projects offered on the home page. `files`: copied into inputs/<ouvrage id>/ (a folder
+# is copied whole). `private: true` = shown only when the source exists on this computer.
+examples:
+  demo-chateau:
+    title: "Château d'eau 100 m3 (village DEMO)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    ouvrages:
+      - {id: chateau, kind: chateau_eau, name: "Château d'eau 100 m3", data_from: "ui_fr:demo_project"}
+  demo-nouveau-reservoir:
+    title: "Nouveau réservoir (village DEMO)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    ouvrages:
+      - {id: reservoir, kind: nouveau_reservoir, name: "Réservoir du village", files: [data/demo/nouveau_reservoir.yaml]}
+  demo-conduite:
+    title: "Conduite sur profil en long (DEMO)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    ouvrages:
+      - {id: conduite, kind: conduite_profil, name: "Conduite DEMO",
+         files: [data/demo/DEMO_profil_synthetique.csv, data/demo/DEMO_profil_synthetique.meta.json]}
+  demo-reseau-carte:
+    title: "Réseau dessiné sur la carte (village DEMO)"
+    maitre_ouvrage: CRDA
+    mission: APS
+    ouvrages:
+      - {id: reseau, kind: reseau_carte, name: "Réseau du village", files: [data/demo/reseau_carte_demo.json]}
+  chaamba:
+    title: "AEP Chaâmba (étude réelle publique JICA / DGGREE 2001)"
+    maitre_ouvrage: CRDA
+    mission: APD
+    ouvrages:
+      - {id: etude, kind: etude_aep, name: "AEP Chaâmba", files: [data/real/chaamba]}
+  guattar:
+    title: "Guattar, profil en long PL1 (données privées)"
+    maitre_ouvrage: CRDA
+    mission: EXE
+    private: true
+    ouvrages:
+      - {id: pl1, kind: profil_import, name: "PL1", files: [data/real/guattar]}

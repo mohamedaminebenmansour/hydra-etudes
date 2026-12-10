@@ -1,0 +1,15 @@
+# Criteria profile « DGGREE / CRDA, AEP rurale ». Only values read in a public DGGREE study are set;
+# everything else stays the base value. To confirm with the CRDA before real use.
+name: "DGGREE / CRDA – AEP rurale"
+status: "sourcé (études DGGREE 2001) – à confirmer avec le CRDA"
+overrides:
+  project_criteria:
+    pressure:
+      service_min_m: 10.0          # « charge minimale de 10 m » au point de distribution
+    velocity:
+      refoulement:
+        min_m_s: 0.40              # conduites de refoulement 0.4 - 1.2 m/s
+        max_m_s: 1.20
+sources:
+  - "JICA / DGGREE, AEP rurale, rapport de conception détaillée : https://openjicareport.jica.go.jp/pdf/11646700_01.PDF"
+  - "docs/TUNISIE_CONTEXTE.md §3 (programme AEP rural 2001)"

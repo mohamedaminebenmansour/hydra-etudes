@@ -1,0 +1,5 @@
+# Criteria profile « ONAS » (assainissement). Empty until the ONAS prescriptions are read.
+name: "ONAS – à compléter"
+status: "vide – à compléter avec les prescriptions ONAS"
+overrides: {}
+sources: []

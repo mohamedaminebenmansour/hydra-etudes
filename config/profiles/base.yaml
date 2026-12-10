@@ -1,0 +1,5 @@
+# Criteria profile « base »: the config files as they are (no override). DEMO values stay DEMO.
+name: "Base Hydra (valeurs DEMO de la configuration)"
+status: DEMO
+overrides: {}
+sources: []
