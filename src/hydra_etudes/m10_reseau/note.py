@@ -394,6 +394,7 @@ def build(b: NetworkBundle, figure: Path | None = None, files: Sequence[str] = (
     _summary(doc, b, figure)
     main, annex = annex_groups(b.trace.steps, ncfg["annex_patterns"])
     left = list(main)
+    extra_chapters = 0
     for n, ch in enumerate(ncfg["chapters"], 1):
         prefixes = tuple(ch["prefixes"])
         doc.add_heading(f"{n} {ch['title']}", level=1)
@@ -411,7 +412,12 @@ def build(b: NetworkBundle, figure: Path | None = None, files: Sequence[str] = (
         for s in left:
             _step(doc, s)
 
-    n = len(ncfg["chapters"]) + 1
+    if b.m14 is not None:  # M14: « Profondeur, pentes et ligne optimisée »
+        from hydra_etudes.m14_profil import outputs as m14_outputs
+
+        extra_chapters = 1
+        m14_outputs.add_chapter(doc, b, len(ncfg["chapters"]) + 1)
+    n = len(ncfg["chapters"]) + 1 + extra_chapters
     doc.add_heading(f"{n} Synthèse des vérifications", level=1)
     _para(doc, verdict(b), bold=True, color=m9.RED if b.failed else m9.GREEN)
     checks = [s for s in b.trace.checks() if s.check]

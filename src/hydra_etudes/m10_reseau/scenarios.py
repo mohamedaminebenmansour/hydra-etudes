@@ -148,7 +148,7 @@ def resolve(
         if isinstance(v, int | float):
             put(key, float(v), "user")
         else:
-            put(key, float(v["value"]), v["origin"])
+            put(key, float(v["value"]), v["origin"], str(v.get("detail", "")))
 
     # DE and PN -------------------------------------------------------------------
     higher: list[float] = []  # PN printed on the drawing above the one that is adopted
@@ -194,17 +194,31 @@ def resolve(
         record("H0_m_ngt", "Cote piézométrique amont")
     else:
         start = str(meta.get("from") or "")
-        is_open = is_open_structure(start, cfg)
-        head = defaults["head_above_ground_open_m" if is_open else "head_above_ground_m"]
-        tn = profile.points[0].tn_m
-        why = ("plan d'eau supposé d'un ouvrage à l'air libre" if is_open
-               else "charge supposée disponible au départ")  # fmt: skip
-        detail = ", ".join(t for t in (f"TN du premier point + {head:g} m", why, start) if t)
-        h0 = put("H0_m_ngt", tn + head, "demo", detail)
-        rec(
-            "H0", SECTION, "Cote piézométrique amont (règle par défaut)", "H0 = z_TN_amont + h",
-            {"z_TN_amont": tn, "h": head}, lambda z_TN_amont, h: z_TN_amont + h, "m", note=h0.text,
-        )  # fmt: skip
+        if str(meta.get("kind") or meta.get("usage") or "") == "refoulement":
+            # A pumped main never takes the gravity rule below (spec_M14 §4): the pump head is asked
+            head = defaults["refoulement_head_above_highest_ground_m"]
+            tn = max(p.tn_m for p in profile.points)
+            detail = (f"refoulement, HMT non donnée : TN maximal du profil + {head:g} m, jamais la "
+                      "règle gravitaire (TN du premier point + charge)")
+            h0 = put("H0_m_ngt", tn + head, "demo", detail)
+            rec(
+                "H0", SECTION, "Cote de refoulement (règle par défaut du refoulement)",
+                "H0 = z_TN_max + h", {"z_TN_max": tn, "h": head},
+                lambda z_TN_max, h: z_TN_max + h, "m", note=h0.text,
+            )  # fmt: skip
+        else:
+            is_open = is_open_structure(start, cfg)
+            head = defaults["head_above_ground_open_m" if is_open else "head_above_ground_m"]
+            tn = profile.points[0].tn_m
+            why = ("plan d'eau supposé d'un ouvrage à l'air libre" if is_open
+                   else "charge supposée disponible au départ")  # fmt: skip
+            detail = ", ".join(t for t in (f"TN du premier point + {head:g} m", why, start) if t)
+            h0 = put("H0_m_ngt", tn + head, "demo", detail)
+            rec(
+                "H0", SECTION, "Cote piézométrique amont (règle par défaut)",
+                "H0 = z_TN_amont + h", {"z_TN_amont": tn, "h": head},
+                lambda z_TN_amont, h: z_TN_amont + h, "m", note=h0.text,
+            )  # fmt: skip
     if "Hs_m_ngt" in values:
         record("Hs_m_ngt", "Cote statique amont maximale")
     if "T_ferm_s" in values:

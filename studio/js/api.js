@@ -134,3 +134,11 @@ export const carteGet = (path = "") => request(`/api/carte${path}`);
 
 /** Explicit action of the user (edit, undo, fix, elevations, outputs, assistant): JSON POST only. */
 export const cartePost = (path, body = {}) => post(`/api/carte${path}`, body);
+
+/* Profil en long (spec_M14 §3, §7) ------------------------------------------------------------ */
+
+/** GET of the group: /api/profil (state of the import, job of reading), /api/profil/results/<PL> ... */
+export const profilGet = (path = "") => request(`/api/profil${path}`);
+
+/** Explicit action of the user (upload, correction, validation, answer, run, decision, assistant): JSON POST only. */
+export const profilPost = (path, body = {}) => post(`/api/profil${path}`, body);

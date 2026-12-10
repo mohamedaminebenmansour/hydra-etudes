@@ -572,7 +572,10 @@ class SheetDrawer:
             for i in self.inside(run.pk_start, run.pk_end):
                 xi = x(self.pk[i])
                 pen.line((xi, lay.y_bands), (xi, self.y_level(self.tn[i], run.pc)), "ORDONNEES")
-            for values, layer in ((self.tn, "TN"), (self.z, "PROJET")):
+            lines = [(self.tn, "TN"), (self.z, "PROJET")]
+            if self.b.m14 is not None and self.b.m14.projet_optimise_m:  # M14: proposal, dashed
+                lines.append((self.b.m14.projet_optimise_m, "PROJET_OPTIMISE"))
+            for values, layer in lines:
                 line = self.polyline(values, run.pk_start, run.pk_end)
                 pen.poly([(x(p), self.y_level(v, run.pc)) for p, v in line], layer)
             pen.text(self.texts["pc"].format(level=run.pc), x(run.pk_start) + self.pc_side(run, n),
@@ -780,6 +783,9 @@ def build(b: NetworkBundle) -> Drawing:
         layer.dxf.lineweight = lc["weight"]
         if "transparency" in lc:
             layer.transparency = lc["transparency"]
+    if b.m14 is not None:
+        for name, lc in cfg["layers_m14"].items():
+            doc.layers.add(name, color=lc["color"], linetype=lc["linetype"]).dxf.lineweight = lc["weight"]
     _add_symbols(doc)
     drawer = SheetDrawer(b)
     msp = doc.modelspace()

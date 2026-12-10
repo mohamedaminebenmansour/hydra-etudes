@@ -283,6 +283,10 @@ def build(b: NetworkBundle) -> Workbook:
     _summary(b, wb)
     _profile(b, wb)
     _others(b, wb)
+    if b.m14 is not None:  # « Profondeur et pente » (M14)
+        from hydra_etudes.m14_profil import outputs as m14_outputs
+
+        m14_outputs.add_sheet(b, wb)
     return wb
 
 

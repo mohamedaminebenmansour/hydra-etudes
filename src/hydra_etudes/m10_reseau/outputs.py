@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -49,17 +49,25 @@ def run_outputs(
     override: Mapping[str, Any] | None = None,
     *,
     date: str | None = None,
+    out_dir: str | Path | None = None,
+    extra: Callable[[Any], Any] | None = None,
 ) -> NetworkOutputs:
     """Run the study of one profile and write its drawing, workbook, EPANET files, note and JSON.
 
     override: see scenarios.resolve. Raises ProfileError (file not valid) or PermissionError (a
     file of the folder is open in another program: nothing is written then).
+
+    out_dir: write in this folder instead of out_root/reseau-<name> (M14: one folder per PL).
+    extra(study) -> payload stored in `bundle.m14` (the writers add the M14 sheet, DXF layer and
+    chapter, and write profondeur.json); its steps are NOT part of the M10 trace.
     """
     t0 = time.perf_counter()
     csv_path = Path(csv_path)
     cfg = load_config("network_outputs")
-    out = Path(out_root) / folder_name(csv_path.stem, cfg)
+    out = Path(out_dir) if out_dir else Path(out_root) / folder_name(csv_path.stem, cfg)
     files = {kind: out / name for kind, name in cfg["files"].items()}
+    if extra is not None:
+        files["profondeur"] = out / "profondeur.json"
     epanet = {
         f"epanet_{sid}": out / f"{csv_path.stem}_{sid}.inp"
         for sid in load_config("network_scenarios")["scenarios"]
@@ -71,6 +79,8 @@ def run_outputs(
         csv_path.stem, study, steps, scenarios.load_meta(csv_path),
         date or _dt.date.today().isoformat(), cfg,
     )  # fmt: skip
+    if extra is not None:
+        b.m14 = extra(study)
     files |= epanet
     n_sheets = write_outputs(b, files)
     return NetworkOutputs(
@@ -92,6 +102,8 @@ def write_outputs(b: NetworkBundle, files: Mapping[str, Path]) -> int:
     note.write_figure(b, files["figure"])
     note.write_docx(b, files["note"], files["figure"], [p.name for p in files.values()])
     dump("trace", b.trace.to_dict())
+    if b.m14 is not None:
+        dump("profondeur", b.m14.to_dict())
     dump("results", {
         "name": b.name, "date": b.date, "labels": vars(b.labels), "n_sheets": n_sheets,
         "n_checks": len(b.trace.checks()), "failed": [s.id for s in b.failed],

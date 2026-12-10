@@ -39,6 +39,8 @@ import * as nrSensibilite from "./views/nrsensibilite.js";
 import * as nrTypes from "./views/nrtypes.js";
 import * as nrVariantes from "./views/nrvariantes.js";
 import * as overview from "./views/overview.js";
+import * as plImport from "./views/plimport.js";
+import * as plViews from "./views/plviews.js";
 import { initPresentation, start } from "./views/presentation.js";
 import * as project from "./views/project.js";
 import * as rc from "./views/rc.js";
@@ -53,6 +55,7 @@ import * as validation from "./views/validation.js";
 // `reservoir` = a view of a new reservoir study (outputs/nouveau-reservoir-<name>/, GET /api/reservoir/<name>/study);
 // `checks` = step ids of that study whose checks are summed up (none: no count)
 // `carte` = a view of the group « Réseau depuis la carte » (project being edited, held by the server, GET /api/carte)
+// `profil` = a view of the group « Profil en long » (drawing being imported, held by the server, GET /api/profil)
 const ROUTES = [
   { path: "projet", name: "Projet", view: project },
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
@@ -102,6 +105,14 @@ const ROUTES = [
   { path: "reseau-carte-equipements", name: "Équipements & PN", view: rcViews.equipements, carte: true },
   { path: "reseau-carte-quantites", name: "Quantités & coût", view: rcViews.quantites, carte: true },
   { path: "reseau-carte-livrables", name: "Livrables", title: "Livrables du réseau dessiné", view: rcViews.livrables, carte: true },
+  { path: "profil-importer", name: "Importer", title: "Importer un profil en long", view: plImport.importer, profil: true, group: "Profil en long" },
+  { path: "profil-donnees", name: "Données du projet", view: plViews.donnees, profil: true },
+  { path: "profil-profil", name: "Profil", title: "Profil en long : plan et proposition", view: plViews.profil, profil: true },
+  { path: "profil-profondeur", name: "Profondeur & pente", title: "Profondeur, pente et ligne optimisée", view: plViews.profondeur, profil: true },
+  { path: "profil-pression", name: "Pression & PN", view: plViews.pression, profil: true },
+  { path: "profil-belier", name: "Coup de bélier", view: plViews.belier, profil: true },
+  { path: "profil-quantites", name: "Quantités & coût", view: plViews.quantites, profil: true },
+  { path: "profil-livrables", name: "Livrables", title: "Livrables du profil en long", view: plViews.livrables, profil: true },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -116,7 +127,7 @@ function stepStatus(route) {
     const ok = checks.filter((s) => s.check.ok).length;
     return { status: ok < checks.length ? "error" : "ok", count: `${ok}/${checks.length}` };
   }
-  if (route.carte) return null; // the group « Réseau depuis la carte » shows its own counts in its views
+  if (route.carte || route.profil) return null; // the groups « Réseau depuis la carte » and « Profil en long » show their own counts in their views
   if (route.reservoir) {
     const checks = route.checks && state.reservoir
       ? Object.values(state.reservoir.steps).filter((s) => s.check && route.checks.some((p) => s.id.startsWith(p))) : [];
@@ -192,7 +203,7 @@ function navigate() {
   drawStepper();
   main.className = `view-${route.path}`;
   setReservoirScope(Boolean(route.reservoir));
-  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !route.carte && !route.cuve && !state.study) {
+  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !route.carte && !route.profil && !route.cuve && !state.study) {
     main.innerHTML = html`
       <h1 tabindex="-1">${route.title ?? route.name}</h1>
       <div class="card empty">

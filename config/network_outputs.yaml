@@ -112,6 +112,8 @@ drawing:
     TEXTE: {color: 7, weight: 18}
     ALERTE: {color: 1, weight: 25}
     FILIGRANE: {color: 8, weight: 9, transparency: 0.8}
+  layers_m14:                      # added only for a study of the « Importer un profil en long » (M14)
+    PROJET_OPTIMISE: {color: 3, weight: 50, linetype: DASHED}   # optimised line: a proposal, never adopted
   texts:
     sheet: "Planche N° : {n:02d}-{total:02d}"
     layout: "Planche {n:02d}"

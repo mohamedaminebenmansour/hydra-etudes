@@ -47,6 +47,9 @@ class NetworkBundle:
     meta: Mapping[str, Any] | None
     date: str
     cfg: dict[str, Any] = field(repr=False)  # config/network_outputs.yaml
+    # M14 (profil universel): depth review and optimised line; None for a plain M10 study. Written
+    # by m14_profil.outputs into the Excel sheet, the DXF layer PROJET_OPTIMISE and the note.
+    m14: Any = field(default=None, repr=False)
 
     @property
     def subtitle(self) -> str:

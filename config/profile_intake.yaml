@@ -1,0 +1,96 @@
+# =====================================================================
+# profile_intake.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m14_profil/intake.py (spec_M14 §4): the questions asked for a pipe read from a drawing,
+# by type of pipe, one at a time. What the drawing does not give is ASKED, never invented; an
+# unknown answer falls back to the DEMO value of config/network_scenarios.yaml, flagged
+# « à confirmer ». A refoulement never takes the gravity default (TN + 30 m).
+# Units: SI inside; a flow may be typed in L/s, m3/h, m3/s, m3/j (factors: network_design.yaml
+# units.flow_per_m3_s, the rule of M13).
+# =====================================================================
+meta:
+  status: DEMO
+
+# Words that mean « I do not know »
+unknown_words: [inconnu, inconnue, "ne sait pas", "je ne sais pas", nsp, "?", "non connu", "pas connu"]
+
+# Origins an answer may carry (config/network_scenarios.yaml origins)
+origins: [owner, user]
+default_origin: user
+
+flow:
+  default_unit: "L/s"            # a bare number is read in this unit, then checked by the velocity
+  aliases:                        # as typed (lower case, no spaces) -> unit key of flow_per_m3_s
+    "l/s": "L/s"
+    "l/sec": "L/s"
+    "ls": "L/s"
+    "m3/h": "m3/h"
+    "m³/h": "m3/h"
+    "m3/hr": "m3/h"
+    "m3/s": "m3/s"
+    "m³/s": "m3/s"
+    "m3/j": "m3/j"
+    "m³/j": "m3/j"
+    "m3/jour": "m3/j"
+  # DEMO – à confirmer: velocity inside which a flow is plausible for the pipe. Outside, the typed
+  # unit is doubtful: the answer is kept as typed and a French warning names the other unit that
+  # would fit. Never corrected silently.
+  plausible_velocity_m_s: [0.2, 3.0]
+
+# Plausible ranges of the other answers (a value outside is refused with a French message)
+ranges:
+  HMT_m: [1.0, 1500.0]
+  H0_m_ngt: [-100.0, 5000.0]
+  z_aspiration_m_ngt: [-100.0, 5000.0]
+  T_ferm_s: [0.0, 3600.0]
+
+# Questions by type of pipe, in the order they are asked. type is asked only when the drawing does
+# not say it (title without REFOULEMENT / DISTRIBUTION / ADDUCTION).
+order:
+  refoulement: [HMT_m, Q_l_s, T_ferm_s]
+  gravity: [H0_m_ngt, Q_l_s, T_ferm_s]
+# Answers that replace another one in the same question (a key given satisfies the question)
+alternatives:
+  HMT_m: [H0_m_ngt]
+
+texts:
+  type:
+    question: "Cette conduite est-elle un refoulement (pompe) ou une conduite gravitaire (adduction, distribution) ?"
+    unit: "-"
+    why: "Le type n'est pas lu sur le plan ; il décide si une pompe alimente la conduite et quel cas de coup de bélier est calculé."
+    demo: "conduite supposée gravitaire, type non lu – valeur DEMO – à confirmer avec le maître d'ouvrage"
+  HMT_m:
+    question: "Quelle est la hauteur manométrique totale (HMT) de la pompe, en m ? (Vous pouvez aussi donner le niveau manométrique au départ, en m NGT : clé H0_m_ngt.)"
+    unit: "m"
+    why: "La HMT fixe la ligne de charge au départ du refoulement, donc les pressions et la classe de pression PN."
+    demo: "niveau de refoulement = TN maximal du profil + {head:g} m (jamais la règle gravitaire TN + 30 m) – valeur DEMO – à confirmer avec le maître d'ouvrage"
+  H0_m_ngt:
+    question: "Quel est le niveau d'eau amont (cote en m NGT) : bassin de coupure, réservoir ou charge disponible au départ ?"
+    unit: "m NGT"
+    why: "Ce niveau fixe la ligne piézométrique de départ, donc les pressions le long de la conduite."
+    demo: "TN du premier point + {head_open:g} m (ouvrage à l'air libre) ou + {head:g} m (autre conduite) – valeur DEMO – à confirmer avec le maître d'ouvrage"
+  Q_l_s:
+    question: "Quel est le débit de la conduite ? Donnez l'unité (L/s ou m³/h)."
+    unit: "L/s"
+    why: "Le débit fixe la vitesse, les pertes de charge et la surpression en cas de coup de bélier."
+    demo: "débit déduit d'une vitesse de calcul de {velocity:g} m/s – valeur DEMO – à confirmer avec le maître d'ouvrage"
+  T_ferm_s:
+    question_refoulement: "Quelle est la durée d'arrêt du débit à la disjonction de la pompe, en s ? (« inconnu » est possible.)"
+    question_gravity: "Quel est le temps de fermeture de la vanne aval, en s ? (« inconnu » est possible.)"
+    unit: "s"
+    why_refoulement: "La durée d'arrêt de la pompe décide de la surpression et de la dépression du coup de bélier."
+    why_gravity: "Le temps de fermeture de la vanne décide de la surpression du coup de bélier."
+    demo_refoulement: "arrêt de la pompe en {pump_stop:g} s (cas défavorable) – valeur DEMO – à confirmer avec le maître d'ouvrage"
+    demo_gravity: "fermeture instantanée de la vanne (cas le plus défavorable) – valeur DEMO – à confirmer avec le maître d'ouvrage"
+
+messages:
+  not_flat: "Réponses de {name} : clé inconnue {keys}."
+  bad_number: "Réponse « {raw} » à « {id} » : un nombre est attendu."
+  bad_unit: "Unité « {unit} » non acceptée pour {id} (unités acceptées : {accepted})."
+  no_unit: "Débit sans unité : lu en {unit}. Donnez l'unité (L/s ou m³/h) pour éviter une erreur d'un facteur 3,6."
+  out_of_range: "{id} = {value:g} {unit} hors de la plage plausible [{low:g} ; {high:g}] : réponse refusée."
+  bad_origin: "Origine « {origin} » non acceptée (owner = donnée du maître d'ouvrage, user = valeur saisie)."
+  bad_type: "Type « {raw} » inconnu : refoulement ou gravitaire."
+  velocity: "Débit {q:.2f} L/s : vitesse {v:.2f} m/s dans la conduite, hors de la plage plausible [{lo:g} ; {hi:g}] m/s. L'unité tapée ({typed}) est peut-être fausse : avec {alt} la vitesse serait {v_alt:.2f} m/s. Valeur gardée telle que saisie : à confirmer."
+  velocity_ok_alt: "Débit {q:.2f} L/s : vitesse {v:.2f} m/s, hors de la plage plausible [{lo:g} ; {hi:g}] m/s : à confirmer."
+  hmt_reference: "niveau d'aspiration pris au TN du premier point ({z:.2f} m NGT), à confirmer (clé z_aspiration_m_ngt)"
+  echo: "J'ai compris : {text}."

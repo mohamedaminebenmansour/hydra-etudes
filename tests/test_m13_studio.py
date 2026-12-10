@@ -523,7 +523,7 @@ def test_presentation_chapter_60_s():
     assert sum(s for _, _, s, _ in chapter) == 60
     assert all(t.startswith("Réseau depuis la carte : ") for t, *_ in chapter)
     first = scenes.index(chapter[0])
-    assert scenes[first - 1][1] == "nouveau-reservoir-revue" and scenes[first + 5][0] == "La validation"
+    assert scenes[first - 1][1] == "nouveau-reservoir-revue" and scenes[first + 5][1] == "profil-importer"
     # captions from the config, the 24 h animation fits its scene, no model / tile / file written
     assert set(re.findall(r"\bC\.(\w+)", text)) == set(T["presentation"])
     assert 'stage.play(".rc-player")' in text
