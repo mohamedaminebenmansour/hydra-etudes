@@ -1295,6 +1295,52 @@ def m14_title_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _depth_outputs(r: Any, numbered: bool) -> dict[str, Any]:
+    """Items of the ref_10 / ref_10b depth review. Point lists are point numbers (1-based ordinal
+    when the profile has no printed numbers); segment pairs are point numbers when printed, else the
+    0-based positions of the two ends (ref_10 flat_stretch)."""
+    pair = (lambda s: [s.number_0, s.number_1]) if numbered else (lambda s: [s.i0, s.i1])
+    return {
+        "depths_m": [p.depth_m for p in r.points],
+        "warn_points_above_1_50": r.points_above_warn,
+        "points_above_1_50": r.points_above_warn,
+        "max_points_above_2_00": r.points_above_max,
+        "points_above_2_00": r.points_above_max,
+        "count_above_1_50": len(r.points_above_warn),
+        "slope_warnings": [pair(s) for s in r.flat_segments],
+        "flat_segments_below_0_20_pct": [pair(s) for s in r.flat_segments],
+        "mean_depth_length_weighted_m": r.mean_depth_m,
+        "excess_area_m2": r.excess_area_m2,
+        "excess_area_above_1_20_m2": r.excess_area_m2,
+        "excess_volume_m3": r.excess_volume_m3,
+        "high_points_projet": [p.number for p in r.high_points],
+        "low_points_projet": [p.number for p in r.low_points],
+    }
+
+
+def m14_depth_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_10 depth_review_mound / flat_stretch (spec_M14 §6.1): inputs are read from the block
+    of the reference file; the private ref_10b depth_review_pl1 reads the truth CSV and is grey
+    (NotImplementedError) when that file is absent."""
+    from hydra_etudes.m14_profil import depth
+
+    _reject_unknown(inputs, {"pk_m", "tn_m", "projet_m", "pipe_type", "data_file"}, "m14_profil.depth")
+    if "pk_m" in inputs:
+        r, _ = depth.review(inputs["pk_m"], inputs["tn_m"], inputs["projet_m"],
+                            pipe_type=inputs.get("pipe_type", "refoulement"))  # fmt: skip
+        return _depth_outputs(r, numbered=False)
+    path = _ROOT / "data" / "real" / "guattar" / "PL1_guattar_messiouta_refoulement.csv"
+    if not path.is_file():
+        raise NotImplementedError("données privées absentes (data/real/guattar)")
+    from hydra_etudes.m10_reseau.profile import load_profile
+
+    prof = load_profile(path)
+    pts = prof.points
+    r, _ = depth.review([p.pk_m for p in pts], [p.tn_m for p in pts], [p.projet_m for p in pts],
+                        pipe_type="refoulement", numbers=[p.point for p in pts], DE_mm=160)  # fmt: skip
+    return _depth_outputs(r, numbered=True)
+
+
 # --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
@@ -1337,6 +1383,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m14_profil.repair": m14_repair_adapter,
     "m14_profil.join_sheets": m14_join_adapter,
     "m14_profil.title": m14_title_adapter,
+    "m14_profil.depth": m14_depth_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

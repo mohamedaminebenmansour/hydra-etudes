@@ -43,6 +43,7 @@ pythonpath = ["src"]
 # Full suite (R10, final push): pytest -n auto -q -m "not timing"  then  pytest -q -m timing
 markers = [
     "slow: long test (full validation run or heavy module fixture); runs in the full suite only",
+    "ocr: needs pypdfium2, pytesseract and the Tesseract program (skipped with a reason when missing)",
     "timing: asserts a wall-clock limit; run without -n (parallel load would distort the time)",
 ]
 

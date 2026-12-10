@@ -33,6 +33,14 @@ def test_known_values():
     assert config.get("checks", "hydraulics.min_service_pressure_kpa") == pytest.approx(100.0)
 
 
+def test_profile_rules_values():
+    assert config.get("profile_rules", "depth.depth_target_m") == pytest.approx(1.20)
+    assert config.get("profile_rules", "slope.slope_min_falling_pct") == pytest.approx(0.40)
+    assert config.get("profile_rules", "trench.trench_width_m") == pytest.approx(
+        config.get("network_costs", "quantities.trench_width_m")
+    )
+
+
 def test_hand_calc_from_config():
     # BAEL fbu = 0.85 * fc28 / (theta * gamma_b) = 0.85 * 25 / (1.0 * 1.5) = 14.17 MPa
     m = config.load_config("materials")

@@ -61,7 +61,7 @@ RESERVOIR_CONFIG_NAMES = (
 # Network drawn on the map (M13, V8): apart too.
 MAP_NETWORK_CONFIG_NAMES = ("network_design", "reseau_carte_outputs")
 # Profile import (M14, V9): apart too.
-PROFILE_IMPORT_CONFIG_NAMES = ("profile_import",)
+PROFILE_IMPORT_CONFIG_NAMES = ("profile_import", "profile_rules")
 
 
 def config_dir() -> Path:

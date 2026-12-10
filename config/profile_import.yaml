@@ -55,3 +55,49 @@ dwg:
   dwg2dxf: ""                      # LibreDWG dwg2dxf, e.g. C:/tools/libredwg/dwg2dxf.exe
   output_version: ACAD2018
   timeout_s: 120
+
+# OCR of a PDF without text layer (spec_M14 §2, reader 5). DEMO values, to tune on the real drawing.
+ocr:
+  dpi: 1200                        # spec: effective >= 1200 dpi of the page, table region only
+  locate_dpi: 200                  # low resolution render used only to find the grid (never read)
+  ink_threshold: 170               # grey level below this = ink
+  gap_pt: 1.5                      # a break shorter than this does not cut a line
+  h_line_min_fraction: 0.30        # long horizontal line = this fraction of the page width
+  block_x_tol_fraction: 0.02       # lines of one table start / end at the same x within this x width
+  row_gap_max_fraction: 0.25       # max vertical gap (x page height) between two lines of one table
+  column_mode: tick                # tick = a value belongs to the nearest tick; cell = ticks are borders
+  tick_min_row_fraction: 0.6       # a vertical tick is at least this fraction of a row height
+  separator_gap_factor: 1.5        # label / values separator: first vertical line farther than this x spacing
+  cell_margin_pt: 0.6              # crop is inset from the row borders by this
+  rule_min_fraction: 0.8           # a ruled line is erased from a crop when it spans this fraction
+  drop_edge_segments: true         # a stroke group touching the crop end belongs to the neighbour cell
+  pad_px: 12                       # white border added around the ink before OCR
+  chunk_width_pt: 300              # table rendered in slices of this width (memory)
+  label_band_pt: 90                # band above the table searched for equipment labels
+  text_block_gap_pt: 1.2           # gap between two rotated label blocks
+  text_block_min_pt: 3.0           # a block thinner than this is a line, not text
+  max_label_blocks: 200            # OCR calls allowed per sheet for labels
+  fuzzy_min_ratio: 0.75            # word of the config found in an OCR text (similarity)
+  label_min_ratio: 0.6             # row label found in the left cell (similarity to the canonical text)
+  label_rotation_deg: 0            # rotation of the left label cells (0 horizontal), the other is tried if rows missing
+  row_label_text:                  # canonical text of the 6 left cells (spec_M14 §1, row 3)
+    number: "NUMERO DE PROFILS"
+    tn: "ALTITUDES TN"
+    projet: "ALTITUDES PROJET"
+    depth: "ECARTS PROJET TN"
+    pk: "ABSCISSES"
+    partial: "DISTANCES PARTIELLES"
+  title:                           # title block: text lines of the strip below the table
+    dpi: 400
+    segment_gap_factor: 6          # a gap wider than this x the line height splits a line
+    max_segments: 40
+  confidence_format_ok: 0.9        # text has the printed format (2 decimals)
+  confidence_format_odd: 0.5       # text of another shape (missing digit...)
+  tesseract:
+    lang: eng
+    psm: 7                         # single text line
+    whitelist_value: "0123456789.-P"
+    windows_paths:
+      - 'C:\Program Files\Tesseract-OCR\tesseract.exe'
+      - 'C:\Program Files (x86)\Tesseract-OCR\tesseract.exe'
+    timeout_s: 30
