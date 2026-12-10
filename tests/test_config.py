@@ -16,6 +16,7 @@ ALL_NAMES = (
     + config.AEP_CONFIG_NAMES
     + config.RESERVOIR_CONFIG_NAMES
     + config.MAP_NETWORK_CONFIG_NAMES
+    + config.PROFILE_IMPORT_CONFIG_NAMES
 )
 
 

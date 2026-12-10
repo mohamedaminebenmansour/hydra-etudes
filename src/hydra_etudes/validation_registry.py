@@ -1211,6 +1211,91 @@ def m13_economic_diameter_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
+# M14 « Importer un profil en long » (ref_10). The cases of reading_repair and title_parsing are
+# written inside each expected item (`inputs`), read from the reference file itself.
+# --------------------------------------------------------------------------- #
+
+
+@cache
+def _ref10_items(block: str) -> dict[str, Any]:
+    import yaml
+
+    path = Path(__file__).resolve().parents[2] / "tests" / "reference" / "ref_10_profil_universel.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))[block]["expected"]
+
+
+def m14_repair_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_10 reading_repair (spec_M14 §2 step 5): projet = TN - ecart, abscisse = previous + partial,
+    a disagreement goes to review (never corrected), a difference within rounding is accepted."""
+    _reject_unknown(inputs, set(), "m14_profil.repair")
+    from hydra_etudes.m14_profil import repair
+
+    items = _ref10_items("reading_repair")
+    out: dict[str, Any] = {}
+    notes: dict[str, str] = {}
+    for key, spec in items.items():
+        i = spec["inputs"]
+        if "previous_abscisse" in i:
+            r = repair.repair_abscisse(i["previous_abscisse"], i["partial"], i["abscisse_read"])
+            out[key] = r.value
+        else:
+            r = repair.repair_projet(i["tn"], i["ecart"], i["projet_read"])
+            out[key] = r.value if r.status == "repaired" else r.status
+        notes[key] = f"{r.status}: {r.note}"
+    out["_notes"] = notes
+    return out
+
+
+def m14_join_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_10 sheet_join (spec_M14 §1): P45 ends sheet 1/2 and starts 2/2: kept once; a repeated
+    point that differs by more than the tolerance stops the join naming both sheets (None = ok)."""
+    _reject_unknown(inputs, {"sheet_1", "sheet_2"}, "m14_profil.join_sheets")
+    from hydra_etudes.m14_profil import join_sheets as js
+    from hydra_etudes.m14_profil.model import ReadPoint, ReadSheet, ReadValue, TitleData
+
+    def sheet(spec: Mapping[str, Any], end: str, d: float = 0.0) -> ReadSheet:
+        pt = spec[end]
+        p = ReadPoint(label=pt["point"])
+        p.number = ReadValue.from_raw(pt["point"])
+        p.pk, p.tn = ReadValue.from_raw(pt["pk"] + d), ReadValue.from_raw(pt["tn"])
+        p.projet = ReadValue.from_raw(pt["projet"])
+        a, b = str(spec["feuille"]).split("/")
+        return ReadSheet([p], TitleData(pl=spec["pl"], sheet_index=int(a), sheet_total=int(b)))
+
+    s1, s2 = inputs["sheet_1"], inputs["sheet_2"]
+    joined = js.join_sheets([sheet(s1, "last"), sheet(s2, "first")])
+    kept = sum(1 for p in joined.points if p.name == s1["last"]["point"])
+    try:  # the same point 0.02 m further on the second sheet (tolerance 0.015 m)
+        js.join_sheets([sheet(s1, "last"), sheet(s2, "first", 0.02)])
+        failure: str | None = "aucune erreur à 0.02 m d'écart"
+    except js.JoinError as exc:
+        both = all(f"feuille {x}" in exc.message for x in ("1/2", "2/2"))
+        failure = None if both else f"les deux feuilles ne sont pas nommées : {exc.message}"
+    return {
+        "joined_points_kept_once": kept,
+        "mismatch_at_joint_is_failure": failure,
+        "_notes": {"mismatch_at_joint_is_failure": "P45 at pk + 0.02 m on sheet 2/2"},
+    }
+
+
+def m14_title_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_10 title_parsing (spec_M14 §4): type, DE, PN of the printed title; a refoulement never
+    takes the gravity default (None = holds)."""
+    _reject_unknown(inputs, set(), "m14_profil.title")
+    from hydra_etudes.m14_profil import title
+
+    items = _ref10_items("title_parsing")
+    out: dict[str, Any] = {
+        key: title.pipe_summary(spec["inputs"]) for key, spec in items.items() if "inputs" in spec
+    }
+    holds = title.requires_pump_head("refoulement") and not title.requires_pump_head("gravity")
+    out["refoulement_never_takes_gravity_default"] = (
+        None if holds else "un refoulement prendrait le défaut gravitaire"
+    )
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Registry. Every module string used in tests/reference is listed; None = to do.
 # --------------------------------------------------------------------------- #
 
@@ -1249,6 +1334,9 @@ REGISTRY: dict[str, Adapter | None] = {
     "m13_reseau.inp_round_trip": m13_inp_round_trip_adapter,
     "m13_reseau.pains": m13_pains_adapter,
     "m13_reseau.topology": m13_topology_adapter,
+    "m14_profil.repair": m14_repair_adapter,
+    "m14_profil.join_sheets": m14_join_adapter,
+    "m14_profil.title": m14_title_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

@@ -558,3 +558,10 @@ V8 FINISHED: R1-R10 GREEN.
 - data/real/guattar/PROFIL_ABD_FINAL.pdf: NOT PRESENT (only PL1_1.pdf, PL1_2.pdf). Private ref_10b tests skip with a reason.
 - validation.py: status "shape" accepted (shown like info) because ref_10 uses it.
 - ref_10 / ref_10b put in PENDING_REFS until P8.
+
+## P1: model + simple readers (2026-12-10)
+- Status: GREEN | Tests: full `-n auto -m "not slow and not timing"` 1134 passed (186 s) on the final run; 25 new tests tests/test_m14_{repair,title_join,readers}.py. validate PASS: ref_10 9 green (reading_repair x4, sheet_join x2, title_parsing x3), 17 grey (depth / redesign / flat_stretch / units, P3-P8), ref_10b 21 grey (private); 0 exact RED.
+- Files: src/hydra_etudes/m14_profil/{model,title,repair,join_sheets,writer}.py, readers/{base,table,pdf_text,__init__}.py; config/profile_import.yaml (new, DEMO; PROFILE_IMPORT_CONFIG_NAMES in config.py, added to tests/test_config.py ALL_NAMES); validation_registry.py (m14_profil.repair / join_sheets / title adapters; the cases of reading_repair and title_parsing are written inside each expected item, so the adapter reads them from the ref_10 yaml, nothing duplicated).
+- Decisions: statuses confirmed / repaired / review; a disagreement flags the least sure of TN / projet / ecart (projet on a tie), never corrects; after a misread abscissa the next point is checked against the rule value (no cascade); partial distance is a control, not a reported cell. Hidden digits: candidates matching "575.1?" nearest to the rule within tolerance, else review. Writer reuses pdf_import.to_csv / write_results (same columns, same meta keys) + reading_report, type; a point with an unreadable value is left out and counted in dropped. PDF text wrapper: source_box has the page only when the PDF has one page (pdf_import keeps no per-point page).
+- Flaky: one full run had tests/test_references.py::test_all_implemented_exact_and_approx_items_green fail under load (not reproduced: alone 15 passed, full rerun 1134 passed). Cause not found.
+- Not done (later steps): DXF / DWG / OCR readers, depth.py, redesign.py, intake.py, CLI `profil`, Studio.

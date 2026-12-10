@@ -1,0 +1,23 @@
+# =====================================================================
+# profile_import.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m14_profil (spec_M14 « Importer un profil en long »): reading repair, sheet join.
+# Units: SI (m). Every value below is a DEMO default to be confirmed by the engineer.
+# =====================================================================
+meta:
+  status: DEMO
+
+# Repair rules of the guitar table (spec_M14 §2 step 5). Never guess: a value is repaired only when
+# the rule gives it and the readable digits agree; sources that disagree = « review ».
+repair:
+  decimals: 2                      # DEMO: values of the drawing are printed to the centimetre
+  projet_tol_m: 0.015              # DEMO: |TN - ecart - projet| accepted (rounding of the drawing)
+  abscisse_tol_m: 0.015            # DEMO: |abscisse(i-1) + partielle(i) - abscisse(i)| accepted
+  point_step: 1                    # DEMO: point numbers increase by 1
+  unreadable_chars: "?_*#"         # a character of a value that could not be read
+  max_unreadable_digits: 3         # more hidden digits than this: value treated as unreadable
+  confidence_repaired_max: 0.9     # DEMO: a repaired value is never more sure than this
+  confidence_review_max: 0.5       # DEMO: a value in review is never more sure than this
+
+# Sheets of one profile (spec_M14 §1)
+sheets:
+  joint_tol_m: 0.015               # DEMO: the point repeated at the joint must be identical within this
