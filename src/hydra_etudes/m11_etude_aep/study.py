@@ -17,6 +17,7 @@ from hydra_etudes.m11_etude_aep import quantities as qty
 from hydra_etudes.m11_etude_aep import reservoir_behaviour as rb
 from hydra_etudes.m11_etude_aep import water_hammer as wh
 from hydra_etudes.m11_etude_aep.project import ProjectNetwork, run_network
+from hydra_etudes.m11_etude_aep.settings import settings
 from hydra_etudes.m11_etude_aep.study_input import ProjectData, read_project
 from hydra_etudes.trace import CalcStep
 
@@ -47,7 +48,7 @@ def run_study(name: str, data_dir: Path) -> tuple[AepStudy, list[CalcStep]]:
     """project.yaml + CSV files of `data_dir` and config `projects.<name>`. Raises KeyError (project
     not in the config), FileNotFoundError or ValueError (French, data not valid)."""
     cfg = load_config("etude_aep")
-    pcfg = cfg["projects"][name]
+    pcfg = settings(cfg, name, data_dir)
     data_dir = Path(data_dir)
     project, s0 = read_project(name, data_dir, cfg)
     demand_res, s1 = dem.run(project, cfg)

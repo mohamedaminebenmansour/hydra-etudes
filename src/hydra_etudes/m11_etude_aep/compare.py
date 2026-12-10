@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from hydra_etudes.config import load_config
+from hydra_etudes.m11_etude_aep.settings import settings
 from hydra_etudes.m11_etude_aep.study import AepStudy
 from hydra_etudes.m11_etude_aep.water_hammer import read_envelopes
 
@@ -198,7 +199,7 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
           note="étude : cote d'arrivée au réservoir - cote de la tête de forage "
                "(project.yaml)", steps=["M11.PMP.H_surface"])  # fmt: skip
     hmt_study = raw["pumping"].get("design_hmt_m")
-    key_v = acfg["projects"][st.name]["pumping"]["validation_variant"]
+    key_v = settings(acfg, st.name)["pumping"]["validation_variant"]
     for v in p.variants.values():
         m = p.adopted_method
         t.add("pumping_hmt.hmt_consistency", f"HMT, refoulement {v.label} ({m})",
@@ -313,7 +314,7 @@ def compare(st: AepStudy, data_dir: Path) -> Comparison:
               status=INCONSISTENT, note=n.why)  # fmt: skip
 
     to_decide = dict(cfg["to_decide"])
-    pn_info = (acfg["projects"][st.name].get("quantities") or {}).get("study_pn_info") or {}
+    pn_info = (settings(acfg, st.name).get("quantities") or {}).get("study_pn_info") or {}
     which = ", ".join(f"conduite {k} en PN{v}" for k, v in pn_info.items())
     to_decide["quantities.by_DE_PN_m"] += (
         f" Information seulement, avec le PN de l'étude ({which}) : {info}"

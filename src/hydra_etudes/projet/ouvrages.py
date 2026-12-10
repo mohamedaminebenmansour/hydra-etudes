@@ -135,7 +135,13 @@ def _etude(ctx: RunContext) -> RunSummary:
     project_yaml = next((p for p in ctx.inputs if p.name == "project.yaml"), None)
     if project_yaml is None:
         raise ProjectError(f"ouvrage {ctx.ouvrage.id!r} : project.yaml absent de ses entrées")
-    r = run_outputs(project_yaml, ctx.out_dir)
+    try:
+        r = run_outputs(project_yaml, ctx.out_dir)
+    except KeyError as exc:
+        raise ProjectError(
+            f"ouvrage {ctx.ouvrage.id!r} : étude {exc.args[0]!r} inconnue ; ajouter à ses entrées "
+            "un fichier etude.yaml (bloc etude_aep : title, source, hw_exponent, cases, pumping)"
+        ) from None
     return _summary(ctx, r.folder, r.files.values(), r.bundle.trace.steps)
 
 

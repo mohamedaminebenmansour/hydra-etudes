@@ -24,6 +24,7 @@ from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau import pipes as pe
 from hydra_etudes.m10_reseau.quantities import QuantityRow, mass_per_metre
 from hydra_etudes.m11_etude_aep.project import ProjectNetwork, run_network
+from hydra_etudes.m11_etude_aep.settings import settings
 from hydra_etudes.m11_etude_aep.study_input import Inconsistency, ProjectData, read_project
 from hydra_etudes.trace import CalcStep, Recorder
 
@@ -308,7 +309,7 @@ def run(
     """Distribution network (classes of `net`), rising-main variants, appurtenances, DEMO cost."""
     cfg = load_config("etude_aep") if cfg is None else cfg
     costs = load_config("network_costs") if costs is None else costs
-    pcfg = cfg["projects"][project.name]
+    pcfg = settings(cfg, project.name)
     dist = project.raw.get("distribution") or {}
     lengths = {p.id: p.length_m for p in net.input.pipes}
     missing = [pid for pid, c in net.classes.items() if c.de_mm is None]

@@ -38,6 +38,18 @@ mesh:
 edges:
   wall: {base: fixed, sides: fixed, top: pinned}        # DEMO – to confirm by engineer
   partition: {base: fixed, sides: fixed, top: pinned}   # DEMO – to confirm by engineer
+  roof: pinned                 # DEMO – roof slab simply supported on the walls (largest span moment)
+  raft: fixed                  # DEMO – raft panel held by the walls (upward soil pressure, empty tank)
+
+# ---------------------------------------------------------------------
+# Roof slab and raft (phase 3b, rect/slabs.py): one cell panel a = L / n x B, plate FEM
+# ---------------------------------------------------------------------
+slabs:
+  roof_live_kpa: !ref loads:roof_live_kn_m2      # roof without earth cover
+  cover_surcharge_kpa: 5.0     # DEMO – to confirm by engineer (light vehicles / works on an earth-covered roof)
+  q_adm_kpa: !ref foundation:default_q_adm_kpa   # bearing pressure under the raft (tank full)
+  fs_uplift: !ref ground_tank:fs_uplift          # empty buried tank against the groundwater
+  support_bar_share: 0.30      # DEMO – share of the slab area with support bars (chapeaux), for the steel weight
 
 # Plate coefficient tables (PCA "Rectangular Concrete Tanks", Bares): M = coef * p_base * H^2.
 # Empty: the table solver refuses (supply tables to cross-check the FEM).

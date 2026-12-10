@@ -28,7 +28,8 @@ def _v(x: Any, unit: str = "") -> str:
 def build(run: CatalogueRun) -> Any:
     out = load_config("outputs")
     nc = cfg()["note"]
-    names = {**out.get("sections", {}), **nc["sections"]}
+    tcfg = cfg()["types"][run.type_key]
+    names = {**out.get("sections", {}), **nc["sections"], **tcfg.get("note_sections", {})}
     doc = Document()
     sec = doc.sections[0]
     sec.page_height, sec.page_width = Cm(29.7), Cm(21.0)

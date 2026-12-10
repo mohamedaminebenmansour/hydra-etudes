@@ -30,6 +30,7 @@ from hydra_etudes.m10_reseau import transient
 from hydra_etudes.m10_reseau import water_hammer as wh
 from hydra_etudes.m10_reseau.profile import load_profile
 from hydra_etudes.m11_etude_aep.pumping import compare_status
+from hydra_etudes.m11_etude_aep.settings import settings
 from hydra_etudes.m11_etude_aep.study_input import (
     Inconsistency,
     ProjectData,
@@ -648,7 +649,7 @@ def run(
     variants: dict[str, VariantSurge] = {}
     main_length = float(raw["rising_main"]["length_m"])
     profile = rising_main_profile(project, w, data_dir)
-    for key, spec in cfg["projects"][project.name]["pumping"]["rising_main_variants"].items():
+    for key, spec in settings(cfg, project.name)["pumping"]["rising_main_variants"].items():
         v, s = variant(
             key, spec, q / 1000.0, main_length, H_down, z_pump, z_high,
             None if w["stop_time_s"] is None else float(w["stop_time_s"]), k, study, w["compare"],

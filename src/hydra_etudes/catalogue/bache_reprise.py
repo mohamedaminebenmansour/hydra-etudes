@@ -362,9 +362,10 @@ class BacheReprise(ReservoirType):
         tables = {"Bilan horaire (m3)": (["Heure", "Arrivée", "Pompage", "Cumul"], table)}
         notes = []
         if x["calcul_structure"]:
-            from hydra_etudes.m12_reservoir.rect.tank import RectTankInput, design
+            from hydra_etudes.catalogue.engine_types import rect_with_slabs
+            from hydra_etudes.m12_reservoir.rect.tank import RectTankInput
 
-            res, st = design(
+            st, srows, _ = rect_with_slabs(
                 RectTankInput(
                     L_m=h["L"],
                     B_m=h["B"],
@@ -374,7 +375,7 @@ class BacheReprise(ReservoirType):
                 )
             )
             steps += st
-            rows += [Row("Béton", res.concrete_m3, "m3"), Row("Acier", res.steel_kg, "kg")]
+            rows += [r for r in srows if r.label != "Volume utile"]
         else:
             notes.append("Structure non calculée (option désactivée) : à faire avant le dossier.")
         return TypeResult(steps=steps, rows=rows, tables=tables, notes=notes)
