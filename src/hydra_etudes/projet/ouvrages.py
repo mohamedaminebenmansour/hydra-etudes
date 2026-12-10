@@ -56,6 +56,9 @@ class RunSummary:
     profile: str = ""
     notes: list[str] = field(default_factory=list)
     inputs_hash: str = ""  # workflow.inputs_hash at the run: a later change = « à revoir »
+    note: str = ""  # 12-chapter note (note_template.yaml), relative to the ouvrage's outputs
+    steps: list[Any] | None = field(default=None, repr=False)  # trace of the run (not in run.json)
+    note_source: Any = field(default=None, repr=False)  # NoteSource given by the runner, if any
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -63,6 +66,7 @@ class RunSummary:
             "files": [str(f) for f in self.files], "n_steps": self.n_steps,
             "n_checks": self.n_checks, "failed": self.failed, "runtime_s": round(self.runtime_s, 2),
             "profile": self.profile, "notes": self.notes, "inputs_hash": self.inputs_hash,
+            "note": self.note,
         }  # fmt: skip
 
 
@@ -87,7 +91,7 @@ def _summary(ctx: RunContext, folder: Path, files: Iterable[Path], steps: list[A
         ouvrage=ctx.ouvrage.id, kind=ctx.ouvrage.kind, folder=folder, files=list(files),
         n_steps=None if steps is None else len(steps),
         n_checks=None if checks is None else len(checks),
-        failed=[s.id for s in checks or [] if not s.check.ok], **kw,
+        failed=[s.id for s in checks or [] if not s.check.ok], steps=steps, **kw,
     )  # fmt: skip
 
 
@@ -169,7 +173,54 @@ def _reservoir(ctx: RunContext) -> RunSummary:
                      origins=origins)  # fmt: skip
     except CatalogueError as exc:
         raise ProjectError(exc.errors) from None
-    return _summary(ctx, r.folder, r.files.values(), r.result.steps, notes=r.result.notes)
+    from hydra_etudes.note.sources import from_catalogue
+
+    return _summary(ctx, r.folder, r.files.values(), r.result.steps, notes=r.result.notes,
+                    note_source=(from_catalogue(r), run_section_names(r)))  # fmt: skip
+
+
+def run_section_names(r: Any) -> dict[str, str]:
+    from hydra_etudes.catalogue.run import section_names
+
+    return section_names(r.type_key)
+
+
+# --------------------------------------------------------------------------- note
+def write_project_note(p: Project, o: Ouvrage, s: RunSummary, out_dir: Path) -> dict[str, Path]:
+    """The 12-chapter note of the ouvrage in outputs/<ouvrage>/ (none for a run without trace)."""
+    from hydra_etudes.note import cfg as note_cfg
+    from hydra_etudes.note import write_note
+    from hydra_etudes.note.sources import files_list, from_steps, with_project
+
+    if s.steps is None:
+        return {}
+    if s.note_source is not None:
+        src, names = s.note_source
+    else:
+        src, names = from_steps(o.name or o.id, o.kind, s.steps), None
+    nc = note_cfg()
+    src = with_project(src, p, o)
+    src.files = files_list(s.files, out_dir, skip=(nc["file"], nc["json_file"], nc["pdf_file"]))
+    files = write_note(src, out_dir, section_names=names)
+    s.note = files["note"].relative_to(out_dir).as_posix()
+    s.files = [f for f in s.files if f not in files.values()] + list(files.values())
+    return files
+
+
+def note_pdf(repo: ProjectRepository, pid: str, oid: str) -> Path:
+    """PDF of the last note of the ouvrage (LibreOffice); ProjectError when it cannot be made."""
+    from hydra_etudes.note import cfg as note_cfg
+    from hydra_etudes.note import to_pdf
+
+    repo.load(pid).ouvrage(oid)
+    docx = repo.outputs(pid) / oid / note_cfg()["file"]
+    if not docx.is_file():
+        raise ProjectError(f"ouvrage {oid!r} : pas encore de note, lancer le calcul")
+    pdf = to_pdf(docx)
+    if pdf is None:
+        raise ProjectError("PDF non créé : LibreOffice (soffice) introuvable sur cet ordinateur ; "
+                           "ouvrir la note Word et l'enregistrer en PDF")  # fmt: skip
+    return pdf
 
 
 # --------------------------------------------------------------------------- entry point
@@ -195,6 +246,7 @@ def run_ouvrage(repo: ProjectRepository, pid: str, oid: str) -> RunSummary:
 
     s.runtime_s, s.profile = time.perf_counter() - t0, p.criteria_profile
     s.inputs_hash = inputs_hash(p, oid)
+    write_project_note(p, o, s, out_dir)
     (out_dir / "run.json").write_text(json.dumps(s.to_json(), ensure_ascii=False, indent=1),
                                       encoding="utf-8")  # fmt: skip
     return s

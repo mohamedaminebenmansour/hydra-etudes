@@ -1189,3 +1189,25 @@ tr.sev-failure td:first-child { border-left: 4px solid var(--error); }
 .errors.warning { color: #9a5b00; }
 .wf-files li { margin: 4px 0; }
 .wf-run .kpis { margin: var(--s1) 0; }
+
+/* Note de calcul on screen (plan phase 4) */
+.note-ouvrages { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.note-view { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: var(--s2); align-items: start; margin-top: var(--s2); }
+.note-toc { position: sticky; top: var(--s2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s1) var(--s2); }
+.note-toc ol { list-style: none; padding: 0; margin: 0; }
+.note-toc li { margin: 6px 0; }
+.note-toc a.current { font-weight: 650; }
+.note-body { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s2); min-width: 0; }
+.note-table { border-collapse: collapse; width: 100%; margin: var(--s1) 0 var(--s2); font-size: 13px; }
+.note-table th, .note-table td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.note-table tr.ko td { background: var(--error-soft); }
+.note-section > summary { cursor: pointer; font-weight: 600; margin: var(--s1) 0; }
+.note-step { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin: 8px 0; }
+.note-step.ko { border-left-color: var(--error); }
+.note-step p { margin: 2px 0; }
+.note-step .mono { white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+.note-check.ok { color: var(--ok); font-weight: 600; }
+.note-check.error { color: var(--error); font-weight: 600; }
+.note-step.flash { background: var(--accent-soft); }
+@media (max-width: 900px) { .note-view { grid-template-columns: 1fr; } .note-toc { position: static; } }
+.note-files-title { margin-top: var(--s3, 32px); }

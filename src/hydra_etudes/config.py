@@ -73,6 +73,8 @@ CRITERIA_CONFIG_NAMES = ("project_criteria",)
 PROFILE_IMPORT_CONFIG_NAMES = ("profile_import", "profile_rules", "profile_intake")
 # Reservoir catalogue (plan phase 3): types and their forms.
 CATALOGUE_CONFIG_NAMES = ("catalogue",)
+# One note de calcul template (plan phase 4): chapters, step -> chapter rules, words.
+NOTE_CONFIG_NAMES = ("note_template",)
 
 
 def config_dir() -> Path:

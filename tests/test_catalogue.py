@@ -137,14 +137,14 @@ def test_brise_charge_without_head_fails(tmp_path: Path):
 def test_note_lists_inputs_with_origin_and_every_step(tmp_path: Path):
     r = run_type("brise_charge", {"Q_l_s": 5.0}, tmp_path,
                  origins={"Q_l_s": ("valeur saisie", "plan APD p. 3")})  # fmt: skip
-    assert set(r.files) == {"results", "trace", "note"}
+    assert set(r.files) == {"results", "trace", "note", "json"}
     doc = Document(str(r.files["note"]))
     text = "\n".join(p.text for p in doc.paragraphs)
     cells = "\n".join(c.text for t in doc.tables for row in t.rows for c in row.cells)
     for s in r.result.steps:
         assert s.id in text
     assert "plan APD p. 3" in cells and "valeur par défaut" in cells
-    assert "Hypothèses retenues" in text
+    assert "Valeurs à confirmer" in text
 
 
 # --------------------------------------------------------------------------- project runner

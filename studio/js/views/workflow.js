@@ -376,23 +376,128 @@ const calcul = {
 };
 
 /* Steps Note, Plans, Dossier: files of the runs ------------------------------------------------ */
+function filesList(p, step) {
+  const wanted = wf.config.outputs[step];
+  const files = p.outputs.filter((f) => wanted.some((s) => f.name.toLowerCase().endsWith(s)));
+  const byOuvrage = Object.groupBy ? Object.groupBy(files, (f) => f.ouvrage) : files.reduce((m, f) => ((m[f.ouvrage] ??= []).push(f), m), {});
+  return files.length ? Object.entries(byOuvrage).map(([oid, list]) => html`<section class="card"><h2>${oid}</h2><ul class="wf-files">
+      ${list.map((f) => html`<li><a href="${api.outputUrl(p.id, f.path)}" download>${f.name}</a> <span class="hint">${number(f.size / 1024)} Ko · ${f.path}</span></li>`)}</ul></section>`)
+    : html`<p class="card empty">Aucun fichier : lancez le calcul des ouvrages (étape Calcul).</p>`;
+}
+
 function filesView(step, extra = () => "") {
   return {
     mount(main) {
       if (needProject(main, step)) return;
       const p = wf.data;
-      const wanted = wf.config.outputs[step];
-      const files = p.outputs.filter((f) => wanted.some((s) => f.name.toLowerCase().endsWith(s)));
-      const byOuvrage = Object.groupBy ? Object.groupBy(files, (f) => f.ouvrage) : files.reduce((m, f) => ((m[f.ouvrage] ??= []).push(f), m), {});
-      main.innerHTML = html`${header(main, step)}${extra(p)}
-        ${files.length ? Object.entries(byOuvrage).map(([oid, list]) => html`<section class="card"><h2>${oid}</h2><ul class="wf-files">
-          ${list.map((f) => html`<li><a href="${api.outputUrl(p.id, f.path)}" download>${f.name}</a> <span class="hint">${number(f.size / 1024)} Ko · ${f.path}</span></li>`)}</ul></section>`)
-        : html`<p class="card empty">Aucun fichier : lancez le calcul des ouvrages (étape Calcul).</p>`}`;
+      main.innerHTML = html`${header(main, step)}${extra(p)}${filesList(p, step)}`;
     },
   };
 }
 
-const note = filesView("note", () => html`<p class="hint">Chaque note donne, pour chaque étape : formule, valeurs, résultat, unité, référence et verdict. La note unique au même plan pour tous les ouvrages arrive à la phase 4.</p>`);
+/* Step Note: the 12-chapter note of each ouvrage, on screen (note.json) and as files ------------ */
+const noteState = { oid: null, chapter: 1 };
+
+function stepBlock(s) {
+  return html`<div class="note-step${s.ok === false ? " ko" : ""}" id="note-${s.anchor}">
+    <p class="note-head"><strong>${s.id}</strong> — ${s.title}</p>
+    ${s.formula ? html`<p class="mono">${s.formula}</p>` : ""}
+    <p class="mono">${s.result}</p>
+    ${s.ref ? html`<p class="hint">${s.ref}</p>` : ""}
+    ${s.check ? html`<p class="note-check ${s.ok ? "ok" : "error"}">${s.check}</p>` : ""}
+    ${s.note ? html`<p class="hint"><em>${s.note}</em></p>` : ""}</div>`;
+}
+
+const simpleTable = (headers, rows) => html`<table class="note-table"><thead><tr>${headers.map((h) => html`<th>${h}</th>`)}</tr></thead>
+  <tbody>${rows.map((r) => html`<tr>${r.map((v) => html`<td>${typeof v === "number" ? number(v) : v}</td>`)}</tr>`)}</tbody></table>`;
+
+function chapterBody(n, ch) {
+  const w = n.words;
+  const dataRows = (lines) => lines.map((d) => [d.label, typeof d.value === "number" ? number(d.value) : number(d.value), d.unit, d.origin, d.source]);
+  let head = "";
+  if (ch.number === 1) {
+    head = html`${simpleTable(["Rubrique", "Valeur"], n.identity)}
+      <h3>Documents de référence</h3><ul>${n.references.map((r) => html`<li>${r}</li>`)}</ul>
+      ${n.cited.length ? html`<h3>Références citées dans les calculs</h3><ul>${n.cited.map(([r, k]) => html`<li>${r} <span class="hint">(${k})</span></li>`)}</ul>` : ""}`;
+  } else if (ch.number === 2) {
+    head = html`${n.data.length ? html`<h3>Données de l'ouvrage</h3>${simpleTable(w.data_headers, dataRows(n.data))}` : ""}
+      ${n.project_data.length ? html`<h3>Données du projet</h3>${simpleTable(w.data_headers, dataRows(n.project_data))}` : ""}
+      ${n.notes.map((t) => html`<p class="hint"><em>${t}</em></p>`)}`;
+  } else if (ch.number === 11) {
+    const ok = n.checks.filter((r) => r.ok).length;
+    return html`<p>${ok} / ${n.checks.length} vérifications satisfaites.</p>
+      <table class="note-table"><thead><tr>${w.summary_headers.map((h) => html`<th>${h}</th>`)}</tr></thead><tbody>
+      ${n.checks.map((r) => html`<tr class="${r.ok ? "" : "ko"}"><td>${r.n}</td>
+        <td><a href="#" data-goto="${r.chapter}" data-anchor="${r.anchor}" class="mono">${r.step}</a></td><td>${r.title}</td>
+        <td class="mono">${r.criterion}</td><td>${r.margin}</td>
+        <td><span class="badge ${r.ok ? "ok" : "error"}">${r.ok ? w.summary_ok : w.summary_ko}</span></td><td>${r.chapter}</td></tr>`)}
+      </tbody></table>`;
+  } else if (ch.number === 12) {
+    head = html`${n.files.length ? html`<h3>Fichiers remis</h3>${simpleTable(["Fichier", "Nature"], n.files)}` : ""}<p class="hint">${n.trace_text}</p>`;
+  }
+  const empty = !ch.sections.length && !ch.key_results.length && !ch.tables.length && ![1, 2, 12].includes(ch.number);
+  return html`${head}
+    ${ch.n_steps ? html`<p class="hint">${ch.n_steps} étape(s), ${ch.n_checks} vérification(s), ${ch.n_failed} non satisfaite(s).</p>` : ""}
+    ${empty ? html`<p class="hint"><em>${w.empty}</em></p>` : ""}
+    ${ch.key_results.length ? html`<h3>${w.key_results_title}</h3>${simpleTable(["Résultat", "Valeur", "Unité", "Étape"], ch.key_results.map((k) => [k.label, k.value, k.unit, k.step]))}` : ""}
+    ${ch.tables.map((t) => html`<h3>${t.title}</h3>${simpleTable(t.headers, t.rows)}`)}
+    ${ch.sections.map((s) => html`<details class="note-section" open><summary>${s.title || ch.title} <span class="hint">(${s.steps.length})</span></summary>${s.steps.map(stepBlock)}</details>`)}
+    ${ch.number === 12 && n.unclassified.length ? html`<h3>Étapes non classées</h3>${n.unclassified.map(stepBlock)}` : ""}`;
+}
+
+/** Not async itself: the router keeps what mount returns as the view's cleanup. */
+const note = { mount(main) { mountNote(main); } };
+
+async function mountNote(main) {
+    if (needProject(main, "note")) return;
+    const p = wf.data;
+    const done = p.ouvrages.filter((o) => p.runs[o.id]?.note);
+    if (!done.includes(p.ouvrages.find((o) => o.id === noteState.oid))) noteState.oid = done[0]?.id ?? null;
+    main.innerHTML = html`${header(main, "note")}<div id="wf-errors"></div>
+      ${done.length ? html`<p class="note-ouvrages">${done.map((o) => html`<button type="button" class="${o.id === noteState.oid ? "primary" : ""}" data-oid="${o.id}">${o.name || o.id}</button>`)}</p>
+        <div class="note-view" id="note-view"><p class="hint">Chargement de la note…</p></div>`
+      : html`<p class="card empty">Aucune note : lancez le calcul des ouvrages (étape Calcul).</p>`}
+      <h2 class="note-files-title">Fichiers des notes</h2>${filesList(p, "note")}`;
+    main.querySelectorAll("[data-oid]").forEach((b) => b.addEventListener("click", () => { noteState.oid = b.dataset.oid; noteState.chapter = 1; mountNote(main); }));
+    if (!noteState.oid) return;
+    const view = main.querySelector("#note-view");
+    let n;
+    try {
+      n = await api.getNote(p.id, noteState.oid);
+    } catch (e) {
+      view.innerHTML = errorBox(e);
+      return;
+    }
+    const run = p.runs[noteState.oid];
+    const draw = (anchor = null) => {
+      const ch = n.chapters.find((c) => c.number === noteState.chapter) ?? n.chapters[0];
+      view.innerHTML = html`<nav class="note-toc" aria-label="Chapitres de la note"><ol>
+          ${n.chapters.map((c) => html`<li><a href="#" data-ch="${c.number}" class="${c.number === ch.number ? "current" : ""}"${c.number === ch.number ? html` aria-current="true"` : ""}>${c.number}. ${c.title}</a>
+            ${c.n_failed ? html` <span class="badge error">${c.n_failed}</span>` : c.n_steps ? html` <span class="hint">${c.n_steps}</span>` : ""}</li>`)}</ol>
+          <p><a class="button" href="${api.outputUrl(p.id, `${noteState.oid}/${run.note}`)}" download>Télécharger la note (Word)</a></p>
+          <p><button type="button" id="note-pdf">Créer le PDF</button></p></nav>
+        <article class="note-body"><h2>${ch.number}. ${ch.title}</h2><p class="hint"><em>${ch.intro}</em></p>${chapterBody(n, ch)}</article>`;
+      view.querySelector("#note-pdf").addEventListener("click", async (ev) => {
+        ev.target.disabled = true;
+        ev.target.textContent = "PDF en cours…";
+        const done = await act(main.querySelector("#wf-errors"), async () => { await api.makeNotePdf(p.id, noteState.oid); await refresh(); return true; });
+        if (done) mountNote(main);
+        else { ev.target.disabled = false; ev.target.textContent = "Créer le PDF"; }
+      });
+      view.querySelectorAll("[data-ch]").forEach((a) => a.addEventListener("click", (ev) => { ev.preventDefault(); noteState.chapter = Number(a.dataset.ch); draw(); }));
+      view.querySelectorAll("[data-goto]").forEach((a) => a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        noteState.chapter = Number(a.dataset.goto);
+        draw(a.dataset.anchor);
+      }));
+      if (anchor) {
+        const el = view.querySelector(`#note-${anchor}`);
+        el?.scrollIntoView({ block: "center" });
+        el?.classList.add("flash");
+      }
+    };
+    draw();
+}
 const plans = filesView("plans", () => html`<p class="hint">Vues 3D actuelles : <a href="#/cuve-rectangulaire-3d">cuve rectangulaire</a>, <a href="#/nouveau-reservoir-retenue">variante retenue</a> (pages avancées). La 3D de tous les types arrive à la phase 6.</p>`);
 const dossier = filesView("dossier", (p) => html`<p><a class="button primary" href="${api.exportUrl(p.id)}" download>Télécharger le projet (.hydra)</a></p>
   <p class="hint">Le fichier .hydra contient project.yaml et les fichiers d'entrée ; les résultats se recalculent à l'ouverture.</p>`);
