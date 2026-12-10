@@ -12,6 +12,8 @@ Deterministic calculation engine (no AI in the calculations) for two kinds of st
 
 Every value is traced: formula, inputs, unit and reference. Coefficients are in `config/*.yaml`.
 
+New to all this? Read the step-by-step [beginner guide](docs/GUIDE_DEBUTANT.md).
+
 ## Install
 
 Python 3.11 or more, on Windows:
