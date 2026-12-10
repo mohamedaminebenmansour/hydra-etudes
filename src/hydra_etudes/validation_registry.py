@@ -1288,11 +1288,27 @@ def m14_title_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {
         key: title.pipe_summary(spec["inputs"]) for key, spec in items.items() if "inputs" in spec
     }
-    holds = title.requires_pump_head("refoulement") and not title.requires_pump_head("gravity")
+    from hydra_etudes.m14_profil import intake
+
+    holds = (title.requires_pump_head("refoulement") and not title.requires_pump_head("gravity")
+             and intake.refoulement_default_is_not_gravity())  # fmt: skip
     out["refoulement_never_takes_gravity_default"] = (
         None if holds else "un refoulement prendrait le défaut gravitaire"
     )
     return out
+
+
+def m14_intake_adapter(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """ref_10 units (spec_M14 §4): a flow typed in m3/h is converted to L/s with the unit table of
+    M13; None = within the tolerance of the reference value (the item states a fact)."""
+    _reject_unknown(inputs, set(), "m14_profil.intake")
+    from hydra_etudes.m14_profil import intake
+
+    spec = _ref10_items("units")["flow_m3h_detected"]
+    typed = spec["inputs"]
+    got = intake.parse_answer("Q_l_s", {"value": typed["value"], "unit": typed["unit_typed"]}).value
+    ok = got is not None and abs(got - spec["value_l_s"]) <= spec.get("tol", 0.001) * spec["value_l_s"]
+    return {"flow_m3h_detected": None if ok else f"{got} L/s au lieu de {spec['value_l_s']} L/s"}
 
 
 def _depth_outputs(r: Any, numbered: bool) -> dict[str, Any]:
@@ -1433,6 +1449,7 @@ REGISTRY: dict[str, Adapter | None] = {
     "m14_profil.title": m14_title_adapter,
     "m14_profil.depth": m14_depth_adapter,
     "m14_profil.redesign": m14_redesign_adapter,
+    "m14_profil.intake": m14_intake_adapter,
 }
 
 # Blocks written without `expected`: block -> (inputs, expected)

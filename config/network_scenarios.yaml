@@ -31,6 +31,10 @@ defaults:
   # Upstream level H0 = ground level at the first point + head:
   head_above_ground_open_m: 1.5    # DEMO: the pipe starts at an open structure (water level in the BC or tank)
   head_above_ground_m: 30.0        # DEMO: the pipe starts on another pipe (OSS, OSD, node): available head
+  # DEMO – à confirmer: pumped main (refoulement) without pump head: level at the pump outlet = the
+  # HIGHEST ground level of the profile + this head. Never the gravity rule above (TN of the first
+  # point + 30 m gave a negative pressure at the end of PL 1). The pump head (HMT) is asked.
+  refoulement_head_above_highest_ground_m: 25.0
 
 # First word of the start / end name of a drawing that means an open water surface.
 open_structures: [BC, RSE]         # bassin de coupure (brise-charge), réservoir semi-enterré: to confirm

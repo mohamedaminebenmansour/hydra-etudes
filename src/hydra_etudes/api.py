@@ -63,6 +63,16 @@ class IntakeTurn(BaseModel):
     asked: list[str] = []
 
 
+class ProfilIntakeTurn(BaseModel):
+    """One turn of the project-data dialogue of a pipe read from a drawing (M14, spec_M14 §4)."""
+
+    kind: str = "refoulement"  # refoulement | gravity
+    kind_known: bool = True  # False: the type is asked first
+    text: str | None = None  # the answer to the question asked last (None: first turn)
+    answers: dict[str, Any] = {}
+    Di_m: float | None = None  # inside diameter, for the unit check of the flow
+
+
 class StudyText(BaseModel):
     """Texts of an optimiser run (outputs/nouveau-reservoir-<name>/)."""
 
@@ -228,6 +238,17 @@ def create_app(
             raise HTTPException(422, [load_config("ui_fr")["ai"]["errors"]["too_long"].format(
                 limit=load_config("ai")["max_text_chars"])])  # fmt: skip
         return JSONResponse(assistant.intake_turn(body.text, body.answers, body.asked))
+
+    @app.post("/api/profil/intake")
+    def post_profil_intake(body: ProfilIntakeTurn) -> JSONResponse:
+        """One question at a time (unit, why, DEMO fallback); the number comes from the rules of
+        m14_profil.intake, never from a model. Nothing is run."""
+        from hydra_etudes.m14_profil import intake
+
+        if body.kind not in ("refoulement", "gravity"):
+            raise HTTPException(422, ["Type de conduite : refoulement ou gravity."])
+        return JSONResponse(intake.turn(body.kind, body.answers, body.text,  # type: ignore[arg-type]
+                                        kind_known=body.kind_known, Di_m=body.Di_m))
 
     @app.post("/api/assistant/explain")
     def post_assistant_explain(body: StudyText) -> JSONResponse:

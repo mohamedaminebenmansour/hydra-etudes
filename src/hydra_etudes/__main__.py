@@ -175,6 +175,47 @@ def _reseau(csv_path: Path, out_root: Path | None) -> int:
     return 0
 
 
+PROFIL_HELP = """Any profile drawing (PDF, DXF, DWG, CSV, XLSX) -> checked profile -> all the studies.
+
+Per PL, in outputs/profil-<file>/<PL>/: the M10 files (DXF with the layer PROJET_OPTIMISE, Excel with
+the sheet « Profondeur et pente », Word note with the chapter « Profondeur, pentes et ligne
+optimisée », EPANET, trace), profondeur.json; a synthesis Excel when the file holds several PLs.
+What the drawing does not give (pump head or level H0, flow Q with its unit, stop / closure time) is
+asked: give it with --answers answers.yaml; unknown = DEMO value flagged « à confirmer ». A
+refoulement never takes the gravity default « TN + 30 m ».
+
+Exit code:
+  0  every PL was calculated
+  1  at least one PL stopped on an error (the others are written)
+  2  nothing run: file not found or unreadable, answers file wrong, or cells of the reading still to
+     review (red) without --accept-review"""
+
+
+def _profil(file: Path, out_root: Path | None, answers: Path | None, accept_review: bool,
+            no_save: bool) -> int:  # fmt: skip
+    """Run the whole study of a profile file and print a summary (no engineering here)."""
+    from hydra_etudes.m14_profil import intake
+    from hydra_etudes.m14_profil.readers import ReadError
+    from hydra_etudes.m14_profil.run import ReviewPending, run_profil, summary_lines
+
+    try:
+        raw = intake.read_answers_file(answers) if answers else None
+        run = run_profil(file, out_root, answers=raw, accept_review=accept_review,
+                         save=bool(raw) and not no_save)  # fmt: skip
+    except (ReadError, intake.IntakeError) as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    except ReviewPending as exc:
+        print("Lecture à revoir : le calcul n'est pas lancé.", *exc.messages, sep="\n  ", file=sys.stderr)
+        return 2
+    print(*summary_lines(run), sep="\n")
+    print(f"Durée         : {run.runtime_s:.1f} s")
+    print(f"Dossier       : {run.folder}")
+    for path in run.files:
+        print(f"  {path.relative_to(run.folder)} ({path.stat().st_size / 1024:.0f} Ko)")
+    return 0 if all(pl.ok for pl in run.pls) else 1
+
+
 BATCH_HELP = """Study of every profile CSV of a folder, and one synthesis (xlsx + json).
 
 Exit code:
@@ -509,6 +550,17 @@ def main(argv: list[str] | None = None) -> int:
     )  # fmt: skip
     b.add_argument("folder", type=Path, help="e.g. data/real/profiles/")
     b.add_argument("--out", type=Path, default=None, help="output root folder")
+    q = sub.add_parser(
+        "profil", help="any profile drawing -> checked profile -> every study, depth and optimised line",
+        description=PROFIL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+    )  # fmt: skip
+    q.add_argument("file", type=Path, help="e.g. data/demo/DEMO_profil_synthetique.csv")
+    q.add_argument("--out", type=Path, default=None, help="output root folder")
+    q.add_argument("--answers", type=Path, default=None, help="answers.yaml: HMT_m or H0_m_ngt, Q_l_s, T_ferm_s")
+    q.add_argument("--accept-review", action="store_true",
+                   help="calculate although reading cells are red (flagged in every output)")
+    q.add_argument("--no-save", action="store_true",
+                   help="do not write the answers into config/network_scenarios.yaml")
     e = sub.add_parser(
         "etude-aep", help="whole AEP study of a project (note APD, Excel annexes, EPANET, DXF)",
         description=ETUDE_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -556,6 +608,8 @@ def main(argv: list[str] | None = None) -> int:
         )  # fmt: skip
     if args.command == "reseau":
         return _reseau(args.profile, args.out)
+    if args.command == "profil":
+        return _profil(args.file, args.out, args.answers, args.accept_review, args.no_save)
     if args.command == "reseau-batch":
         return _reseau_batch(args.folder, args.out)
     if args.command == "etude-aep":
