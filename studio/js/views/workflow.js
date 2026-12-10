@@ -1,0 +1,350 @@
+// Projects and the 8 steps of a project (plan phase 2). Labels and forms come from config/workflow.yaml
+// through GET /api/workflow; every number comes from the engine. Manual entry first: the AI box only
+// writes proposals (origin « ai ») that the engineer accepts one by one.
+
+import * as api from "../api.js";
+import { html, number } from "../format.js";
+
+const KEY = "hydra.projet";
+export const wf = {
+  config: null, // GET /api/workflow
+  pid: localStorage.getItem(KEY), // open project
+  data: null, // GET /api/projets/<pid>/etat
+  listeners: new Set(),
+};
+
+const notify = () => wf.listeners.forEach((f) => f());
+
+export async function loadConfig() {
+  wf.config = await api.getWorkflow();
+  if (wf.pid) await refresh().catch(() => close());
+  return wf.config;
+}
+
+export async function refresh() {
+  if (!wf.pid) return;
+  wf.data = await api.getProjetState(wf.pid);
+  notify();
+}
+
+export async function open(pid) {
+  wf.pid = pid;
+  localStorage.setItem(KEY, pid);
+  await refresh();
+}
+
+function close() {
+  wf.pid = null;
+  wf.data = null;
+  localStorage.removeItem(KEY);
+  notify();
+}
+
+const errorBox = (e) => html`<div class="errors" role="alert">${(e.messages ?? [String(e)]).map((m) => html`<p>${m}</p>`)}</div>`;
+const ORIGIN_CLASS = { ai: "warning", demo: "pending", default: "pending" };
+const origin = (v) => html`<span class="badge origin-${v.origin} ${ORIGIN_CLASS[v.origin] ?? "ok"}" title="${v.source}">${v.label}</span>`;
+
+function header(main, step, extra = "") {
+  const s = wf.config.steps.find((x) => x.id === step);
+  return html`<h1 tabindex="-1">${s.label}</h1><p class="hint">${s.help}</p>${extra}`;
+}
+
+function needProject(main, step) {
+  if (wf.data) return false;
+  main.innerHTML = html`${header(main, step)}<div class="card empty"><p>Aucun projet ouvert.</p>
+    <p><a class="button primary" href="#/projets">Ouvrir ou créer un projet</a></p></div>`;
+  return true;
+}
+
+/** Run an action, show its errors in `box`, redraw `redraw` after. */
+async function act(box, fn, redraw) {
+  box.innerHTML = "";
+  try {
+    const out = await fn();
+    if (out?.steps) { wf.data = out; notify(); }
+    redraw?.();
+    return out;
+  } catch (e) {
+    box.innerHTML = errorBox(e);
+    return null;
+  }
+}
+
+/* Home: projects ------------------------------------------------------------------------------- */
+export const home = {
+  mount(main) {
+    const draw = async () => {
+      let list;
+      try {
+        list = await api.listProjets();
+      } catch (e) {
+        main.innerHTML = html`<h1 tabindex="-1">Projets</h1>${errorBox(e)}`;
+        return;
+      }
+      const owners = list.maitres_ouvrage.map((o) => html`<option>${o}</option>`);
+      const missions = Object.entries(list.missions).map(([k, v]) => html`<option value="${k}">${k} – ${v}</option>`);
+      const profs = list.profiles.map((p) => html`<option value="${p.id}">${p.name}</option>`);
+      main.innerHTML = html`
+        <h1 tabindex="-1">Projets</h1>
+        <p class="hint">Un projet = une étude complète, de la collecte des données au dossier. Il s'enregistre dans un dossier et s'envoie en un seul fichier .hydra.</p>
+        <div id="wf-errors"></div>
+        <section class="card wf-projects">
+          <h2>Mes projets</h2>
+          ${list.projects.length ? html`<table><thead><tr><th>Projet</th><th>Mission</th><th>Maître d'ouvrage</th><th>Ouvrages</th><th></th></tr></thead><tbody>
+            ${list.projects.map((p) => html`<tr${p.id === wf.pid ? html` class="current"` : ""}><td>${p.name}</td><td>${p.mission}</td><td>${p.maitre_ouvrage}</td><td class="num">${p.ouvrages}</td>
+              <td><button type="button" data-open="${p.id}">${p.id === wf.pid ? "Ouvert" : "Ouvrir"}</button></td></tr>`)}
+          </tbody></table>` : html`<p class="empty">Aucun projet pour le moment : créez-en un ou partez d'un exemple.</p>`}
+        </section>
+        <section class="card">
+          <h2>Nouveau projet</h2>
+          <form id="wf-new" class="fields">
+            <div class="field"><label for="wf-name">Nom</label><input id="wf-name" required placeholder="AEP Douar X – réservoir 200 m3"></div>
+            <div class="field"><label for="wf-owner">Maître d'ouvrage</label><select id="wf-owner">${owners}</select></div>
+            <div class="field"><label for="wf-mission">Mission</label><select id="wf-mission">${missions}</select></div>
+            <div class="field"><label for="wf-profile">Profil de critères</label><select id="wf-profile">${profs}</select></div>
+            <div class="field"><button class="primary" type="submit">Créer</button></div>
+          </form>
+        </section>
+        <section class="card">
+          <h2>Exemples</h2>
+          <ul class="wf-examples">${list.examples.map((x) => html`<li><button type="button" data-example="${x.id}">Créer</button> ${x.title}</li>`)}</ul>
+        </section>
+        <section class="card">
+          <h2>Importer un projet .hydra</h2>
+          <input type="file" id="wf-import" accept=".hydra,application/zip">
+        </section>`;
+      const box = main.querySelector("#wf-errors");
+      const go = async (pid) => { await open(pid); location.hash = "#/p-projet"; };
+      main.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => act(box, () => go(b.dataset.open))));
+      main.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", () =>
+        act(box, async () => go((await api.fromExample(b.dataset.example)).id))));
+      main.querySelector("#wf-new").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        act(box, async () => go((await api.createProjet({
+          name: main.querySelector("#wf-name").value, maitre_ouvrage: main.querySelector("#wf-owner").value,
+          mission: main.querySelector("#wf-mission").value, criteria_profile: main.querySelector("#wf-profile").value,
+        })).id));
+      });
+      main.querySelector("#wf-import").addEventListener("change", (ev) => {
+        const f = ev.target.files[0];
+        if (f) act(box, async () => go((await api.importProjet(f)).id));
+      });
+    };
+    draw();
+  },
+};
+
+/* Step Projet ---------------------------------------------------------------------------------- */
+const projet = {
+  mount(main) {
+    if (needProject(main, "projet")) return;
+    const p = wf.data;
+    const field = (f) => {
+      const v = p[f.key] ?? "";
+      const id = `wf-id-${f.key}`;
+      const input = f.choices
+        ? html`<select id="${id}" name="${f.key}">${Object.entries(f.choices).map(([k, label]) =>
+          html`<option value="${k}"${k === String(v) ? html` selected` : ""}>${k === label ? k : `${k} – ${label}`}</option>`)}</select>`
+        : html`<input id="${id}" name="${f.key}" type="${f.type === "integer" ? "number" : "text"}" value="${v}">`;
+      return html`<div class="field"><label for="${id}">${f.label}</label>${input}${f.help ? html`<p class="hint">${f.help}</p>` : ""}</div>`;
+    };
+    main.innerHTML = html`${header(main, "projet")}
+      <div id="wf-errors"></div>
+      <form class="card fields" id="wf-identity">${wf.config.identity_form.map(field)}
+        <div class="field"><button class="primary" type="submit">Enregistrer</button></div></form>
+      <p class="hint">Identifiant : <span class="mono">${p.id}</span>${p.example ? ` · créé depuis l'exemple « ${p.example} »` : ""}.</p>`;
+    const box = main.querySelector("#wf-errors");
+    main.querySelector("#wf-identity").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const out = {};
+      for (const f of wf.config.identity_form) {
+        const raw = ev.target.elements[f.key].value;
+        out[f.key] = f.type === "integer" ? (raw === "" ? null : Number(raw)) : raw;
+      }
+      act(box, () => api.putIdentity(p.id, out), () => projet.mount(main));
+    });
+  },
+};
+
+/* Values table (Données, Besoins) --------------------------------------------------------------- */
+function valuesTable(rows, editable) {
+  if (!rows.length) return html`<p class="empty">Aucune valeur.</p>`;
+  return html`<div class="card table-box"><table class="wf-values"><thead><tr><th>Valeur</th><th>Contenu</th><th>Unité</th><th>Origine</th><th>Source</th><th></th></tr></thead><tbody>
+    ${rows.map((v) => html`<tr data-path="${v.path}">
+      <td class="mono">${v.path}</td>
+      <td>${editable ? html`<input class="wf-edit" aria-label="${v.path}" value="${Array.isArray(v.value) ? v.value.join(", ") : v.value ?? ""}">` : number(v.value)}</td>
+      <td>${v.unit}</td><td>${origin(v)}</td><td class="hint">${v.source}</td>
+      <td>${v.accepted ? "" : html`<button type="button" class="primary" data-accept="${v.path}">Valider</button>`}</td></tr>`)}
+  </tbody></table></div>`;
+}
+
+const parse = (text, old) => {
+  if (typeof old === "number") { const x = Number(String(text).replace(",", ".")); return Number.isFinite(x) ? x : text; }
+  if (typeof old === "boolean") return text === "true" || text === "oui";
+  return text;
+};
+
+const donnees = {
+  mount(main) {
+    if (needProject(main, "donnees")) return;
+    const p = wf.data;
+    const pending = p.values.filter((v) => !v.accepted).length;
+    const chateau = p.ouvrages.filter((o) => o.kind === "chateau_eau");
+    main.innerHTML = html`${header(main, "donnees")}
+      <div id="wf-errors"></div>
+      ${pending ? html`<p class="errors warning" role="status">${pending} valeur(s) proposée(s) par l'IA : à valider avant le calcul.</p>` : ""}
+      ${valuesTable(p.values, true)}
+      <p class="hint">Modifier une valeur la note « valeur saisie ». Les valeurs DEMO restent à confirmer avec le maître d'ouvrage.</p>
+      <section class="card">
+        <h2>Ajouter une valeur</h2>
+        <form id="wf-add" class="fields">
+          <div class="field"><label for="wf-add-path">Chemin</label><input id="wf-add-path" placeholder="data.site.cote_tn_m" required></div>
+          <div class="field"><label for="wf-add-value">Valeur</label><input id="wf-add-value" required></div>
+          <div class="field"><label for="wf-add-unit">Unité</label><input id="wf-add-unit" placeholder="m"></div>
+          <div class="field"><label for="wf-add-source">Source</label><input id="wf-add-source" placeholder="plan topo, rapport de sol p. 4"></div>
+          <div class="field"><button type="submit">Ajouter</button></div>
+        </form>
+      </section>
+      ${chateau.length ? html`<section class="card wf-ai">
+        <h2>Aide IA (facultative)</h2>
+        <p class="hint">Décrivez le projet en une phrase : l'assistant propose des valeurs pour « ${chateau[0].name} ». Elles restent en attente jusqu'à votre validation ; l'IA ne calcule rien.</p>
+        <textarea id="wf-ai-text" rows="2" placeholder="Château d'eau 150 m3 pour 1200 habitants, sol 1.5 bar"></textarea>
+        <p><button type="button" id="wf-ai-go">Proposer des valeurs</button> <span id="wf-ai-by" class="hint"></span></p>
+      </section>` : ""}`;
+    const box = main.querySelector("#wf-errors");
+    const redraw = () => donnees.mount(main);
+    main.querySelectorAll(".wf-edit").forEach((input) => input.addEventListener("change", () => {
+      const path = input.closest("tr").dataset.path;
+      const old = p.values.find((v) => v.path === path);
+      const item = { value: parse(input.value, old.value), origin: "user" };
+      if (old.unit) item.unit = old.unit;
+      act(box, () => api.editValue(p.id, { path, item }), redraw);
+    }));
+    main.querySelectorAll("[data-accept]").forEach((b) => b.addEventListener("click", () =>
+      act(box, () => api.editValue(p.id, { path: b.dataset.accept, action: "accept" }), redraw)));
+    main.querySelector("#wf-add").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const raw = main.querySelector("#wf-add-value").value;
+      const x = Number(raw.replace(",", "."));
+      const item = { value: raw !== "" && Number.isFinite(x) ? x : raw, origin: "user" };
+      const unit = main.querySelector("#wf-add-unit").value, source = main.querySelector("#wf-add-source").value;
+      if (unit) item.unit = unit;
+      if (source) item.source = source;
+      act(box, () => api.editValue(p.id, { path: main.querySelector("#wf-add-path").value, item }), redraw);
+    });
+    main.querySelector("#wf-ai-go")?.addEventListener("click", () => act(box, async () => {
+      const text = main.querySelector("#wf-ai-text").value;
+      const found = await api.describe(text);
+      const o = chateau[0];
+      let last = null;
+      for (const [key, value] of Object.entries(found.project)) {
+        const cur = o.data[key];
+        const curValue = cur && typeof cur === "object" ? cur.value : cur;
+        if (curValue === value || value === null || value === undefined) continue;
+        last = await api.editValue(p.id, { path: `${o.id}.${key}`, item: { value, origin: "ai", source: `« ${text} » (${found.answered_by})` } });
+      }
+      return last;
+    }, redraw));
+  },
+};
+
+const besoins = {
+  mount(main) {
+    if (needProject(main, "besoins")) return;
+    const rows = wf.data.values.filter((v) => wf.data.besoins.includes(v.path));
+    main.innerHTML = html`${header(main, "besoins")}${valuesTable(rows, false)}
+      <p class="hint">Les valeurs se modifient à l'étape Données. Le calcul détaillé des besoins (horizon, pointes, volume) est fait par l'ouvrage, à l'étape Calcul, et justifié dans sa note.</p>`;
+  },
+};
+
+/* Step Ouvrages -------------------------------------------------------------------------------- */
+const ouvrages = {
+  mount(main) {
+    if (needProject(main, "ouvrages")) return;
+    const p = wf.data;
+    const kinds = wf.config.kinds;
+    main.innerHTML = html`${header(main, "ouvrages")}<div id="wf-errors"></div>
+      ${p.ouvrages.map((o) => html`<section class="card wf-ouvrage">
+        <h2>${o.name || o.id} <span class="badge engine">${kinds[o.kind]}</span></h2>
+        <p class="hint">Identifiant <span class="mono">${o.id}</span> · ${Object.keys(o.data).length} valeur(s)</p>
+        <ul>${o.inputs.map((f) => html`<li class="mono">${f}</li>`)}</ul>
+        <label class="hint">Ajouter un fichier <input type="file" data-upload="${o.id}"></label>
+      </section>`)}
+      <section class="card"><h2>Ajouter un ouvrage</h2>
+        <form id="wf-add-ouvrage" class="fields">
+          <div class="field"><label for="wf-o-kind">Type</label><select id="wf-o-kind">${Object.entries(kinds).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div>
+          <div class="field"><label for="wf-o-name">Nom</label><input id="wf-o-name" required></div>
+          <div class="field"><button type="submit">Ajouter</button></div>
+        </form></section>`;
+    const box = main.querySelector("#wf-errors");
+    const redraw = () => ouvrages.mount(main);
+    main.querySelectorAll("[data-upload]").forEach((input) => input.addEventListener("change", () => {
+      const f = input.files[0];
+      if (f) act(box, () => api.uploadInput(p.id, input.dataset.upload, f), redraw);
+    }));
+    main.querySelector("#wf-add-ouvrage").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      act(box, () => api.addOuvrage(p.id, main.querySelector("#wf-o-kind").value, main.querySelector("#wf-o-name").value), redraw);
+    });
+  },
+};
+
+/* Step Calcul ---------------------------------------------------------------------------------- */
+const calcul = {
+  mount(main) {
+    if (needProject(main, "calcul")) return;
+    const p = wf.data;
+    const runBox = (o) => {
+      const r = p.runs[o.id];
+      if (!r) return html`<p class="hint">Pas encore calculé.</p>`;
+      const ok = r.n_checks !== null ? r.n_checks - r.failed.length : null;
+      return html`
+        ${r.stale ? html`<p class="errors warning" role="status">Les données ont changé depuis ce calcul : à relancer.</p>` : ""}
+        <div class="kpis">
+          <div class="kpi"><p class="label">Étapes tracées</p><p class="value">${number(r.n_steps)}</p></div>
+          <div class="kpi${r.failed.length ? " error" : ""}"><p class="label">Vérifications conformes</p><p class="value">${ok === null ? "–" : `${ok} / ${r.n_checks}`}</p></div>
+          <div class="kpi"><p class="label">Durée</p><p class="value">${number(r.runtime_s)} <small>s</small></p><p class="detail">profil ${r.profile}</p></div>
+        </div>
+        ${r.failed.length ? html`<details><summary>${r.failed.length} vérification(s) non satisfaite(s)</summary><ul class="mono">${r.failed.map((id) => html`<li>${id}</li>`)}</ul></details>` : ""}
+        ${r.notes.map((n) => html`<p class="hint">${n}</p>`)}`;
+    };
+    main.innerHTML = html`${header(main, "calcul")}<div id="wf-errors"></div>
+      ${p.pending.length ? html`<p class="errors warning">Valeurs proposées par l'IA à valider d'abord (étape Données).</p>` : ""}
+      ${p.ouvrages.length ? "" : html`<p class="card empty">Ajoutez d'abord un ouvrage.</p>`}
+      ${p.ouvrages.map((o) => html`<section class="card wf-run" data-ouvrage="${o.id}">
+        <h2>${o.name || o.id}</h2>
+        <p><button type="button" class="primary" data-run="${o.id}">Calculer</button></p>
+        ${runBox(o)}</section>`)}`;
+    const box = main.querySelector("#wf-errors");
+    main.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", async () => {
+      b.disabled = true;
+      b.textContent = "Calcul en cours…";
+      await act(box, async () => { await api.runOuvrage(p.id, b.dataset.run); await refresh(); });
+      calcul.mount(main);
+    }));
+  },
+};
+
+/* Steps Note, Plans, Dossier: files of the runs ------------------------------------------------ */
+function filesView(step, extra = () => "") {
+  return {
+    mount(main) {
+      if (needProject(main, step)) return;
+      const p = wf.data;
+      const wanted = wf.config.outputs[step];
+      const files = p.outputs.filter((f) => wanted.some((s) => f.name.toLowerCase().endsWith(s)));
+      const byOuvrage = Object.groupBy ? Object.groupBy(files, (f) => f.ouvrage) : files.reduce((m, f) => ((m[f.ouvrage] ??= []).push(f), m), {});
+      main.innerHTML = html`${header(main, step)}${extra(p)}
+        ${files.length ? Object.entries(byOuvrage).map(([oid, list]) => html`<section class="card"><h2>${oid}</h2><ul class="wf-files">
+          ${list.map((f) => html`<li><a href="${api.outputUrl(p.id, f.path)}" download>${f.name}</a> <span class="hint">${number(f.size / 1024)} Ko · ${f.path}</span></li>`)}</ul></section>`)
+        : html`<p class="card empty">Aucun fichier : lancez le calcul des ouvrages (étape Calcul).</p>`}`;
+    },
+  };
+}
+
+const note = filesView("note", () => html`<p class="hint">Chaque note donne, pour chaque étape : formule, valeurs, résultat, unité, référence et verdict. La note unique au même plan pour tous les ouvrages arrive à la phase 4.</p>`);
+const plans = filesView("plans", () => html`<p class="hint">Vues 3D actuelles : <a href="#/cuve-rectangulaire-3d">cuve rectangulaire</a>, <a href="#/nouveau-reservoir-retenue">variante retenue</a> (pages avancées). La 3D de tous les types arrive à la phase 6.</p>`);
+const dossier = filesView("dossier", (p) => html`<p><a class="button primary" href="${api.exportUrl(p.id)}" download>Télécharger le projet (.hydra)</a></p>
+  <p class="hint">Le fichier .hydra contient project.yaml et les fichiers d'entrée ; les résultats se recalculent à l'ouverture.</p>`);
+
+export const steps = { projet, donnees, besoins, ouvrages, calcul, note, plans, dossier };

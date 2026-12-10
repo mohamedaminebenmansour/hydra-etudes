@@ -188,7 +188,9 @@ def create_app(
     from hydra_etudes.projet import api_routes as projet_routes
     from hydra_etudes.projet.repository import ProjectRepository
 
-    projet_routes.register(app, ProjectRepository(projects_root))
+    projects_repo = ProjectRepository(projects_root)
+    projet_routes.register(app, projects_repo)
+    projet_routes.register_workflow(app, projects_repo)
 
     @app.get("/api/form")
     def get_form() -> JSONResponse:

@@ -47,6 +47,7 @@ import * as rc from "./views/rc.js";
 import * as rcViews from "./views/rcviews.js";
 import * as structure from "./views/structure.js";
 import * as validation from "./views/validation.js";
+import * as workflow from "./views/workflow.js";
 
 // steps of the sidebar; `modules` = engine modules summed up by the status dot. `network` = a view of the pipe
 // profiles, independent of the study of the tank: step ids whose checks are summed up (empty: no check).
@@ -56,7 +57,13 @@ import * as validation from "./views/validation.js";
 // `checks` = step ids of that study whose checks are summed up (none: no count)
 // `carte` = a view of the group « Réseau depuis la carte » (project being edited, held by the server, GET /api/carte)
 // `profil` = a view of the group « Profil en long » (drawing being imported, held by the server, GET /api/profil)
-const ROUTES = [
+// Workflow of a project first (plan phase 2): the home « Projets » and the 8 steps of config/workflow.yaml
+// (names set from GET /api/workflow). Every former page stays reachable under « Outils (pages avancées) ».
+const WORKFLOW_ROUTES = [
+  { path: "projets", name: "Projets", view: workflow.home, wf: "home" },
+  ...Object.entries(workflow.steps).map(([id, view]) => ({ path: `p-${id}`, name: id, view, wf: id })),
+];
+const TOOL_ROUTES = [
   { path: "projet", name: "Projet", view: project },
   { path: "ensemble", name: "Vue d'ensemble", view: overview },
   { path: "hydraulique", name: "Hydraulique", view: hydraulics, modules: ["M1"] },
@@ -114,6 +121,8 @@ const ROUTES = [
   { path: "profil-quantites", name: "Quantités & coût", view: plViews.quantites, profil: true },
   { path: "profil-livrables", name: "Livrables", title: "Livrables du profil en long", view: plViews.livrables, profil: true },
 ];
+TOOL_ROUTES.forEach((r) => { r.tool = true; });
+const ROUTES = [...WORKFLOW_ROUTES, ...TOOL_ROUTES];
 
 const $ = (id) => document.getElementById(id);
 const main = $("view");
@@ -121,6 +130,10 @@ let leave = null; // cleanup of the current view
 let current = null;
 
 function stepStatus(route) {
+  if (route.wf) {
+    const st = workflow.wf.data?.steps?.[route.wf];
+    return st ? { status: st.status, label: st.text, count: st.count } : null;
+  }
   if (route.cuve) {
     const checks = Object.values(state.cuve?.steps ?? {}).filter((s) => s.check && route.checks.some((p) => s.id.startsWith(p)));
     if (!checks.length) return null;
@@ -171,23 +184,33 @@ function stepStatus(route) {
   return { status, count: total ? `${ok}/${total}` : "" };
 }
 
-function drawStepper() {
-  $("stepper").innerHTML = html`${ROUTES.map((route) => {
-    const s = stepStatus(route);
-    return html`
+function stepItem(route) {
+  const s = stepStatus(route);
+  return html`
       ${route.group ? html`<li class="step-group">${route.group}</li>` : ""}
       <li><a href="#/${route.path}" ${route === current ? html`aria-current="page"` : ""}>
         <span class="dot ${s?.status ?? "none"}"></span>
         <span>${route.name}</span>
         ${s ? html`<span class="visually-hidden">, ${s.label ?? STATUS[s.status]}</span>` : ""}
-        ${s?.count ? html`<span class="count" title="Vérifications conformes / total">${s.count}</span>` : ""}
+        ${s?.count ? html`<span class="count" title="${s.label ?? ""}">${s.count}</span>` : ""}
       </a></li>`;
-  })}`;
+}
+
+function drawStepper() {
+  const name = workflow.wf.data?.name;
+  const tools = ROUTES.filter((r) => r.tool);
+  $("stepper").innerHTML = html`
+    ${stepItem(ROUTES[0])}
+    <li class="step-group">${name ? `Projet : ${name}` : "Aucun projet ouvert"}</li>
+    ${ROUTES.filter((r) => r.wf && r.wf !== "home").map(stepItem)}
+    <li class="step-group tools"><details${current?.tool ? html` open` : ""}><summary>Outils (pages avancées)</summary>
+      <ol>${tools.map(stepItem)}</ol></details></li>`;
 }
 
 function drawTopBar() {
   const meta = state.study?.meta;
-  $("project-name").textContent = meta?.project.project_name ?? "Aucune étude calculée";
+  const wfName = current?.wf ? workflow.wf.data?.name : null;
+  $("project-name").textContent = wfName ?? meta?.project.project_name ?? "Aucune étude calculée";
   $("run-time").textContent = meta ? `Calculée en ${duration(meta.run_time_s * 1e3)}` : "";
   $("run-time").title = meta ? `${number(state.study.trace.length)} étapes de calcul` : "";
 }
@@ -202,8 +225,10 @@ function navigate() {
   document.title = `${route.title ?? route.name} – Hydra Studio`;
   drawStepper();
   main.className = `view-${route.path}`;
+  // the two buttons of the top bar drive the former demo study: shown on its pages only
+  for (const id of ["run", "present"]) $(id).hidden = Boolean(route.wf);
   setReservoirScope(Boolean(route.reservoir));
-  if (route.view !== project && !route.network && !route.etude && !route.reservoir && !route.carte && !route.profil && !route.cuve && !state.study) {
+  if (route.view !== project && !route.wf && !route.network && !route.etude && !route.reservoir && !route.carte && !route.profil && !route.cuve && !state.study) {
     main.innerHTML = html`
       <h1 tabindex="-1">${route.title ?? route.name}</h1>
       <div class="card empty">
@@ -242,6 +267,10 @@ $("present").addEventListener("click", start);
 initPresentation(open);
 
 initInspector();
+workflow.wf.listeners.add(() => {
+  drawTopBar();
+  drawStepper();
+});
 onStudy(() => {
   drawTopBar();
   drawStepper();
@@ -249,6 +278,8 @@ onStudy(() => {
 
 try {
   state.form = await getForm();
+  const wfConfig = await workflow.loadConfig();
+  for (const r of ROUTES) if (r.wf && r.wf !== "home") r.name = wfConfig.steps.find((x) => x.id === r.wf).label;
   state.draft = { ...state.form.project };
   addEventListener("hashchange", () => {
     if (location.hash !== `#/${current.path}`) navigate();

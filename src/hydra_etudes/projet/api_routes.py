@@ -138,3 +138,112 @@ def register(app: FastAPI, repo: ProjectRepository) -> None:
         except ProjectError as exc:
             raise fail(exc) from None
         return FileResponse(path, filename=path.name, media_type="application/zip")
+
+
+# --------------------------------------------------------------------------- workflow (phase 2)
+class ValueEdit(BaseModel):
+    path: str
+    item: Any = None  # plain value or {value, unit, origin, source}; None with action
+    action: str = "set"  # set | accept | remove
+
+
+class NewOuvrage(BaseModel):
+    kind: str
+    name: str
+
+
+def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
+    from hydra_etudes.projet import workflow as wf
+
+    def load(pid: str) -> Project:
+        try:
+            return repo.load(pid)
+        except ProjectError as exc:
+            raise HTTPException(404, exc.errors) from None
+
+    def saved(p: Project) -> JSONResponse:
+        try:
+            repo.save(p)
+        except ProjectError as exc:
+            raise HTTPException(422, exc.errors) from None
+        return state(p)
+
+    def state(p: Project) -> JSONResponse:
+        out = project_json(p)
+        out["file_problems"] = repo.check_files(p)
+        out["steps"] = wf.statuses(repo, p)
+        out["runs"] = {o.id: wf.last_run(repo, p, o.id) for o in p.ouvrages}
+        out["besoins"] = [path for path, _ in wf.besoins_values(p)]
+        out["outputs"] = wf.output_files(repo, p)
+        return JSONResponse(out)
+
+    def guard(fn: Any) -> Any:
+        try:
+            return fn()
+        except ProjectError as exc:
+            raise HTTPException(422, exc.errors) from None
+
+    @app.get("/api/workflow")
+    def workflow_config() -> JSONResponse:
+        c = wf.cfg()
+        pc = load_config("projects")
+        form = []
+        for f in c["identity_form"]:
+            f = dict(f)
+            src = f.pop("choices_from", None)
+            if src == "profiles":
+                f["choices"] = {n: profiles.load(n)["name"] for n in profiles.names()}
+            elif src:
+                v = load_config(src.split(":")[0])[src.split(":")[1]]
+                f["choices"] = v if isinstance(v, dict) else {x: x for x in v}
+            form.append(f)
+        kinds = {k: v["label"] for k, v in pc["ouvrage_kinds"].items()}
+        origins = {k: v["label"] for k, v in pc["origins"].items()}
+        return JSONResponse({"steps": c["steps"], "identity_form": form, "kinds": kinds,
+                             "origins": origins, "outputs": c["outputs"]})  # fmt: skip
+
+    @app.get("/api/projets/{pid}/etat")
+    def get_state(pid: str) -> JSONResponse:
+        return state(load(pid))
+
+    @app.put("/api/projets/{pid}")
+    def put_identity(pid: str, body: dict[str, Any]) -> JSONResponse:
+        p = load(pid)
+        return saved(guard(lambda: wf.update_identity(p, body)))
+
+    @app.post("/api/projets/{pid}/valeurs")
+    def post_value(pid: str, body: ValueEdit) -> JSONResponse:
+        p = load(pid)
+        if body.action == "accept":
+            return saved(guard(lambda: wf.accept(p, body.path)))
+        if body.action == "remove":
+            return saved(guard(lambda: wf.remove_value(p, body.path)))
+        if body.action != "set":
+            raise HTTPException(422, [f"action {body.action!r} inconnue (set, accept, remove)"])
+        return saved(guard(lambda: wf.set_value(p, body.path, body.item)))
+
+    @app.post("/api/projets/{pid}/ouvrages")
+    def post_ouvrage(pid: str, body: NewOuvrage) -> JSONResponse:
+        p = load(pid)
+        return saved(guard(lambda: wf.add_ouvrage(p, body.kind, body.name)))
+
+    @app.post("/api/projets/{pid}/ouvrages/{oid}/fichiers")
+    async def post_file(pid: str, oid: str, nom: str, request: Request) -> JSONResponse:
+        p = load(pid)
+        data = await request.body()
+        if not data:
+            raise HTTPException(422, ["fichier vide"])
+        try:
+            p.ouvrage(oid)
+        except KeyError as exc:
+            raise HTTPException(404, [str(exc.args[0])]) from None
+        return saved(guard(lambda: wf.attach_file(repo, p, oid, nom, data)))
+
+    @app.get("/api/projets/{pid}/sorties/{path:path}")
+    def get_output(pid: str, path: str) -> FileResponse:
+        load(pid)
+        root = repo.outputs(pid).resolve()
+        f = (root / path).resolve()
+        if root not in f.parents or not f.is_file():
+            raise HTTPException(404, [f"fichier {path!r} introuvable"])
+        return FileResponse(f, filename=f.name)
