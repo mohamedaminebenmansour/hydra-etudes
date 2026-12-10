@@ -29,7 +29,13 @@ note:
     "2.1": "Volume et niveaux"
     "2.2": "Équipements hydrauliques et plan"
     "3.1": "Quantités"
+    "2.3": "Réservoir enterré : profondeurs et surcharge en tête"
   defaults_title: "Hypothèses retenues (valeurs par défaut, à confirmer)"
+
+# Section titles of the rectangular tank steps (types that use it)
+_rect_sections: &rect_sections
+  "9.6": "Cuve rectangulaire : voiles et cloison"
+  "9.7": "Cuve rectangulaire : couverture, radier et sol"
 
 families:
   stockage: "Réservoirs de stockage"
@@ -41,6 +47,7 @@ types:
     label: "Bâche de reprise (station de pompage)"
     family: hydraulique
     engine: "catalogue/bache_reprise.py + M12 cuve rectangulaire"
+    note_sections: *rect_sections
     fields:
       Q_in_l_s: {label: "Débit d'arrivée (forage, adduction)", unit: "L/s", default: 10.0, min: 0.1, max: 2000.0}
       in_start_h: {label: "Arrivée : heure de début", unit: "h", default: 0, min: 0, max: 23, integer: true}
@@ -130,10 +137,25 @@ types:
   rect_sol:
     label: "Réservoir rectangulaire au sol"
     family: stockage
-    engine: "M12 cuve rectangulaire (plaques PyNite)"
+    engine: "M12 cuve rectangulaire + couverture et radier (plaques PyNite)"
+    note_sections: *rect_sections
     fields:
       L_m: {label: "Longueur intérieure", unit: "m", default: 10.0, min: 2.0, max: 60.0}
       B_m: {label: "Largeur intérieure", unit: "m", default: 6.0, min: 2.0, max: 40.0}
       Hw_m: {label: "Hauteur d'eau", unit: "m", default: 3.5, min: 1.0, max: 10.0}
       n_cells: {label: "Nombre de cuves", unit: "", default: 2, choices: [1, 2], integer: true}
       buried_depth_m: {label: "Enterrement du radier", unit: "m", default: 1.5, min: 0.0, max: 10.0}   # DEMO
+  rect_enterre:
+    label: "Réservoir rectangulaire enterré (couverture sous terre)"
+    family: stockage
+    engine: "M12 cuve rectangulaire + couverture et radier (plaques PyNite)"
+    note_sections: *rect_sections
+    fields:
+      L_m: {label: "Longueur intérieure", unit: "m", default: 10.0, min: 2.0, max: 60.0}
+      B_m: {label: "Largeur intérieure", unit: "m", default: 6.0, min: 2.0, max: 40.0}
+      Hw_m: {label: "Hauteur d'eau", unit: "m", default: 3.5, min: 1.0, max: 10.0}
+      n_cells: {label: "Nombre de cuves", unit: "", default: 2, choices: [1, 2], integer: true}
+      cover_m: {label: "Épaisseur de terre sur la couverture", unit: "m", default: 0.5, min: 0.0, max: 3.0,
+                help: "Protection thermique et mécanique. DEMO : 0,5 m."}   # DEMO
+      groundwater_depth_m: {label: "Profondeur de la nappe sous le terrain", unit: "m", default: 20.0, min: 0.0, max: 100.0,
+                            help: "Grande valeur = pas de nappe. Étude géotechnique."}   # DEMO – to confirm by the soil report

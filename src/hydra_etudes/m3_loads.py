@@ -65,6 +65,7 @@ class HoopBand(BaseModel):
     z_top_m: float
     h_m: float  # water depth used
     T_kn_per_m: float
+    T_E_kn_per_m: float = 0.0  # hydrodynamic hoop tension (seismic, review C6), 0 without seismic
 
 
 class HoopResult(BaseModel):
@@ -305,6 +306,41 @@ def housner_ratios(
     return {"mi_over_m": mi, "mc_over_m": mc, "hi_m": hi, "hc_m": hc, "Tc_s": tc}
 
 
+def wall_force_density(P: float, h: float, H: float, y: float) -> float:
+    """Force per unit height at y (from the floor) of a wall resultant P applied at height h,
+    linear in y (ACI 350.3-06 §5.3.3): w = P / H^2 [4H - 6h - (6H - 12h) y / H] (>= 0).
+    Integral over H = P, moment about the floor = P h."""
+    return max(0.0, P / H**2 * (4 * H - 6 * h - (6 * H - 12 * h) * y / H))
+
+
+def hydrodynamic_hoop(hoop: HoopResult, H: float, seis: SeismicResult, rec: Recorder) -> HoopResult:
+    """Seismic hoop tension per band (review C6). The impulsive (mi Sd_i at hi) and convective
+    (mc Sd_c at hc) wall forces are spread over the height (wall_force_density); with a pressure
+    p0(y) cos(theta) round the wall, the resultant per height is w = pi R p0, so the hoop tension
+    is N = p0 R = w / pi. Impulsive and convective are combined SRSS (EC8-4 / ACI 350.3)."""
+    pi_ = seis.mi_t * seis.Sd_i_m_s2
+    pc_ = seis.mc_t * seis.Sd_c_m_s2
+    ref = "ACI 350.3-06 §5.3.3 (vertical distribution), EC8-4 A.2 (SRSS)"
+    bands = []
+    for b in hoop.bands:
+        y = (b.z_bottom_m + b.z_top_m) / 2 if hoop.convention == "mid_band" else b.z_bottom_m
+        n_i = rec(f"HOOP.B{b.band}.N_i", "8.8", f"Impulsive hoop tension, band {b.band}",
+                  "N_i = P_i / (pi H^2) * (4H - 6h_i - (6H - 12h_i) y / H)",
+                  {"P_i": pi_, "H": H, "h_i": seis.hi_m, "y": y},
+                  lambda P_i, H, h_i, y: wall_force_density(P_i, h_i, H, y) / math.pi, "kN/m",
+                  ref)  # fmt: skip
+        n_c = rec(f"HOOP.B{b.band}.N_c", "8.8", f"Convective hoop tension, band {b.band}",
+                  "N_c = P_c / (pi H^2) * (4H - 6h_c - (6H - 12h_c) y / H)",
+                  {"P_c": pc_, "H": H, "h_c": seis.hc_m, "y": y},
+                  lambda P_c, H, h_c, y: wall_force_density(P_c, h_c, H, y) / math.pi, "kN/m",
+                  ref)  # fmt: skip
+        n_e = rec(f"HOOP.B{b.band}.N_E", "8.8", f"Hydrodynamic hoop tension, band {b.band}",
+                  "N_E = sqrt(N_i^2 + N_c^2)", {"N_i": n_i, "N_c": n_c},
+                  lambda N_i, N_c: math.sqrt(N_i**2 + N_c**2), "kN/m", ref)  # fmt: skip
+        bands.append(b.model_copy(update={"T_E_kn_per_m": n_e}))
+    return hoop.model_copy(update={"bands": bands})
+
+
 def damping_eta(xi: float, eta_min: float) -> float:
     """EC8: eta = max(sqrt(10 / (5 + xi)), eta_min), xi in %."""
     return max(math.sqrt(10 / (5 + xi)), eta_min)
@@ -378,6 +414,8 @@ def run(
     per = _periods(geom, td, e_mpa, g_w, scfg, mat, rec, K_support_kn_m)
     soil = soil_class if soil_class is not None else scfg["default_soil_class"]
     seis = _seismic(geom, td, per, ag_g, soil, g_w, g_s, scfg, mat, rec)
+    if seis is not None:
+        hoop = hydrodynamic_hoop(hoop, geom.Hw_m, seis, rec)
     combos = _combinations(td, wind, seis, cfg("combinations"), rec)
     return LoadsResult(
         takedown=td, hoop=hoop, wind=wind, periods=per, seismic=seis, combinations=combos

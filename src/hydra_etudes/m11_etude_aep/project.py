@@ -33,6 +33,7 @@ from hydra_etudes.m11_etude_aep.network import (
     pipe_classes,
     solve_tree,
 )
+from hydra_etudes.m11_etude_aep.settings import settings
 from hydra_etudes.m11_etude_aep.study_input import Inconsistency, read_project
 from hydra_etudes.trace import CalcStep
 
@@ -172,7 +173,7 @@ def run_network(
     """Both cases of config `projects.<name>`, the DE / PN of each pipe, the flow checks of the
     design case, the other exponents and (run_epanet) the EPANET cross-check of each case."""
     cfg = load_config("etude_aep")
-    project = cfg["projects"][name]
+    project = settings(cfg, name, data_dir)
     data = read_input(data_dir, project["cases"])
     hw = hazen_williams(cfg, project["hw_exponent"] if exponent is None else exponent)
     variants_hw = exponent_variants(cfg, hw)

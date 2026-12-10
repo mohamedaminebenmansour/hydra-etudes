@@ -19,6 +19,7 @@ from hydra_etudes.m10_reseau.outputs import check_writable
 from hydra_etudes.m11_etude_aep import drawing, epanet, note, workbook
 from hydra_etudes.m11_etude_aep.bundle import AepBundle, make_bundle
 from hydra_etudes.m11_etude_aep.compare import compare
+from hydra_etudes.m11_etude_aep.settings import known, settings
 from hydra_etudes.m11_etude_aep.study import run_study
 from hydra_etudes.pipeline import DEFAULT_OUT_ROOT, slugify
 
@@ -51,12 +52,12 @@ def run_outputs(
     data_dir = project_yaml.parent
     name = data_dir.name
     acfg = load_config("etude_aep")
-    if name not in acfg["projects"]:
+    if not known(acfg, name, data_dir):
         raise KeyError(name)
     cfg = acfg["outputs"]
     out = Path(out_root) / folder_name(name, cfg)
     files = {kind: out / fname for kind, fname in cfg["files"].items()}
-    cases = acfg["projects"][name]["cases"]
+    cases = settings(acfg, name)["cases"]
     labels = cfg["case_labels"]
     files |= {
         f"inp_{case}": out / cfg["inp_pattern"].format(case=labels.get(case, case))

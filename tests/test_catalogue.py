@@ -206,7 +206,7 @@ def test_routes(tmp_path: Path):
 # --------------------------------------------------------------------------- engine types (slow)
 @pytest.mark.slow
 @pytest.mark.parametrize("key", ["sol_circulaire", "semi_enterre", "chateau_fut",
-                                 "chateau_poteaux", "rect_sol", "bache_reprise"])  # fmt: skip
+                                 "chateau_poteaux", "rect_sol", "rect_enterre", "bache_reprise"])  # fmt: skip
 def test_every_type_runs_with_its_defaults(tmp_path: Path, key: str):
     r = run_type(key, {}, tmp_path)
     assert r.result.failed == []

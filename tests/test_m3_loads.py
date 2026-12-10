@@ -17,6 +17,12 @@ from hydra_etudes.trace import Trace
 REL = 0.01
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 @pytest.fixture(scope="module")
 def geo():
     return m2.run(m2.GeometryInput(V_m3=100, tower_height_m=20))[0]

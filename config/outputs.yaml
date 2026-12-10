@@ -71,6 +71,7 @@ sections:                   # sub-headings of the note (CalcStep.section)
   "8.5": "Seismic forces"
   "8.6": "Sloshing"
   "8.7": "Tank empty"
+  "8.8": "Hydrodynamic hoop tension (review C6)"
   "9.1": "Roof"
   "9.2": "Ring beams"
   "9.3.1": "Wall: hoop steel and watertightness"

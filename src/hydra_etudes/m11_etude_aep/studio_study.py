@@ -16,6 +16,7 @@ from typing import Any
 from hydra_etudes.config import load_config
 from hydra_etudes.m10_reseau.studio import NetworkError
 from hydra_etudes.m11_etude_aep.compare import compare
+from hydra_etudes.m11_etude_aep.settings import known, settings
 from hydra_etudes.m11_etude_aep.study import run_study
 from hydra_etudes.m11_etude_aep.water_hammer import read_envelopes
 from hydra_etudes.serialize import step_contract
@@ -47,7 +48,7 @@ def study_contract(name: str, etude_root: Path) -> Json:
     """JSON of the whole study of project `name`; NetworkError (French) when it cannot be built."""
     texts = load_config("ui_fr")["etude_aep"]
     cfg = load_config("etude_aep")
-    if name not in cfg["projects"]:
+    if not known(cfg, name, Path(etude_root) / name):
         raise NetworkError(404, [texts["unknown_project"]])
     data_dir = Path(etude_root) / name
     key = (name, str(data_dir.resolve()))
@@ -114,7 +115,7 @@ def build(name: str, data_dir: Path, cfg: Json, texts: Json) -> Json:
                 "steg_peak_h": cfg["reservoir_behaviour"]["auto_schedule"]["steg_peak_h"],
                 "adopted_method": cfg["pumping"]["adopted_method"],
                 "head_loss_methods": cfg["pumping"]["head_loss_methods"],
-                "validation_variant": cfg["projects"][name]["pumping"]["validation_variant"],
+                "validation_variant": settings(cfg, name)["pumping"]["validation_variant"],
             },
             "checks_ok": sum(1 for s in checks if s.check.ok),  # type: ignore[union-attr]
             "checks_ko": sum(1 for s in checks if not s.check.ok),  # type: ignore[union-attr]

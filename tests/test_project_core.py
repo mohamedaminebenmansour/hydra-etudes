@@ -28,6 +28,7 @@ from hydra_etudes.projet.sourced import Sourced, as_sourced
 ROOT = Path(__file__).resolve().parents[1]
 
 
+
 @pytest.fixture
 def repo(tmp_path: Path) -> ProjectRepository:
     return ProjectRepository(tmp_path / "projects")
@@ -228,7 +229,7 @@ def test_demo_tank_through_a_project(repo):
     o = p.ouvrage("chateau")
     assert o.data["population"].value == 900 and o.data["population"].origin == "demo"
     s = run_ouvrage(repo, p.id, "chateau")
-    assert (s.n_steps, s.n_checks, s.failed) == (1147, 119, [])
+    assert (s.n_steps, s.n_checks, s.failed) == (1196, 119, [])  # 1147 before review C6-C10
     assert (repo.outputs(p.id) / "chateau" / "run.json").is_file()
 
 

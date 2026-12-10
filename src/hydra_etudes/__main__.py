@@ -288,7 +288,9 @@ def _etude_aep(project_yaml: Path, out_root: Path | None) -> int:
     try:
         r = run_outputs(project_yaml, *([out_root] if out_root else []))
     except KeyError as exc:
-        print(f"Projet {exc.args[0]!r} absent de config/etude_aep.yaml (projects)", file=sys.stderr)
+        print(f"Projet {exc.args[0]!r} : ni dans config/etude_aep.yaml (projects), ni de fichier "
+              "etude.yaml à côté de project.yaml (même contenu, sous la clé etude_aep)",
+              file=sys.stderr)  # fmt: skip
         return 1
     except (FileNotFoundError, ValueError) as exc:
         print("Données du projet non valides :", exc, sep="\n  ", file=sys.stderr)

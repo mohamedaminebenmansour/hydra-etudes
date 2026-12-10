@@ -26,6 +26,7 @@ from hydra_etudes.m10_reseau import hydraulics as hyd
 from hydra_etudes.m10_reseau import pipes as pe
 from hydra_etudes.m11_etude_aep import demand as dem
 from hydra_etudes.m11_etude_aep.project import hazen_williams
+from hydra_etudes.m11_etude_aep.settings import settings
 from hydra_etudes.m11_etude_aep.study_input import Inconsistency, ProjectData, read_project
 from hydra_etudes.trace import CalcStep, Recorder
 
@@ -129,7 +130,7 @@ def power_kw(rho: float, g: float, Q: float, HMT: float, eta: float) -> float:
 
 def constants(cfg: Mapping[str, Any], project_raw: Mapping[str, Any], name: str) -> Constants:
     h, n = load_config("hydraulics"), load_config("network_criteria")["hydraulics"]
-    hw = hazen_williams(dict(cfg), cfg["projects"][name]["hw_exponent"])
+    hw = hazen_williams(dict(cfg), settings(cfg, name)["hw_exponent"])
     return Constants(
         g=h["g_m_s2"], nu=h["kinematic_viscosity_m2_s"], rho=cfg["pumping"]["water_density_kg_m3"],
         colebrook=n["colebrook"], laminar=n["laminar"], hw_k=hw.k, hw_n=hw.n, hw_n_d=hw.n_d,
@@ -384,7 +385,7 @@ def run(
     cfg = load_config("etude_aep") if cfg is None else cfg
     raw = project.raw
     p = cfg["pumping"]
-    pp = cfg["projects"][project.name]["pumping"]
+    pp = settings(cfg, project.name)["pumping"]
     k = constants(cfg, raw, project.name) if k is None else k
     src, res, main = raw["source"], raw["reservoir"], raw["rising_main"]
     q_l_s = project.pumping.design_q_l_s

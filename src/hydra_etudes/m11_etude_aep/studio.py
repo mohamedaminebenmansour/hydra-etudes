@@ -27,6 +27,7 @@ from hydra_etudes.m11_etude_aep.placement import (
     write_coordinates,
 )
 from hydra_etudes.m11_etude_aep.project import COORD_FILE, ProjectNetwork, read_input, run_network
+from hydra_etudes.m11_etude_aep.settings import known, settings
 from hydra_etudes.serialize import step_contract
 from hydra_etudes.trace import CalcStep
 from hydra_etudes.trace_links import input_links
@@ -56,7 +57,7 @@ def network_contract(name: str, etude_root: Path = ETUDE_ROOT) -> Json:
     """JSON of the network of project `name`; NetworkError (French) when it cannot be built."""
     texts = load_config("ui_fr")["etude_aep"]
     cfg = load_config("etude_aep")
-    if name not in cfg["projects"]:
+    if not known(cfg, name, Path(etude_root) / name):
         raise NetworkError(404, [texts["unknown_project"]])
     data_dir = etude_root / name
     try:
@@ -65,7 +66,7 @@ def network_contract(name: str, etude_root: Path = ETUDE_ROOT) -> Json:
         raise NetworkError(404, [texts["missing_data"].format(name=name)]) from None
     except ValueError as exc:
         raise NetworkError(422, [texts["invalid_data"].format(name=name, error=exc)]) from exc
-    out = build(net, steps, cfg["projects"][name]["source"], cfg, texts["schema"])
+    out = build(net, steps, settings(cfg, name)["source"], cfg, texts["schema"])
     out["meta"]["map"] = map_contract(cfg, name, texts["carte"])
     out["meta"]["presentation"] = texts["presentation"]  # captions of the chapter in Présentation
     add_drawn_lengths(out, net, cfg["studio"]["map"]["placement"])
@@ -102,14 +103,14 @@ def save_coordinates(name: str, payload: Any, etude_root: Path, today: str) -> J
     path is built here from it, nothing of the path comes from the client. NetworkError (French)."""
     texts = load_config("ui_fr")["etude_aep"]
     cfg = load_config("etude_aep")
-    if name not in cfg["projects"]:
+    if not known(cfg, name, Path(etude_root) / name):
         raise NetworkError(404, [texts["unknown_project"]])
     root = etude_root.resolve()
     data_dir = (root / name).resolve()
     if data_dir.parent != root:  # a project name is one folder below the root, nothing else
         raise NetworkError(404, [texts["unknown_project"]])
     try:
-        data = read_input(data_dir, cfg["projects"][name]["cases"])
+        data = read_input(data_dir, settings(cfg, name)["cases"])
     except FileNotFoundError:
         raise NetworkError(404, [texts["missing_data"].format(name=name)]) from None
     except ValueError as exc:
@@ -143,7 +144,7 @@ def save_coordinates(name: str, payload: Any, etude_root: Path, today: str) -> J
 def map_contract(cfg: Json, name: str, labels: Json) -> Json:
     """Settings of the view « Réseau – Carte » (config etude_aep `studio.map`, project `area`):
     Leaflet (pinned version + SRI), background layers, pressure classes, area of the project."""
-    return {**cfg["studio"]["map"], "area": cfg["projects"][name].get("area"), "labels": labels}
+    return {**cfg["studio"]["map"], "area": settings(cfg, name).get("area"), "labels": labels}
 
 
 def _cases(net: ProjectNetwork, get: Any) -> Json:
@@ -218,7 +219,7 @@ def build(net: ProjectNetwork, steps: list[CalcStep], source: str, cfg: Json, la
             "coordinates_file": COORD_FILE,
             "checks_ok": sum(1 for s in steps if s.check is not None and s.check.ok),
             "checks_ko": sum(1 for s in steps if s.check is not None and not s.check.ok),
-            "case_titles": {c: cfg["projects"][net.name]["cases"][c]["title"] for c in net.cases},
+            "case_titles": {c: settings(cfg, net.name)["cases"][c]["title"] for c in net.cases},
             "display": _display(cfg, net),
             "layout_rows": max(s.row for s in slots.values()) + 1,
             "labels": labels,
@@ -293,7 +294,7 @@ def elevation_contract(
     texts = load_config("ui_fr")["etude_aep"]
     msgs = texts["elevation_messages"]
     cfg = load_config("etude_aep")
-    if name not in cfg["projects"]:
+    if not known(cfg, name, Path(etude_root) / name):
         raise NetworkError(404, [texts["unknown_project"]])
     ecfg = cfg["studio"]["map"]["elevation"]
     out: Json = {
@@ -319,7 +320,7 @@ def elevation_contract(
         return out
     out["enabled"] = True
     try:
-        data = read_input(etude_root / name, cfg["projects"][name]["cases"])
+        data = read_input(etude_root / name, settings(cfg, name)["cases"])
     except FileNotFoundError:
         raise NetworkError(404, [texts["missing_data"].format(name=name)]) from None
     except ValueError as exc:

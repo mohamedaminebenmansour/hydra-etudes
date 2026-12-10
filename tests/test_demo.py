@@ -14,6 +14,12 @@ from hydra_etudes.trace import check
 REL = 0.01
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 @pytest.fixture(scope="module")
 def demo_run(tmp_path_factory):
     """Run the CLI once; keep the StudyResult it produced."""

@@ -94,3 +94,17 @@ Chromium (tests/ui/workflow_flow.cjs, marked slow, skipped without node + playwr
   `/api/workflow` returns `catalogue`; `POST /ouvrages {kind: reservoir, name, type}`.
 - Studio step Ouvrages: type chosen by family, form per ouvrage (unit, range, origin badge);
   a change = « valeur saisie ». Tests: tests/test_catalogue.py (hand values in its docstring).
+
+## 12. Phase 3b
+- M11 on any project: a study absent from config/etude_aep.yaml `projects` carries the same block
+  in `<data folder>/etude.yaml` (key `etude_aep`; required: title, source, hw_exponent, cases,
+  pumping). `m11_etude_aep/settings.py` (`known`, `settings`, `register`; names checked, no path
+  from a client). Same steps and values as Chaâmba under another name (tests/test_m11_settings.py).
+- Rectangular roof slab and raft: `m12_reservoir/rect/slabs.py` `design_slabs(res, cover_m)`
+  (plate FEM per cell, rect_tank.yaml `edges.roof/raft`, `slabs`): roof G = slab + earth cover,
+  Q = live or cover surcharge; raft under the upward pressure of the empty tank; bearing (full)
+  and uplift (empty, groundwater). Steps M12.RSLAB.* (note 9.7). Used by rect_sol, bâche.
+- Type `rect_enterre`: earth over the whole wall height, roof + cover as a surcharge at the wall
+  top, groundwater counted from the wall top for the walls and from the ground for the raft.
+- Review C6-C10 (tank engine defaults changed): see docs/PROGRESS.md status and
+  tests/test_review_c6_c10.py (hand values). Older method tests pin the pre-review config.

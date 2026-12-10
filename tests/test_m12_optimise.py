@@ -24,6 +24,12 @@ COST = load_config("costs")
 # --------------------------------------------------------------------------- #
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 def test_pareto_hand_case():
     # (cost, margin): 0 (100, 5), 1 (120, 10), 2 (110, 3) dominated by 0, 3 (130, 10) dominated by
     # 1, 4 = 0 (equal points: neither dominates the other)

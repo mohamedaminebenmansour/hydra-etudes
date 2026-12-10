@@ -14,6 +14,12 @@ from hydra_etudes.trace import Trace
 REL = 0.01
 
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _pre_review(pre_review_config):
+    """Hand values of this module: config before review C6-C10 (tests/conftest.py)."""
+    yield
+
 @pytest.fixture(scope="module")
 def geo_loads():
     g, _ = m2.run(m2.GeometryInput(V_m3=100, tower_height_m=20))
@@ -138,8 +144,13 @@ def test_raft_steel_plate_on_shaft(demo):
     assert t.get("M6.RAFT.M_sup_u").value == pytest.approx(427.55, rel=REL)
     # inner panel SS: 3 * 56.94 * 1.675^2 / 16 = 29.95 (top face)
     assert t.get("M6.RAFT.M_span_u").value == pytest.approx(29.95, rel=REL)
-    # mu = 427.8 / (0.74^2 * 14167) = 0.0551 ; shear (27.78 * (50.41 - 2.806) / 2) / 1.675
-    assert t.get("M6.RAFT.bot.mu").value == pytest.approx(0.0551, rel=REL)
+    # review C7: design moment = max(ELU, ACC * fsu / fsu_acc), fsu = 400 / 1.15, fsu_acc = 400
+    m_acc = t.get("M6.RAFT.ACC.M_sup_u").value
+    m_d = max(427.55, m_acc * (400 / 1.15) / 400)
+    assert t.get("M6.RAFT.Mu_sup").value == pytest.approx(m_d, rel=REL)
+    # mu = Mu / (0.74^2 * 14167) (0.0551 for the ELU moment alone) ; shear below: ELU
+    assert t.get("M6.RAFT.bot.mu").value == pytest.approx(m_d / (0.74**2 * 14167), rel=REL)
+    # shear (27.78 * (50.41 - 2.806) / 2) / 1.675
     assert t.get("M6.RAFT.V_u").value == pytest.approx(394.7, rel=REL)
     assert t.get("M6.RAFT.tau").value == pytest.approx(533.4, rel=REL)  # 394.7 / 0.74
     assert {s.element for s in res.steel} == {"raft (bottom face)", "raft (top face)"}
