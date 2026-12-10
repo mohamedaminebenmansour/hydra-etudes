@@ -35,6 +35,22 @@ def _data_from(ref: str) -> dict[str, Sourced]:
     return {k: Sourced(value=v, origin="demo", source=src) for k, v in block.items()}
 
 
+def _reservoir_data(type_key: str, values: dict[str, Any]) -> dict[str, Sourced]:
+    """Form of a catalogue type: defaults (origin « default »), then the example's own values."""
+    from hydra_etudes.catalogue import form
+
+    src = "config/projects.yaml examples"
+    data = {"type": Sourced(value=type_key, origin="demo", source=src)}
+    for f in form(type_key):
+        if f.default is not None:
+            data[f.key] = Sourced(value=f.default, unit=f.unit, origin="default",
+                                  source="config/catalogue.yaml")  # fmt: skip
+    units = {f.key: f.unit for f in form(type_key)}
+    for k, v in values.items():
+        data[k] = Sourced(value=v, unit=units.get(k, ""), origin="demo", source=src)
+    return data
+
+
 def materialise(eid: str, repo: ProjectRepository, *, pid: str | None = None,
                 base: Path = REPO_ROOT) -> Any:  # fmt: skip
     """Create project `pid` (default: the example id, -2... if taken) from example `eid`."""
@@ -59,6 +75,8 @@ def materialise(eid: str, repo: ProjectRepository, *, pid: str | None = None,
                                          origin="imported", source=f)  # fmt: skip
                 paths += added
             data = _data_from(spec["data_from"]) if spec.get("data_from") else {}
+            if spec.get("reservoir_type"):
+                data = _reservoir_data(spec["reservoir_type"], spec.get("values", {}))
             ouvrages.append(Ouvrage(id=spec["id"], kind=spec["kind"], name=spec.get("name", ""),
                                     inputs=paths, data=data))  # fmt: skip
         p = p.model_copy(update={"ouvrages": ouvrages})

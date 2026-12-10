@@ -29,6 +29,9 @@ dependencies = [
     "pyshp>=2.3,<3",  # M13 Shapefile (pure Python, step R2); 3.1 leaves the .dbf header open
 ]
 
+[project.scripts]
+hydra-studio = "hydra_etudes.launcher:main"  # plan phase 7: start the Studio, first-run example
+
 [project.optional-dependencies]
 ocr = ["pypdfium2", "pytesseract", "Pillow"]  # V9 PDF without text
 ifc = ["ifcopenshell"]  # reservoir plan R7 IFC export (owner-approved 2026-12-10)

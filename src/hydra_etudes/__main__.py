@@ -35,7 +35,11 @@ def _demo(out_root: Path | None) -> int:
 
 
 def _studio(
-    port: int, browser: bool, profiles: Path | None = None, reseau_out: Path | None = None
+    port: int,
+    browser: bool,
+    profiles: Path | None = None,
+    reseau_out: Path | None = None,
+    path: str = "/",
 ) -> int:
     """Serve the Studio on this computer only; open the browser once the server answers.
 
@@ -65,7 +69,7 @@ def _studio(
             time.sleep(0.1)
         print(f"PROTOTYPE - NOT FOR CONSTRUCTION\nHydra Studio: {url} (Ctrl+C to stop)", flush=True)
         if browser:
-            webbrowser.open(url)
+            webbrowser.open(url + path)
 
     threading.Thread(target=announce, daemon=True).start()
     try:
@@ -513,6 +517,10 @@ def _reseau_carte(path: Path, out_root: Path | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if not (sys.argv[1:] if argv is None else argv):  # no command: start the Studio (phase 7)
+        from hydra_etudes.launcher import main as launch
+
+        return launch([])
     parser = argparse.ArgumentParser(prog="python -m hydra_etudes")
     sub = parser.add_subparsers(dest="command", required=True)
     v = sub.add_parser("validate", help="compare the engine with tests/reference/ref_*.yaml")

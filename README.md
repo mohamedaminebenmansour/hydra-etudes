@@ -14,7 +14,13 @@ Every value is traced: formula, inputs, unit and reference. Coefficients are in 
 
 New to all this? Read the step-by-step [beginner guide](docs/GUIDE_DEBUTANT.md).
 
-## Install
+## Install the simple way (Windows)
+
+Double-click `windows\installer.bat`, then the **Hydra Studio** icon on the desktop. The first start
+opens an example project with 6 reservoirs. Details: [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md).
+On any system: `pip install -e .` then `hydra-studio`.
+
+## Install (developer)
 
 Python 3.11 or more, on Windows:
 
@@ -40,6 +46,7 @@ pytest
 
 | Command | What it does |
 |---|---|
+| `hydra-studio` (or `python -m hydra_etudes`) | Hydra Studio in the browser; first start creates an example project |
 | `python -m hydra_etudes studio` | Hydra Studio in the browser, on this computer only |
 | `python -m hydra_etudes demo` | study of the demo tank, files in `outputs/` |
 | `python -m hydra_etudes validate` | engine against the reference cases of `tests/reference/` |
