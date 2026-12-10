@@ -1,0 +1,37 @@
+# =====================================================================
+# profile_rules.yaml — DEMO VALUES. Prototype only, NOT for construction.
+# Used by m14_profil/depth.py (spec_M14 §6.1 « Revue profondeur et pentes »).
+# Units: SI (m, %, TND). Every value below is a DEMO default to be confirmed by the engineer.
+# Depth = TN - projet, as the row « Ecarts Projet - TN » of the drawing. What « projet » means on
+# the drawing (pipe axis or generatrix) is à confirmer.
+# =====================================================================
+meta:
+  status: DEMO
+
+depth:
+  depth_min_m: 0.80                # DEMO – à confirmer: minimum cover; below = failure
+  depth_target_m: 1.20             # DEMO – à confirmer: reference depth for the excess excavation
+  depth_warn_m: 1.50               # DEMO – à confirmer: warning above (strictly)
+  depth_max_m: 2.00                # DEMO – à confirmer: strong warning above (trench support, cost)
+  float_eps_m: 1.0e-6              # a depth within this of a limit is ON the limit (1.50 is not above 1.50)
+
+slope:
+  slope_min_rising_pct: 0.20       # DEMO – à confirmer: refoulement, pipe rising in the direction of PK: warning below (air pockets)
+  slope_min_falling_pct: 0.40      # DEMO – à confirmer: pipe falling in the direction of PK: warning below
+  # DEMO – à confirmer: a gravity pipe (flow in the direction of PK) is judged by the falling limit for
+  # any segment, rising or not; the review never calls a counter-slope by itself.
+  gravity_limit: falling
+  # DEMO – à confirmer: a slope is judged at the precision it is shown (2 decimals of %), so 0.398 % is shown
+  # and judged as 0.40 % (levels are printed to 0.01 m: a finer comparison means nothing).
+  slope_decimals_pct: 2
+  extremum_eps_m: 1.0e-6           # level steps smaller than this are level (not a rise nor a fall)
+
+trench:
+  trench_width_m: 0.60             # DEMO – à confirmer: trench width for DE <= trench_width_de_max_mm (= network_costs quantities.trench_width_m)
+  trench_width_de_max_mm: 200      # DEMO – à confirmer: above this DE the width is not defined here: the width above is used and flagged
+
+# The price of the excavation is NOT repeated here: config/network_costs.yaml unit_prices.excavation_per_m3
+# (DEMO, same price as the M10 quantities); currency and price label come from the same file.
+price:
+  source_file: network_costs
+  source_key: unit_prices.excavation_per_m3
