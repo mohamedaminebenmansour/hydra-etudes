@@ -114,3 +114,8 @@ Chromium (tests/ui/workflow_flow.cjs, marked slow, skipped without node + playwr
 See docs/spec_note.md: 12 chapters for every ouvrage (config/note_template.yaml), written by
 every project run in outputs/<ouvrage>/ (note_de_calcul.docx + note.json), shown in the step
 « Note de calcul ».
+
+## 14. Phase 5: import / export
+
+See docs/spec_exchange.md: adapters (values and BPU in Excel, survey points, networks), DXF
+cartouche, dossier of a mission (zip with a bordereau d'envoi).

@@ -25,6 +25,9 @@ HELP = """Projects of the general workflow (one folder per project, or a .hydra 
   projet catalogue                     types of reservoirs / structures (config/catalogue.yaml)
   projet reservoir <id> <type> "<nom>" add an ouvrage of the catalogue, form filled with defaults
   projet valeur <id> <ouvrage>.<clé> <valeur>   type a value (origin « valeur saisie »)
+  projet lire <id> <type> <fichier>    import a file: valeurs_xlsx, prix_xlsx, points_topo, reseau
+  projet ecrire <id> <type> [--ouvrage O] [--formats inp,dxf] [--out DIR]   export files
+  projet dossier <id> [--mission APD] [--out F]  zip of the mission (bordereau, DXF with cartouche)
 
 Folder of the projects: --root, else env HYDRA_PROJECTS_DIR, else projects/ (config/projects.yaml).
 """
@@ -70,6 +73,21 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--out", type=Path, default=None)
     i = a.add_parser("importer")
     i.add_argument("file", type=Path)
+    r = a.add_parser("lire")
+    r.add_argument("id")
+    r.add_argument("type")
+    r.add_argument("file", type=Path)
+    r.add_argument("--nom-ouvrage", default=None)
+    w = a.add_parser("ecrire")
+    w.add_argument("id")
+    w.add_argument("type")
+    w.add_argument("--ouvrage", default=None)
+    w.add_argument("--formats", default=None)
+    w.add_argument("--out", type=Path, default=None)
+    d = a.add_parser("dossier")
+    d.add_argument("id")
+    d.add_argument("--mission", default=None)
+    d.add_argument("--out", type=Path, default=None)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -184,5 +202,31 @@ def _run(repo: ProjectRepository, args: argparse.Namespace) -> int:
     if act == "importer":
         p = repo.import_archive(args.file)
         print(f"Projet importé : {p.id} ({repo.folder(p.id)})")
+        return 0
+    if act == "lire":
+        from hydra_etudes.echange import import_file
+
+        rep = import_file(repo, args.id, args.type, args.file, name=args.file.name,
+                          ouvrage_name=args.nom_ouvrage)  # fmt: skip
+        for line in rep.messages:
+            print(f"  {line}")
+        print(f"  {len(rep.changed)} élément(s) ajouté(s) ou modifié(s)")
+        return 0
+    if act == "ecrire":
+        from hydra_etudes.echange import export_files
+
+        opts: dict[str, object] = {}
+        if args.ouvrage:
+            opts["ouvrage"] = args.ouvrage
+        if args.formats:
+            opts["formats"] = [f.strip() for f in args.formats.split(",") if f.strip()]
+        for f in export_files(repo, args.id, args.type, args.out, **opts):
+            print(f"  {f}")
+        return 0
+    if act == "dossier":
+        from hydra_etudes.echange import dossier
+
+        path = dossier.build(repo, args.id, args.mission, args.out)
+        print(f"Dossier écrit : {path} ({path.stat().st_size / 1024:.0f} Ko)")
         return 0
     return 2  # pragma: no cover

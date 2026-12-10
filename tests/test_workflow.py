@@ -177,5 +177,7 @@ def test_click_through_main_path(tmp_path):
     assert seen["chapterShown"].startswith("6.")
     assert seen["stale"] is True
     assert seen["export"].endswith("/export")
+    assert seen["imported"] is True  # phase 5: survey import, dossier, export
+    assert seen["dossier"].endswith(".zip") and "leve-points.csv" in seen["exported"]
     assert seen["formRows"] == 5 and seen["bc"].replace(" ", "") == "3/3"  # catalogue, phase 3
     assert seen["errors"] == []

@@ -184,6 +184,71 @@ const parse = (text, old) => {
   return text;
 };
 
+/* Import of a file (step Données) and exports (step Dossier), phase 5 ---------------------------- */
+let echange = null;
+const getEchange = async () => (echange ??= await api.getEchange());
+
+async function mountImport(main, p, box) {
+  const ex = await getEchange();
+  const sel = main.querySelector("#wf-imp-type");
+  if (!sel) return;
+  sel.innerHTML = html`${Object.entries(ex.adapters).map(([k, a]) => html`<option value="${k}">${a.label}</option>`)}`;
+  const nameBox = main.querySelector("#wf-imp-name-box");
+  const file = main.querySelector("#wf-imp-file");
+  const sync = () => {
+    nameBox.hidden = sel.value !== "reseau";
+    file.accept = ex.adapters[sel.value].suffixes.join(",");
+  };
+  sel.addEventListener("change", sync);
+  sync();
+  main.querySelector("#wf-import-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = file.files[0];
+    if (!f) return;
+    const out = await act(box, () => api.importFichier(p.id, sel.value, f, main.querySelector("#wf-imp-name").value));
+    if (out) {
+      sessionStorage.setItem("hydra.import", JSON.stringify(out.import));
+      donnees.mount(main);
+    }
+  });
+  const last = sessionStorage.getItem("hydra.import");
+  if (last) {
+    const r = JSON.parse(last);
+    sessionStorage.removeItem("hydra.import");
+    main.querySelector("#wf-import-report").innerHTML = html`<div class="errors ok-box">${r.messages.map((m) => html`<p>${m}</p>`)}
+      ${r.changed.length ? html`<details><summary>${r.changed.length} élément(s) ajouté(s) ou modifié(s)</summary><ul class="mono">${r.changed.map((c) => html`<li>${c}</li>`)}</ul></details>` : ""}</div>`;
+  }
+  main.querySelectorAll("[data-template]").forEach((a) => a.addEventListener("click", async (ev) => {
+    ev.preventDefault();
+    const out = await act(box, () => api.exporterFichiers(p.id, a.dataset.template));
+    if (out?.files?.length) window.location.href = api.outputUrl(p.id, out.files[0]);
+  }));
+}
+
+function exportsCard(p) {
+  const nets = p.ouvrages.filter((o) => o.kind === "reseau_carte");
+  return html`<section class="card wf-exports">
+    <h2>Exporter des fichiers</h2>
+    <p class="hint">Les fichiers sont écrits dans le dossier des résultats (_exports) ; les originaux ne changent pas.</p>
+    <p class="wf-export-buttons">
+      <button type="button" data-export="valeurs_xlsx">Valeurs du projet (Excel)</button>
+      <button type="button" data-export="prix_xlsx">Bordereau des prix (Excel)</button>
+      <button type="button" data-export="points_topo">Points du levé (CSV, DXF, GeoJSON)</button>
+      ${nets.map((o) => html`<button type="button" data-export="reseau" data-ouvrage="${o.id}">Réseau « ${o.name || o.id} » (INP, SIG, DXF)</button>`)}
+    </p>
+    <ul class="wf-files" id="wf-export-files"></ul>
+  </section>`;
+}
+
+function mountExports(main, p, box) {
+  const list = main.querySelector("#wf-export-files");
+  main.querySelectorAll("[data-export]").forEach((b) => b.addEventListener("click", async () => {
+    const opts = b.dataset.ouvrage ? { ouvrage: b.dataset.ouvrage } : {};
+    const out = await act(box, () => api.exporterFichiers(p.id, b.dataset.export, opts));
+    if (out) list.innerHTML = html`${out.files.map((f) => html`<li><a href="${api.outputUrl(p.id, f)}" download>${f.split("/").pop()}</a> <span class="hint">${f}</span></li>`)}`;
+  }));
+}
+
 const donnees = {
   mount(main) {
     if (needProject(main, "donnees")) return;
@@ -204,6 +269,18 @@ const donnees = {
           <div class="field"><label for="wf-add-source">Source</label><input id="wf-add-source" placeholder="plan topo, rapport de sol p. 4"></div>
           <div class="field"><button type="submit">Ajouter</button></div>
         </form>
+      </section>
+      <section class="card wf-import">
+        <h2>Importer un fichier</h2>
+        <p class="hint">Valeurs ou prix remplis dans Excel, points d'un levé topographique, réseau EPANET ou SIG. Les valeurs lues gardent l'origine « importé d'un fichier ».</p>
+        <form id="wf-import-form" class="fields">
+          <div class="field"><label for="wf-imp-type">Type de fichier</label><select id="wf-imp-type"></select></div>
+          <div class="field"><label for="wf-imp-file">Fichier</label><input id="wf-imp-file" type="file" required></div>
+          <div class="field" id="wf-imp-name-box" hidden><label for="wf-imp-name">Nom du réseau</label><input id="wf-imp-name" placeholder="Réseau du village"></div>
+          <div class="field"><button type="submit">Importer</button></div>
+        </form>
+        <p class="hint">Modèles à remplir : <a href="#" data-template="valeurs_xlsx">valeurs du projet (Excel)</a> · <a href="#" data-template="prix_xlsx">bordereau des prix (Excel)</a></p>
+        <div id="wf-import-report" role="status"></div>
       </section>
       ${chateau.length ? html`<section class="card wf-ai">
         <h2>Aide IA (facultative)</h2>
@@ -232,6 +309,7 @@ const donnees = {
       if (source) item.source = source;
       act(box, () => api.editValue(p.id, { path: main.querySelector("#wf-add-path").value, item }), redraw);
     });
+    mountImport(main, p, box);
     main.querySelector("#wf-ai-go")?.addEventListener("click", () => act(box, async () => {
       const text = main.querySelector("#wf-ai-text").value;
       const found = await api.describe(text);
@@ -499,7 +577,37 @@ async function mountNote(main) {
     draw();
 }
 const plans = filesView("plans", () => html`<p class="hint">Vues 3D actuelles : <a href="#/cuve-rectangulaire-3d">cuve rectangulaire</a>, <a href="#/nouveau-reservoir-retenue">variante retenue</a> (pages avancées). La 3D de tous les types arrive à la phase 6.</p>`);
-const dossier = filesView("dossier", (p) => html`<p><a class="button primary" href="${api.exportUrl(p.id)}" download>Télécharger le projet (.hydra)</a></p>
-  <p class="hint">Le fichier .hydra contient project.yaml et les fichiers d'entrée ; les résultats se recalculent à l'ouverture.</p>`);
+const dossier = {
+  mount(main) {
+    if (needProject(main, "dossier")) return;
+    const p = wf.data;
+    const missions = wf.config.missions ?? { APS: "APS", APD: "APD", EXE: "EXE" };
+    main.innerHTML = html`${header(main, "dossier")}<div id="wf-errors"></div>
+      <section class="card wf-dossier">
+        <h2>Dossier de la mission</h2>
+        <p class="hint">Un fichier zip : bordereau d'envoi, projet .hydra, valeurs, BPU (APD, EXE), puis les notes, plans (avec cartouche) et tableaux de chaque ouvrage.</p>
+        <form id="wf-dossier-form" class="fields">
+          <div class="field"><label for="wf-dossier-mission">Mission</label><select id="wf-dossier-mission">
+            ${Object.entries(missions).map(([k, v]) => html`<option value="${k}"${k === p.mission ? html` selected` : ""}>${k} – ${v}</option>`)}</select></div>
+          <div class="field"><button type="submit" class="primary">Construire le dossier</button></div>
+        </form>
+        <p id="wf-dossier-link"></p>
+      </section>
+      <p><a class="button" href="${api.exportUrl(p.id)}" download>Télécharger le projet seul (.hydra)</a></p>
+      <p class="hint">Le fichier .hydra contient project.yaml et les fichiers d'entrée ; les résultats se recalculent à l'ouverture.</p>
+      ${exportsCard(p)}
+      <h2>Fichiers des calculs</h2>${filesList(p, "dossier")}`;
+    const box = main.querySelector("#wf-errors");
+    main.querySelector("#wf-dossier-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const btn = ev.target.querySelector("button");
+      btn.disabled = true;
+      const out = await act(box, () => api.construireDossier(p.id, main.querySelector("#wf-dossier-mission").value));
+      btn.disabled = false;
+      if (out) main.querySelector("#wf-dossier-link").innerHTML = html`<a class="button primary" id="wf-dossier-zip" href="${api.outputUrl(p.id, out.path)}" download>Télécharger ${out.path.split("/").pop()}</a>`;
+    });
+    mountExports(main, p, box);
+  },
+};
 
 export const steps = { projet, donnees, besoins, ouvrages, calcul, note, plans, dossier };

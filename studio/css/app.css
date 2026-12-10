@@ -1211,3 +1211,8 @@ tr.sev-failure td:first-child { border-left: 4px solid var(--error); }
 .note-step.flash { background: var(--accent-soft); }
 @media (max-width: 900px) { .note-view { grid-template-columns: 1fr; } .note-toc { position: static; } }
 .note-files-title { margin-top: var(--s3, 32px); }
+
+/* Files in and out (plan phase 5) */
+.errors.ok-box { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+.wf-export-buttons { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.wf-import .fields, .wf-dossier .fields { align-items: end; }

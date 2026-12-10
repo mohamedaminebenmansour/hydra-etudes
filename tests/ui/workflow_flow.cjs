@@ -41,6 +41,14 @@ const { chromium } = require("playwright");
     await page.fill("#wf-add-unit", "m NGT");
     await page.click("#wf-add button");
     await page.waitForSelector("tr[data-path='data.site.cote_tn_m']");
+    // phase 5: import a survey file in Données
+    await page.waitForSelector("#wf-imp-type option[value='points_topo']", { state: "attached" });
+    await page.selectOption("#wf-imp-type", "points_topo");
+    await page.setInputFiles("#wf-imp-file", { name: "leve.csv", mimeType: "text/csv",
+      buffer: Buffer.from("N;X;Y;Z\n1;100;200;50,5\n2;110;200;51\n") });
+    await page.click("#wf-import-form button");
+    await page.waitForSelector("#wf-import-report .ok-box");
+    seen.imported = await page.isVisible("tr[data-path='data.topo.leve_nb_points']");
     await page.goto(`${base}/#/p-calcul`);
     await page.waitForSelector(".wf-run");
     seen.stale = await page.isVisible("text=Les données ont changé depuis ce calcul");
@@ -64,6 +72,14 @@ const { chromium } = require("playwright");
     seen.bc = (await page.textContent("[data-ouvrage='bc'] .kpi:nth-child(2) .value")).trim();
     await page.goto(`${base}/#/p-dossier`);
     seen.export = await page.getAttribute("a[download][href$='/export']", "href");
+    // phase 5: dossier of the mission and an export
+    await page.click("#wf-dossier-form button");
+    await page.waitForSelector("#wf-dossier-zip", { timeout: 60000 });
+    seen.dossier = await page.getAttribute("#wf-dossier-zip", "href");
+    await page.click("[data-export='points_topo']");
+    await page.waitForSelector("#wf-export-files a");
+    seen.exported = await page.$$eval("#wf-export-files a", (as) => as.map((a) => a.textContent));
+    if (process.env.WF_SHOT) await page.screenshot({ path: `${process.env.WF_SHOT}/phase5-dossier.png` });
     seen.errors = errors;
     console.log(JSON.stringify(seen));
   } catch (e) {
