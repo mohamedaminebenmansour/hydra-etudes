@@ -57,6 +57,7 @@ class RunSummary:
     notes: list[str] = field(default_factory=list)
     inputs_hash: str = ""  # workflow.inputs_hash at the run: a later change = « à revoir »
     note: str = ""  # 12-chapter note (note_template.yaml), relative to the ouvrage's outputs
+    scene: str = ""  # 3D scene (scene3d.yaml), relative to the ouvrage's outputs; "" = no tank
     steps: list[Any] | None = field(default=None, repr=False)  # trace of the run (not in run.json)
     note_source: Any = field(default=None, repr=False)  # NoteSource given by the runner, if any
 
@@ -66,7 +67,7 @@ class RunSummary:
             "files": [str(f) for f in self.files], "n_steps": self.n_steps,
             "n_checks": self.n_checks, "failed": self.failed, "runtime_s": round(self.runtime_s, 2),
             "profile": self.profile, "notes": self.notes, "inputs_hash": self.inputs_hash,
-            "note": self.note,
+            "note": self.note, "scene": self.scene,
         }  # fmt: skip
 
 
@@ -187,7 +188,8 @@ def run_section_names(r: Any) -> dict[str, str]:
 
 # --------------------------------------------------------------------------- note
 def write_project_note(p: Project, o: Ouvrage, s: RunSummary, out_dir: Path) -> dict[str, Path]:
-    """The 12-chapter note of the ouvrage in outputs/<ouvrage>/ (none for a run without trace)."""
+    """The 12-chapter note of the ouvrage in outputs/<ouvrage>/ (none for a run without trace),
+    then its 3D scene (scene.json, scene.glb) when the trace describes a tank."""
     from hydra_etudes.note import cfg as note_cfg
     from hydra_etudes.note import write_note
     from hydra_etudes.note.sources import files_list, from_steps, with_project
@@ -203,6 +205,23 @@ def write_project_note(p: Project, o: Ouvrage, s: RunSummary, out_dir: Path) -> 
     src.files = files_list(s.files, out_dir, skip=(nc["file"], nc["json_file"], nc["pdf_file"]))
     files = write_note(src, out_dir, section_names=names)
     s.note = files["note"].relative_to(out_dir).as_posix()
+    s.files = [f for f in s.files if f not in files.values()] + list(files.values())
+    files.update(write_project_scene(src, s, out_dir))
+    return files
+
+
+def write_project_scene(src: Any, s: RunSummary, out_dir: Path) -> dict[str, Path]:
+    """3D scene of a tank from the trace (scene3d); the cartouche is the note's identity."""
+    from hydra_etudes.scene3d import build_scene, write_scene
+
+    inputs = [{"label": d.label, "value": d.value, "unit": d.unit, "origin": d.origin,
+               "source": d.source, "to_confirm": d.to_confirm} for d in src.data]  # fmt: skip
+    scene = build_scene(src.steps, title=src.title, kind=src.kind_label, cartouche=src.identity,
+                        inputs=inputs)  # fmt: skip
+    if scene is None:
+        return {}
+    files = write_scene(scene, out_dir)
+    s.scene = files["scene"].relative_to(out_dir).as_posix()
     s.files = [f for f in s.files if f not in files.values()] + list(files.values())
     return files
 

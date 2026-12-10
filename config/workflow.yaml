@@ -39,5 +39,21 @@ besoins_keys: [population, taux_croissance, horizon_annees, dotation_l_j, dotati
 # Output files by step (suffixes, lower case).
 outputs:
   note: [".docx", ".pdf"]
-  plans: [".dxf", ".ifc", ".png", ".svg", ".inp"]
-  dossier: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".inp", ".csv", ".json", ".png"]
+  plans: [".dxf", ".ifc", ".glb", ".png", ".svg", ".inp"]
+  dossier: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".glb", ".inp", ".csv", ".json", ".png"]
+
+# Texts of the 3D viewer of step « Plans et 3D » (plan phase 6, studio/js/viz/tank3d.js).
+viewer3d:
+  loading_3d: "Chargement de la vue 3D…"
+  no_3d: "La vue 3D n'a pas pu se charger (pas de WebGL ou pas d'accès au CDN de Three.js)."
+  aria: "Vue 3D de l'ouvrage. Flèches du clavier pour tourner, clic sur une pièce pour son détail."
+  layers: "Couches"
+  groups: {structure: "Béton", rebar: "Armatures", water: "Eau", equipment: "Équipements", chamber: "Chambre", access: "Accès", ground: "Terrain", site: "Terrassement", dims: "Cotes", labels: "Étiquettes"}
+  section: "Coupe"
+  section_axis: {none: "aucune", x: "longitudinale (x)", y: "transversale (y)"}
+  explode: "Éclaté"
+  time: "Heure"
+  play: "Lecture"
+  pause: "Pause"
+  source: "Source : {source}"
+  tools: {left: "Tourner à gauche", right: "Tourner à droite", home: "Vue initiale"}

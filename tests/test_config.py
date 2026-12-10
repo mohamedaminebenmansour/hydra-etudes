@@ -20,6 +20,7 @@ ALL_NAMES = (
     + config.CATALOGUE_CONFIG_NAMES
     + config.NOTE_CONFIG_NAMES
     + config.EXCHANGE_CONFIG_NAMES
+    + config.SCENE_CONFIG_NAMES
 )
 
 

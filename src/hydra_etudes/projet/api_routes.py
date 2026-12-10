@@ -209,7 +209,7 @@ def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
 
         return JSONResponse({"steps": c["steps"], "identity_form": form, "kinds": kinds,
                              "origins": origins, "outputs": c["outputs"],
-                             "missions": pc["missions"],
+                             "missions": pc["missions"], "viewer3d": c["viewer3d"],
                              "catalogue": catalogue_json()})  # fmt: skip
 
     @app.get("/api/projets/{pid}/etat")
@@ -266,6 +266,21 @@ def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
         f = repo.outputs(pid) / oid / note_cfg()["json_file"]
         if not f.is_file():
             raise HTTPException(404, [f"ouvrage {oid!r} : pas encore de note, lancer le calcul"])
+        return FileResponse(f, media_type="application/json")
+
+    @app.get("/api/projets/{pid}/ouvrages/{oid}/scene")
+    def get_scene(pid: str, oid: str) -> FileResponse:
+        """3D scene of the last run (scene.json): the viewer of step « Plans et 3D »."""
+        from hydra_etudes.scene3d import cfg as scene_cfg
+
+        p = load(pid)
+        try:
+            p.ouvrage(oid)
+        except KeyError as exc:
+            raise HTTPException(404, [str(exc.args[0])]) from None
+        f = repo.outputs(pid) / oid / scene_cfg()["files"]["json"]
+        if not f.is_file():
+            raise HTTPException(404, [f"ouvrage {oid!r} : pas de vue 3D, lancer le calcul"])
         return FileResponse(f, media_type="application/json")
 
     @app.post("/api/projets/{pid}/ouvrages/{oid}/note/pdf")

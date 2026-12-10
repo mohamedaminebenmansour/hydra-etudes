@@ -70,6 +70,17 @@ const { chromium } = require("playwright");
     await page.click("[data-run='bc']");
     await page.waitForSelector("[data-ouvrage='bc'] .kpis", { timeout: 60000 });
     seen.bc = (await page.textContent("[data-ouvrage='bc'] .kpi:nth-child(2) .value")).trim();
+    // phase 6: the 3D of the brise-charge, its callouts and the panel of a part (opened from a callout)
+    await page.goto(`${base}/#/p-plans`);
+    await page.waitForSelector(".p3-callouts [data-part]", { timeout: 30000 });
+    seen.callouts = await page.$$eval(".p3-callouts ol > li > button", (bs) => bs.map((b) => b.textContent.trim()));
+    seen.gauges = await page.$$eval(".p3-gauges li > span:first-child", (ss) => ss.map((s) => s.textContent));
+    seen.glb = await page.getAttribute("a[download][href$='scene.glb']", "href");
+    if (await page.isVisible(".plans3d-view canvas")) {
+      await page.click(".p3-callouts [data-part='water']");
+      await page.waitForSelector("#p3-detail h3");
+      seen.part = (await page.textContent("#p3-detail h3")).trim();
+    }
     await page.goto(`${base}/#/p-dossier`);
     seen.export = await page.getAttribute("a[download][href$='/export']", "href");
     // phase 5: dossier of the mission and an export

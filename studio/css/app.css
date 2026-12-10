@@ -1216,3 +1216,39 @@ tr.sev-failure td:first-child { border-left: 4px solid var(--error); }
 .errors.ok-box { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
 .wf-export-buttons { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .wf-import .fields, .wf-dossier .fields { align-items: end; }
+
+/* Plans et 3D (plan phase 6): blueprint viewer, callouts, dimension labels, cartouche, detail panel */
+.plans3d { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: var(--s2); align-items: start; margin-top: var(--s2); }
+.plans3d-side { display: grid; gap: var(--s2); align-content: start; min-width: 0; }
+.stage.blueprint { background: #0f2d4a; }
+.tank-labels > * { position: absolute; left: 0; top: 0; pointer-events: auto; }
+.tank-dim { font: 11px/1.2 var(--mono); color: #e8f1fb; background: rgba(15, 45, 74, 0.85); padding: 1px 4px; border-radius: 3px; translate: -50% -50%; white-space: nowrap; pointer-events: none; }
+.stage:not(.blueprint) .tank-dim { color: var(--ink); background: var(--surface); }
+.tank-callout { display: flex; align-items: center; gap: 4px; min-height: 0; padding: 1px 6px 1px 1px; font-size: 12px; border-radius: 12px; border: 1px solid #ffcc00; background: rgba(15, 45, 74, 0.9); color: #fff; translate: -50% -130%; white-space: nowrap; }
+.tank-callout b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #ffcc00; color: #0f2d4a; font-size: 11px; }
+.plans3d-view .tank-tools label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.plans3d-view .tank-tools select { width: auto; }
+.plans3d-view .tank-tools input[type="range"] { width: 150px; }
+.tank-cartouche { left: auto !important; top: auto !important; right: 8px; bottom: 8px; border-collapse: collapse; font-size: 10px; max-width: 38% !important; color: #e8f1fb; background: rgba(15, 45, 74, 0.92); border: 1px solid #5d8bb5; pointer-events: none; }
+.tank-cartouche th, .tank-cartouche td { border: 1px solid #274d72; padding: 1px 6px; text-align: left; font-weight: 400; }
+.tank-cartouche th { color: #9fc0de; }
+.tank-cartouche .tank-proto { color: #ffcc00; font-weight: 600; }
+.p3-gauges ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.p3-gauges li { display: grid; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
+.p3-gauges strong { font-size: 18px; }
+.p3-callouts ol { list-style: none; padding: 0; margin: 0; }
+.p3-callouts ol > li { margin: 6px 0; }
+.p3-callouts ul { margin: 2px 0 0 26px; padding: 0; font-size: 13px; }
+.p3-callouts b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #ffcc00; color: #0f2d4a; font-size: 12px; }
+.p3-table { border-collapse: collapse; width: 100%; font-size: 13px; margin-bottom: var(--s1); }
+.p3-table th, .p3-table td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.p3-table th { font-weight: 500; width: 45%; }
+.p3-steps { list-style: none; padding: 0; margin: 0; }
+.p3-step { border-left: 3px solid var(--line); padding: 2px 0 2px 8px; margin: 6px 0; }
+.p3-step.ok { border-left-color: var(--ok); }
+.p3-step.ko { border-left-color: var(--error); background: var(--error-soft); }
+.p3-step p { margin: 1px 0; }
+.p3-step .mono { white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+.p3-detail h4 { margin: var(--s1) 0 4px; }
+.p3-detail { max-height: 70vh; overflow: auto; }
+@media (max-width: 1000px) { .plans3d { grid-template-columns: 1fr; } }
