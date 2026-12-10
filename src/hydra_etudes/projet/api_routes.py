@@ -150,6 +150,7 @@ class ValueEdit(BaseModel):
 class NewOuvrage(BaseModel):
     kind: str
     name: str
+    type: str | None = None  # kind « reservoir »: type of config/catalogue.yaml
 
 
 def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
@@ -199,8 +200,11 @@ def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
             form.append(f)
         kinds = {k: v["label"] for k, v in pc["ouvrage_kinds"].items()}
         origins = {k: v["label"] for k, v in pc["origins"].items()}
+        from hydra_etudes.catalogue import catalogue_json
+
         return JSONResponse({"steps": c["steps"], "identity_form": form, "kinds": kinds,
-                             "origins": origins, "outputs": c["outputs"]})  # fmt: skip
+                             "origins": origins, "outputs": c["outputs"],
+                             "catalogue": catalogue_json()})  # fmt: skip
 
     @app.get("/api/projets/{pid}/etat")
     def get_state(pid: str) -> JSONResponse:
@@ -225,6 +229,10 @@ def register_workflow(app: FastAPI, repo: ProjectRepository) -> None:
     @app.post("/api/projets/{pid}/ouvrages")
     def post_ouvrage(pid: str, body: NewOuvrage) -> JSONResponse:
         p = load(pid)
+        if body.kind == "reservoir":
+            if not body.type:
+                raise HTTPException(422, ["choisir le type de réservoir"])
+            return saved(guard(lambda: wf.add_reservoir(p, body.type, body.name)[0]))
         return saved(guard(lambda: wf.add_ouvrage(p, body.kind, body.name)))
 
     @app.post("/api/projets/{pid}/ouvrages/{oid}/fichiers")

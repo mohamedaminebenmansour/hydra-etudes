@@ -73,6 +73,10 @@ ouvrage_kinds:
     label: "Réseau dessiné sur la carte"
     input: reseau.json
     module: "M13"
+  reservoir:
+    label: "Réservoir ou ouvrage (catalogue)"
+    input: data            # `type` (config/catalogue.yaml types) + the values of its form
+    module: "catalogue"
 
 # Example projects offered on the home page. `files`: copied into inputs/<ouvrage id>/ (a folder
 # is copied whole). `private: true` = shown only when the source exists on this computer.

@@ -258,33 +258,83 @@ const besoins = {
 };
 
 /* Step Ouvrages -------------------------------------------------------------------------------- */
+// Form of a catalogue type (config/catalogue.yaml through /api/workflow `catalogue`): one row per
+// field with its unit, range and the origin of the value; a change is saved as « valeur saisie ».
+function reservoirForm(o) {
+  const cat = wf.config.catalogue;
+  const type = cat.types[valueOf(o.data.type)];
+  if (!type) return html`<p class="errors">Type de réservoir inconnu : ${valueOf(o.data.type)}</p>`;
+  const byPath = Object.fromEntries(wf.data.values.map((v) => [v.path, v]));
+  const input = (f, v) => {
+    const id = `wf-f-${o.id}-${f.key}`;
+    const cur = valueOf(v);
+    if (f.choices) return html`<select id="${id}" data-field="${f.key}" data-ouvrage="${o.id}">${f.choices.map((c) => html`<option value="${String(c)}"${String(c) === String(cur) ? " selected" : ""}>${c === true ? "oui" : c === false ? "non" : c}</option>`)}</select>`;
+    return html`<input id="${id}" data-field="${f.key}" data-ouvrage="${o.id}" inputmode="decimal" value="${cur ?? ""}">`;
+  };
+  return html`<p class="hint">${type.label} · moteur : ${type.engine}</p>
+    <table class="wf-values wf-form"><thead><tr><th>Donnée</th><th>Valeur</th><th>Unité</th><th>Origine</th></tr></thead><tbody>
+    ${type.fields.map((f) => {
+      const v = byPath[`${o.id}.${f.key}`];
+      const range = f.min !== null || f.max !== null ? `${f.min ?? "…"} à ${f.max ?? "…"} ${f.unit}` : "";
+      return html`<tr><td><label for="wf-f-${o.id}-${f.key}">${f.label}</label>${f.help || range ? html`<br><small class="hint">${[f.help, range].filter(Boolean).join(" · ")}</small>` : ""}</td>
+        <td>${input(f, v)}</td><td>${f.unit}</td><td>${v ? origin(v) : html`<span class="badge pending">défaut</span>`}</td></tr>`;
+    })}</tbody></table>`;
+}
+
+const valueOf = (v) => (v && typeof v === "object" && "value" in v ? v.value : v);
+
+function typeOptions() {
+  const cat = wf.config.catalogue;
+  return Object.entries(cat.families).map(([fam, label]) => html`<optgroup label="${label}">
+    ${Object.entries(cat.types).filter(([, t]) => t.family === fam).map(([k, t]) => html`<option value="${k}">${t.label}</option>`)}</optgroup>`);
+}
+
 const ouvrages = {
   mount(main) {
     if (needProject(main, "ouvrages")) return;
     const p = wf.data;
     const kinds = wf.config.kinds;
     main.innerHTML = html`${header(main, "ouvrages")}<div id="wf-errors"></div>
-      ${p.ouvrages.map((o) => html`<section class="card wf-ouvrage">
+      ${p.ouvrages.map((o) => html`<section class="card wf-ouvrage" data-ouvrage="${o.id}">
         <h2>${o.name || o.id} <span class="badge engine">${kinds[o.kind]}</span></h2>
         <p class="hint">Identifiant <span class="mono">${o.id}</span> · ${Object.keys(o.data).length} valeur(s)</p>
+        ${o.kind === "reservoir" ? reservoirForm(o) : ""}
         <ul>${o.inputs.map((f) => html`<li class="mono">${f}</li>`)}</ul>
         <label class="hint">Ajouter un fichier <input type="file" data-upload="${o.id}"></label>
       </section>`)}
       <section class="card"><h2>Ajouter un ouvrage</h2>
         <form id="wf-add-ouvrage" class="fields">
-          <div class="field"><label for="wf-o-kind">Type</label><select id="wf-o-kind">${Object.entries(kinds).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></div>
+          <div class="field"><label for="wf-o-kind">Type</label><select id="wf-o-kind">${Object.entries(kinds).map(([k, v]) => html`<option value="${k}"${k === "reservoir" ? " selected" : ""}>${v}</option>`)}</select></div>
+          <div class="field" id="wf-o-type-box"><label for="wf-o-type">Réservoir ou ouvrage</label><select id="wf-o-type">${typeOptions()}</select></div>
           <div class="field"><label for="wf-o-name">Nom</label><input id="wf-o-name" required></div>
           <div class="field"><button type="submit">Ajouter</button></div>
-        </form></section>`;
+        </form>
+        <p class="hint">Le formulaire du type est rempli avec les valeurs par défaut (à confirmer) ; chaque valeur modifiée devient « valeur saisie ».</p></section>`;
     const box = main.querySelector("#wf-errors");
     const redraw = () => ouvrages.mount(main);
     main.querySelectorAll("[data-upload]").forEach((input) => input.addEventListener("change", () => {
       const f = input.files[0];
       if (f) act(box, () => api.uploadInput(p.id, input.dataset.upload, f), redraw);
     }));
+    main.querySelectorAll("[data-field]").forEach((el) => el.addEventListener("change", () => {
+      const o = p.ouvrages.find((x) => x.id === el.dataset.ouvrage);
+      const f = wf.config.catalogue.types[valueOf(o.data.type)].fields.find((x) => x.key === el.dataset.field);
+      let value = el.value;
+      if (f.choices) value = f.choices.find((c) => String(c) === el.value) ?? el.value;
+      else if (typeof f.default === "number") { const x = Number(el.value.replace(",", ".")); if (Number.isFinite(x)) value = x; }
+      const item = { value, origin: "user" };
+      if (f.unit) item.unit = f.unit;
+      act(box, () => api.editValue(p.id, { path: `${o.id}.${f.key}`, item }), redraw);
+    }));
+    const kindSel = main.querySelector("#wf-o-kind");
+    const typeBox = main.querySelector("#wf-o-type-box");
+    const showType = () => { typeBox.hidden = kindSel.value !== "reservoir"; };
+    kindSel.addEventListener("change", showType);
+    showType();
     main.querySelector("#wf-add-ouvrage").addEventListener("submit", (ev) => {
       ev.preventDefault();
-      act(box, () => api.addOuvrage(p.id, main.querySelector("#wf-o-kind").value, main.querySelector("#wf-o-name").value), redraw);
+      const type = kindSel.value === "reservoir" ? main.querySelector("#wf-o-type").value : undefined;
+      act(box, () => api.addOuvrage(p.id, kindSel.value, main.querySelector("#wf-o-name").value, type), redraw);
     });
   },
 };

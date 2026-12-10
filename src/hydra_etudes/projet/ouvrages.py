@@ -148,6 +148,24 @@ def _carte(ctx: RunContext) -> RunSummary:
     return _summary(ctx, r.folder, r.files.values(), r.chain.steps, notes=notes)
 
 
+@register("reservoir")
+def _reservoir(ctx: RunContext) -> RunSummary:
+    from hydra_etudes.catalogue import CatalogueError
+    from hydra_etudes.catalogue.run import run_type
+
+    values = ctx.values()
+    kind = values.pop("type", None)
+    if not kind:
+        raise ProjectError(f"ouvrage {ctx.ouvrage.id!r} : valeur « type » (réservoir) absente")
+    origins = {k: (v.label, v.source) for k, v in ctx.ouvrage.data.items()}
+    try:
+        r = run_type(str(kind), values, ctx.out_dir, title=ctx.ouvrage.name or ctx.ouvrage.id,
+                     origins=origins)  # fmt: skip
+    except CatalogueError as exc:
+        raise ProjectError(exc.errors) from None
+    return _summary(ctx, r.folder, r.files.values(), r.result.steps, notes=r.result.notes)
+
+
 # --------------------------------------------------------------------------- entry point
 def run_ouvrage(repo: ProjectRepository, pid: str, oid: str) -> RunSummary:
     """Run one ouvrage of project `pid`; writes outputs/<oid>/run.json with the summary."""

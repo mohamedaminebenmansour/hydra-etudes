@@ -77,3 +77,20 @@ AI box (Données, château d'eau ouvrage): /api/describe proposes values, writte
 each must be accepted (« Valider ») before Calcul runs. The AI never writes a result.
 Tests: tests/test_workflow.py (statuses, stale run, edits, routes) + click-through in headless
 Chromium (tests/ui/workflow_flow.cjs, marked slow, skipped without node + playwright).
+
+## 11. Reservoir catalogue (phase 3a)
+- `config/catalogue.yaml`: families and types; each type = label, engine, form `fields` (label,
+  SI unit, default, min / max, choices, integer, help) and `rules` (DEMO sizing constants, `!ref`
+  to the shared criteria). Note chapter and section titles in `note`.
+- Package `src/hydra_etudes/catalogue/`: `base.py` (ReservoirType + registry `@register_type`,
+  refused when absent from the config; `form`, `resolve` = defaults + every error at once,
+  unknown field refused), `bache_reprise.py`, `brise_charge.py` (new, pure, steps `CAT.*`),
+  `engine_types.py` (Adapter: circular ground / semi-buried / shaft / columns through
+  `design_loop.design_structure`, rectangular through `m12_reservoir/rect/tank.design`),
+  `run.py` (`run_type` -> results.json, trace.json, note_de_calcul.docx), `note.py` (data with
+  their origin, hypothèses retenues, results, checks failed first, every step).
+- Ouvrage kind `reservoir`: value `type` + the form values; `workflow.add_reservoir` writes every
+  default with origin `default` (to confirm). CLI `projet catalogue | reservoir | valeur`.
+  `/api/workflow` returns `catalogue`; `POST /ouvrages {kind: reservoir, name, type}`.
+- Studio step Ouvrages: type chosen by family, form per ouvrage (unit, range, origin badge);
+  a change = « valeur saisie ». Tests: tests/test_catalogue.py (hand values in its docstring).

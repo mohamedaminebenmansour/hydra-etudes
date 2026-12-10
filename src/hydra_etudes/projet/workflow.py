@@ -188,6 +188,30 @@ def add_ouvrage(p: Project, kind: str, name: str, oid: str | None = None) -> Pro
     return _valid({**p.model_dump(), "ouvrages": [*p.model_dump()["ouvrages"], o.model_dump()]})
 
 
+def add_reservoir(p: Project, type_key: str, name: str) -> tuple[Project, str]:
+    """Add an ouvrage `reservoir` of a catalogue type, its form filled with the defaults.
+
+    Every default is written with origin « default » (to confirm) so that the engineer sees and
+    edits the whole form; `type` is the engineer's choice (origin user).
+    """
+    from hydra_etudes.catalogue import CatalogueError, form
+
+    try:
+        fields = form(type_key)
+    except CatalogueError as exc:
+        raise ProjectError(exc.errors) from None
+    before = {o.id for o in p.ouvrages}
+    p = add_ouvrage(p, "reservoir", name)
+    oid = next(o.id for o in p.ouvrages if o.id not in before)
+    p = set_value(p, f"{oid}.type", type_key)
+    for f in fields:
+        if f.default is not None:
+            p = set_value(p, f"{oid}.{f.key}", {"value": f.default, "unit": f.unit,
+                                                "origin": "default",
+                                                "source": "config/catalogue.yaml"})  # fmt: skip
+    return p, oid
+
+
 def attach_file(repo: ProjectRepository, p: Project, oid: str, name: str, data: bytes) -> Project:
     """Store an uploaded file in inputs/<ouvrage>/<name> and list it among the ouvrage's inputs."""
     import tempfile
