@@ -4,6 +4,7 @@
 
 import * as api from "../api.js";
 import { html, number } from "../format.js";
+import { mountTank } from "../viz/tank3d.js";
 
 const KEY = "hydra.projet";
 export const wf = {
@@ -474,7 +475,7 @@ function filesView(step, extra = () => "") {
 }
 
 /* Step Note: the 12-chapter note of each ouvrage, on screen (note.json) and as files ------------ */
-const noteState = { oid: null, chapter: 1 };
+const noteState = { oid: null, chapter: 1, anchor: null };
 
 function stepBlock(s) {
   return html`<div class="note-step${s.ok === false ? " ko" : ""}" id="note-${s.anchor}">
@@ -574,9 +575,115 @@ async function mountNote(main) {
         el?.classList.add("flash");
       }
     };
-    draw();
+    draw(noteState.anchor);
+    noteState.anchor = null;
 }
-const plans = filesView("plans", () => html`<p class="hint">Vues 3D actuelles : <a href="#/cuve-rectangulaire-3d">cuve rectangulaire</a>, <a href="#/nouveau-reservoir-retenue">variante retenue</a> (pages avancées). La 3D de tous les types arrive à la phase 6.</p>`);
+/* Step Plans et 3D: the 3D scene of each tank (scene.json, built from its trace) and the plan files ----
+   Blueprint view, numbered callouts, gauges, and a click on any part opens everything about it: values,
+   drawn sizes, quantities, the steps that size it (formula, numbers, reference, link to the note), its
+   checks and the ouvrage inputs with their origin. */
+const plansState = { oid: null };
+const nf = (x, d = 2) => (typeof x === "number" ? number(x, d) : x);
+
+function partSizes(part) {
+  const r = (x) => `${nf(x)} m`;
+  switch (part.shape) {
+    case "box": return [["Longueur (x)", r(part.size[0])], ["Largeur (y)", r(part.size[1])], ["Hauteur (z)", r(part.size[2])], ["Base", `z = ${nf(part.min[2])} m`]];
+    case "cylinder": return [["Diamètre", r(2 * part.radius)], ["Longueur", r(Math.hypot(...part.end.map((c, i) => c - part.start[i])))], ["Bas", `z = ${nf(part.start[2])} m`]];
+    case "tube": return [["Diamètre extérieur", r(2 * part.radius)], ["Diamètre intérieur", r(2 * part.inner_radius)], ["Épaisseur", r(part.radius - part.inner_radius)], ["Hauteur", r(Math.abs(part.end[2] - part.start[2]))], ["Bas", `z = ${nf(part.start[2])} m`]];
+    case "beam": return [["Section b × h", `${nf(part.width)} × ${nf(part.height)} m`], ["Longueur", r(Math.hypot(...part.end.map((c, i) => c - part.start[i])))], ["Niveau", `z = ${nf(part.start[2])} m`]];
+    case "dome": return [["Rayon de la sphère", r(part.radius)], ["Flèche", r(part.height)], ["Épaisseur", r(part.width)]];
+    case "hoops": case "verticals": case "mesh": case "bars":
+      return [["Diamètre des barres", `HA${Math.round(part.diameter * 1000)}`], ["Espacement dessiné", `${nf(part.spacing * 100, 1)} cm`]];
+    default: return [];
+  }
+}
+
+function stepCard(id, s, link) {
+  const c = s.check;
+  return html`<li class="p3-step${c ? (c.ok ? " ok" : " ko") : ""}"><p><strong>${s.title}</strong> <span class="mono hint">${id}</span></p>
+    <p class="mono">${s.formula}</p>
+    ${s.substituted ? html`<p class="mono">${s.substituted}</p>` : ""}
+    <p>= <strong>${s.value}</strong> ${s.unit === "-" ? "" : s.unit}${c ? html` <span class="badge ${c.ok ? "ok" : "error"}">${c.ok ? "vérifié" : "non vérifié"}${c.margin_pct != null ? ` · marge ${number(c.margin_pct, 0)} %` : ""}</span>` : ""}</p>
+    <p class="hint">${s.reference}${link ? html` · <a href="#/p-note" data-note="${id}">voir dans la note</a>` : ""}</p></li>`;
+}
+
+function partDetail(scene, part, noteIndex) {
+  if (!part) return html`<p class="hint">Cliquez une pièce de la vue 3D, ou un numéro.</p>`;
+  const steps = scene.steps;
+  const checks = Object.entries(steps).filter(([id, s]) => s.check && part.checks.some((pre) => id.startsWith(pre)));
+  checks.sort((a, b) => Number(a[1].check.ok) - Number(b[1].check.ok));
+  const ko = checks.filter(([, s]) => !s.check.ok).length;
+  const row = ([k, v]) => html`<tr><th>${k}</th><td>${v}</td></tr>`;
+  return html`<h3>${part.label}</h3>
+    ${part.note ? html`<p class="hint">${part.note}</p>` : ""}
+    ${part.values.length ? html`<h4>Valeurs clés</h4><table class="p3-table"><tbody>${part.values.map((v) => row([v.label, v.text]))}</tbody></table>` : ""}
+    <h4>Dimensions dessinées</h4><table class="p3-table"><tbody>${partSizes(part).map(row)}</tbody></table>
+    ${part.quantities.length ? html`<h4>Quantités</h4><table class="p3-table"><tbody>${part.quantities.map((q) => row([q.label, q.text]))}</tbody></table>` : ""}
+    <h4>Calcul (${part.sources.length} étape(s))</h4>
+    ${part.sources.length ? html`<ul class="p3-steps">${part.sources.map((id) => stepCard(id, steps[id], noteIndex.has(id)))}</ul>` : html`<p class="hint">Élément de dessin, sans calcul.</p>`}
+    ${checks.length ? html`<details class="p3-checks" ${ko ? "open" : ""}><summary>Vérifications : ${checks.length - ko} / ${checks.length} satisfaites</summary>
+      <ul class="p3-steps">${checks.map(([id, s]) => stepCard(id, s, noteIndex.has(id)))}</ul></details>` : ""}
+    <details class="p3-inputs"><summary>Données de l'ouvrage et leur origine (${scene.inputs.length})</summary>
+      <table class="p3-table"><tbody>${scene.inputs.map((d) => html`<tr><th>${d.label}</th><td>${typeof d.value === "object" ? JSON.stringify(d.value) : d.value} ${d.unit}</td><td class="hint">${d.origin}${d.source ? ` – ${d.source}` : ""}</td></tr>`)}</tbody></table></details>`;
+}
+
+const plans = { mount(main) { return mountPlans(main); } };
+
+function mountPlans(main) {
+  if (needProject(main, "plans")) return undefined;
+  const p = wf.data;
+  const done = p.ouvrages.filter((o) => p.runs[o.id]?.scene);
+  if (!done.some((o) => o.id === plansState.oid)) plansState.oid = done[0]?.id ?? null;
+  main.innerHTML = html`${header(main, "plans")}<div id="wf-errors"></div>
+    ${done.length ? html`<p class="note-ouvrages">${done.map((o) => html`<button type="button" class="${o.id === plansState.oid ? "primary" : ""}" data-oid="${o.id}">${o.name || o.id}</button>`)}</p>
+      <div class="plans3d" id="plans3d"><p class="hint">Chargement de la vue 3D…</p></div>`
+    : html`<p class="card empty">Aucune vue 3D : calculez un réservoir (étape Calcul). Les conduites et réseaux ont leurs plans en fichiers ci-dessous.</p>`}
+    <h2>Fichiers des plans et maquettes</h2>${filesList(p, "plans")}`;
+  let view = null;
+  let alive = true;
+  main.querySelectorAll("[data-oid]").forEach((b) => b.addEventListener("click", () => {
+    view?.stop();
+    plansState.oid = b.dataset.oid;
+    mountPlans(main);
+  }));
+  if (plansState.oid) {
+    const oid = plansState.oid;
+    const box = main.querySelector("#plans3d");
+    Promise.all([api.getScene(p.id, oid), api.getNote(p.id, oid).catch(() => null)]).then(([scene, note]) => {
+      if (!alive) return;
+      const noteIndex = new Map();
+      for (const ch of note?.chapters ?? []) for (const sec of ch.sections) for (const st of sec.steps) noteIndex.set(st.id, { chapter: ch.number, anchor: st.anchor });
+      const run = p.runs[oid];
+      const glb = (run.files ?? []).find((f) => f.endsWith(".glb"));
+      box.innerHTML = html`<section class="card tower plans3d-view"></section>
+        <aside class="plans3d-side">
+          <section class="card p3-gauges"><h2>Instruments</h2><ul>${scene.gauges.map((g) => html`<li><span>${g.label}</span><strong>${g.text}</strong>${g.step ? html`<span class="mono hint">${g.step}</span>` : ""}</li>`)}</ul></section>
+          <section class="card p3-callouts"><h2>Repères</h2><ol>${scene.callouts.map((c) => html`<li><button type="button" class="link" data-part="${c.part}"><b>${c.n}</b> ${c.title}</button><ul>${c.lines.map((l) => html`<li>${l}</li>`)}</ul></li>`)}</ol></section>
+          <section class="card p3-detail" aria-live="polite"><h2>Pièce sélectionnée</h2><div id="p3-detail">${partDetail(scene, null, noteIndex)}</div></section>
+          <p>${glb ? html`<a class="button" href="${api.outputUrl(p.id, `${oid}/${glb.split(/[\\/]/).pop()}`)}" download>Télécharger la maquette 3D (glTF)</a>` : ""}</p>
+          <p class="hint">${scene.prototype}. Les tailles viennent du calcul ; les positions marquées « choix du dessin » ne sont pas calculées.</p>
+        </aside>`;
+      const detail = box.querySelector("#p3-detail");
+      view = mountTank(box.querySelector(".plans3d-view"), scene, wf.config.viewer3d, {
+        blueprint: true,
+        cartouche: scene.cartouche,
+        onSelect: (part) => { detail.innerHTML = partDetail(scene, part, noteIndex); },
+      });
+      box.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => view.select(b.dataset.part)));
+      detail.addEventListener("click", (ev) => {
+        const id = ev.target.closest("[data-note]")?.dataset.note;
+        if (!id) return;
+        const at = noteIndex.get(id);
+        Object.assign(noteState, { oid, chapter: at.chapter, anchor: at.anchor });
+      });
+    }).catch((e) => { if (alive) box.innerHTML = errorBox(e); });
+  }
+  return () => {
+    alive = false;
+    view?.stop();
+  };
+}
 const dossier = {
   mount(main) {
     if (needProject(main, "dossier")) return;

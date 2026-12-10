@@ -166,6 +166,7 @@ export const uploadInput = (pid, oid, file) => request(
 export const runOuvrage = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/calcul`, { method: "POST" });
 /** The 12-chapter note of an ouvrage's last run (note.json, same content as the Word file). */
 export const getNote = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/note`);
+export const getScene = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/scene`);
 export const makeNotePdf = (pid, oid) => request(`${projetPath(pid)}/ouvrages/${encodeURIComponent(oid)}/note/pdf`, { method: "POST" });
 /** Files in and out (phase 5): adapters, import of a file, exports, dossier of a mission. */
 export const getEchange = () => request("/api/echange");

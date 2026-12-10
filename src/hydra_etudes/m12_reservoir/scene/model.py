@@ -12,6 +12,17 @@ Shapes:
 - bars: a set of parallel bars in a rectangle: `origin`, `along` (bar direction and length,
   vector), `across` (spacing direction and width, vector), `spacing`, `diameter`;
 - polyline: `points` (guard rails), `radius`.
+Phase 6 (every reservoir type, src/hydra_etudes/scene3d/):
+- tube: `start`, `end`, outer `radius` and `inner_radius` (walls, ring beams, shaft);
+- beam: `start`, `end` (axis), `width` (horizontal) and `height` (vertical) of its section;
+- dome: spherical cap of radius `radius` and rise `height` standing on `start`, thickness `width`;
+- hoops: circles of `radius` around the `start` -> `end` axis every `spacing` (hoop bars);
+- verticals: lines parallel to the axis on the circle of `radius`, every `spacing` along it;
+- mesh: two orthogonal sets of bars every `spacing` inside the disc of `radius` centred on
+  `start` (slab and raft mats).
+`values` are the key calculated values of a part (callout and click panel), `quantities` its
+bill of quantities. A Scene may carry the steps it names (`steps`, for the click panel), the
+ouvrage inputs with their origin, the cartouche, numbered callouts, dimension lines and gauges.
 Tracks (R5): a value over time for an animation, with its `source` label and steps.
 """
 
@@ -23,13 +34,28 @@ from pydantic import BaseModel, Field
 
 Vec = tuple[float, float, float]
 Group = Literal["structure", "water", "rebar", "equipment", "access", "chamber", "ground", "site"]
+Shape = Literal[
+    "box", "cylinder", "bars", "polyline", "tube", "beam", "dome", "hoops", "verticals", "mesh"
+]
+
+
+class Value(BaseModel):
+    """A calculated value shown with a part (callout, click panel, gauge)."""
+
+    label: str
+    text: str = Field(
+        description="Formatted value with its unit, e.g. « 0.25 m » or « HA12 e = 15 cm »."
+    )
+    step: str = ""
+    value: float | None = None
+    unit: str = ""
 
 
 class Part(BaseModel):
     id: str
     label: str
     group: Group
-    shape: Literal["box", "cylinder", "bars", "polyline"]
+    shape: Shape
     min: Vec | None = None
     size: Vec | None = None
     start: Vec | None = None
@@ -41,10 +67,15 @@ class Part(BaseModel):
     spacing: float | None = None
     diameter: float | None = None
     points: list[Vec] | None = None
+    inner_radius: float | None = None
+    width: float | None = None
+    height: float | None = None
     material: str = Field(default="concrete", description="Colour key of the viewer.")
     sources: list[str] = Field(default_factory=list, description="Step ids of its sizes.")
     checks: list[str] = Field(default_factory=list, description="Step id prefixes of its checks.")
     note: str = ""
+    values: list[Value] = Field(default_factory=list)
+    quantities: list[Value] = Field(default_factory=list)
 
     def bar_starts(self) -> list[Vec]:
         """Start points of the bars of a `bars` part: n = floor(width / spacing) + 1 bars from
@@ -75,6 +106,25 @@ class Track(BaseModel):
     unit: str
 
 
+class Callout(BaseModel):
+    """Numbered label pinned at `at`, pointing at a part (TestIt3D style)."""
+
+    n: int
+    part: str
+    at: Vec
+    title: str
+    lines: list[str]
+
+
+class Dim(BaseModel):
+    """Dimension line (layer « cotes ») between two points, with its text and step."""
+
+    a: Vec
+    b: Vec
+    text: str
+    sources: list[str] = Field(default_factory=list)
+
+
 class Scene(BaseModel):
     title: str
     kind: str
@@ -82,12 +132,21 @@ class Scene(BaseModel):
     parts: list[Part]
     tracks: list[Track] = Field(default_factory=list)
     prototype: str = "PROTOTYPE – NOT FOR CONSTRUCTION"
+    callouts: list[Callout] = Field(default_factory=list)
+    dims: list[Dim] = Field(default_factory=list)
+    gauges: list[Value] = Field(default_factory=list)
+    cartouche: list[tuple[str, str]] = Field(default_factory=list)
+    inputs: list[dict] = Field(default_factory=list, description="Ouvrage values and origin.")
+    steps: dict[str, dict] = Field(default_factory=dict, description="Steps named by parts.")
 
     def missing_sources(self, step_ids: set[str]) -> list[str]:
         """Source step ids of parts / tracks that are not in the trace (must be empty)."""
         miss = [s for p in self.parts for s in p.sources if s not in step_ids]
         miss += [s for t in self.tracks for s in t.sources if s not in step_ids]
-        return miss
+        miss += [s for d in self.dims for s in d.sources if s not in step_ids]
+        miss += [v.step for p in self.parts for v in p.values + p.quantities if v.step]
+        miss += [g.step for g in self.gauges if g.step]
+        return [s for s in miss if s not in step_ids]
 
     def part(self, part_id: str) -> Part:
         return next(p for p in self.parts if p.id == part_id)

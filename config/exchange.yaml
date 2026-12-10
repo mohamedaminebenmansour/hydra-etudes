@@ -114,8 +114,8 @@ dossier:
   # Output files of the ouvrages kept for each mission (by suffix, lower case).
   missions:
     APS: [".docx", ".pdf", ".xlsx", ".png"]
-    APD: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".png", ".inp"]
-    EXE: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".png", ".inp", ".csv", ".geojson"]
+    APD: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".glb", ".png", ".inp"]
+    EXE: [".docx", ".pdf", ".xlsx", ".dxf", ".ifc", ".glb", ".png", ".inp", ".csv", ".geojson"]
   stamp_dxf: true             # cartouche on the DXF copies (the originals are not changed)
   natures:
     ".docx": "Note / rapport (Word)"
@@ -123,6 +123,7 @@ dossier:
     ".xlsx": "Métré, tableaux (Excel)"
     ".dxf": "Plan (DXF)"
     ".ifc": "Maquette (IFC)"
+    ".glb": "Maquette 3D (glTF)"
     ".png": "Figure"
     ".inp": "Modèle EPANET"
     ".csv": "Tableau CSV"

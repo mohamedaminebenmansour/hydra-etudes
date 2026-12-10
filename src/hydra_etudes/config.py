@@ -77,6 +77,8 @@ CATALOGUE_CONFIG_NAMES = ("catalogue",)
 NOTE_CONFIG_NAMES = ("note_template",)
 # Import / export of files and dossiers (plan phase 5).
 EXCHANGE_CONFIG_NAMES = ("exchange",)
+# 3D scene of every reservoir type (plan phase 6): layout, callouts, gauges.
+SCENE_CONFIG_NAMES = ("scene3d",)
 
 
 def config_dir() -> Path:

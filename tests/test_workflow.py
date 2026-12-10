@@ -180,4 +180,8 @@ def test_click_through_main_path(tmp_path):
     assert seen["imported"] is True  # phase 5: survey import, dossier, export
     assert seen["dossier"].endswith(".zip") and "leve-points.csv" in seen["exported"]
     assert seen["formRows"] == 5 and seen["bc"].replace(" ", "") == "3/3"  # catalogue, phase 3
+    # phase 6: 3D of the brise-charge (callouts and gauges are drawn even without WebGL)
+    assert seen["callouts"] == ["1 Chambre", "2 Conduites", "3 Trop-plein", "4 Charge cassée"]
+    assert seen["gauges"][0] == "Volume" and seen["glb"].endswith("bc/scene.glb")
+    assert seen.get("part", "Eau (niveau maximal)") == "Eau (niveau maximal)"
     assert seen["errors"] == []

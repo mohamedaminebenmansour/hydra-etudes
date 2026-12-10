@@ -1,0 +1,131 @@
+# =====================================================================
+# scene3d.yaml — 3D scene of every reservoir type (plan phase 6, docs/spec_scene3d.md).
+# Every size comes from the calculation trace (step ids below). This file only holds drawing
+# choices (layout, what the callouts, dimension lines and gauges show): no engineering value.
+# =====================================================================
+meta:
+  status: DEMO
+  note: "Drawing choices only; every size comes from the trace."
+
+files: {json: scene.json, glb: scene.glb}
+
+layout:
+  terrain_margin_m: 2.0       # terrain drawn this far beyond the foundation (drawing only)
+  terrain_thickness_m: 0.05
+  backfill_width_m: 1.0       # soil drawn around a buried tank (drawing only)
+  max_bars: 150               # at most this many bars per set are drawn (the text keeps the real spacing)
+  pipe_stub_m: 0.8            # length of a pipe outside the wall (drawing only)
+  segments: 48                # circle segments of the glTF export
+
+# Builders, tried in this order: the first whose `detect` step is in the trace draws the scene.
+builders:
+  - {key: circular, detect: M2.EL.wall.A, label: "Réservoir circulaire (M2-M6)"}
+  - {key: rect, detect: M12.RECT.Vc, label: "Cuve rectangulaire (M12)"}
+  - {key: brise_charge, detect: CAT.BC.CONC, label: "Brise-charge"}
+
+# Labels of the parts (ids are set by the builders).
+labels:
+  raft: "Radier"
+  bottom_slab: "Fond de cuve"
+  roof: "Couverture"
+  wall: "Voile de la cuve"
+  top_ring_beam: "Ceinture haute"
+  bottom_ring_beam: "Ceinture basse"
+  shaft: "Fût"
+  column: "Poteau"
+  bracing: "Entretoise"
+  radial_beam: "Poutre radiale"
+  footing: "Semelle"
+  tie_beam: "Longrine"
+  water: "Eau (niveau maximal)"
+  dead_water: "Tranche morte"
+  terrain: "Terrain naturel (z = 0, convention du dessin)"
+  groundwater: "Nappe"
+  backfill: "Remblai"
+  cover: "Terre sur la couverture"
+  wall_long: "Voile long"
+  wall_short: "Voile court"
+  partition: "Voile de refend"
+  inlet: "Arrivée"
+  outlet: "Départ"
+  overflow: "Trop-plein"
+  suction: "Aspiration des pompes"
+  chamber: "Chambre"
+
+# Flat colours of the glTF export, RGBA 0-1 (same keys as the Studio viewer).
+colors:
+  default: [0.6, 0.6, 0.6, 1.0]
+  concrete: [0.85, 0.84, 0.81, 1.0]
+  roof: [0.74, 0.72, 0.68, 0.35]
+  water: [0.24, 0.56, 0.84, 0.45]
+  water_dark: [0.16, 0.37, 0.56, 0.7]
+  steel: [0.69, 0.23, 0.18, 1.0]
+  steel_light: [0.54, 0.57, 0.6, 1.0]
+  pipe: [0.29, 0.44, 0.54, 1.0]
+  fitting: [0.9, 0.49, 0.13, 1.0]
+  ground: [0.55, 0.43, 0.29, 0.5]
+  gravel: [0.66, 0.62, 0.57, 0.8]
+
+# Value kinds: value (the step value), input (one input of the step: `key`), bars (As_prov step:
+# HA<phi> e = <1/n>, or n HA<phi> for a section), check (verdict and margin of the step).
+callouts:
+  circular:
+    - {part: wall, title: "Voile", values: [{label: "e", step: M2.GEO.e_wall}, {label: "cerces (bas)", step: M5.WALL.B1.As_prov, kind: bars}, {label: "T", step: M3.HOOP.B1}]}
+    - {part: raft, title: "Radier", values: [{label: "Ø", step: M2.GEO.raft_D}, {label: "nappe inf.", step: M6.RAFT.bot.As_prov, kind: bars}, {label: "sol", step: M6.SOIL.check_pressure, kind: check}]}
+    - {part: shaft, title: "Fût", values: [{label: "Ø ext", step: M2.GEO.shaft_D_ext}, {label: "M_Rd", step: M5.SHAFT.check_MRd, kind: check}]}
+    - {part: column_1, title: "Poteaux", values: [{label: "Ø", step: M2.GEO.COL.D}, {label: "acier", step: M5.COL.As_prov, kind: bars}, {label: "M_Rd", step: M5.COL.check_MRd, kind: check}]}
+    - {part: bottom_slab, title: "Fond", values: [{label: "e", step: M2.EL.bottom_slab.V, kind: input, key: t}, {label: "travée", step: M5.SLAB.span.As_prov, kind: bars}]}
+    - {part: roof, title: "Couverture", values: [{label: "e", step: M2.EL.roof.V, kind: input, key: t}, {label: "acier", step: M5.ROOF.As_prov, kind: bars}]}
+    - {part: footing_1, title: "Semelles", values: [{label: "B", step: M2.GEO.COL.B}, {label: "acier", step: M6.FOOT.bot.As_prov, kind: bars}]}
+  rect:
+    - {part: wall_long_s, title: "Voile long", values: [{label: "e", step: M12.RECT.Vc, kind: input, key: e}, {label: "vert. int.", step: M12.RECT.LONG.V_in.As_prov, kind: bars}, {label: "horiz. int.", step: M12.RECT.LONG.H_in.As_prov, kind: bars}]}
+    - {part: wall_short_w, title: "Voile court", values: [{label: "vert. int.", step: M12.RECT.SHORT.V_in.As_prov, kind: bars}]}
+    - {part: partition_1, title: "Refend", values: [{label: "e", step: M12.RECT.Vc, kind: input, key: e_p}, {label: "vert.", step: M12.RECT.PART.V_in.As_prov, kind: bars}]}
+    - {part: raft, title: "Radier", values: [{label: "e", step: M12.RSLAB.W_raft, kind: input, key: t_r}, {label: "sol", step: M12.RSLAB.BEARING, kind: check}]}
+    - {part: roof, title: "Couverture", values: [{label: "e", step: M12.RECT.Vc, kind: input, key: t_c}, {label: "g", step: M12.RSLAB.ROOF.g}]}
+    - {part: suction, title: "Aspiration", values: [{label: "D", step: CAT.BR.D}, {label: "tranche morte", step: CAT.BR.h_dead}]}
+  brise_charge:
+    - {part: chamber, title: "Chambre", values: [{label: "a", step: CAT.BC.a}, {label: "béton", step: CAT.BC.CONC}]}
+    - {part: inlet, title: "Conduites", values: [{label: "D", step: CAT.BC.D}, {label: "v", step: CAT.BC.VMAX, kind: check}]}
+    - {part: overflow, title: "Trop-plein", values: [{label: "Q_o", step: CAT.BC.OVER, kind: check}]}
+    - {part: water, title: "Charge cassée", values: [{label: "ΔH", step: CAT.BC.dH}]}
+
+# Gauges (instruments): one line each; the governing margin is added from the checks.
+gauges:
+  circular:
+    - {label: "Volume", step: M2.GEO.V}
+    - {label: "Hauteur d'eau", step: M2.GEO.Hw}
+    - {label: "Pression sur le sol", step: M6.SOIL.check_pressure}
+  rect:
+    - {label: "Volume", step: M12.RECT.V}
+    - {label: "Hauteur d'eau", step: M12.RECT.V, kind: input, key: Hw}
+    - {label: "Pression sur le sol", step: M12.RSLAB.BEARING}
+  brise_charge:
+    - {label: "Volume", step: CAT.BC.V_a}
+    - {label: "Hauteur d'eau", step: CAT.BC.V_a, kind: input, key: Hw}
+    - {label: "Charge cassée", step: CAT.BC.dH}
+margin_label: "Marge minimale"
+
+# Step id prefixes whose checks each part shows (click panel).
+checks:
+  raft: ["M6.RAFT", "M6.SOIL", "M6.STAB", "M6.PUNCH", "M6.UPLIFT", "M6.SETTLE", "M12.RSLAB.RAFT", "M12.RSLAB.BEARING", "M12.RECT.SETTLE"]
+  bottom_slab: ["M5.SLAB"]
+  roof: ["M5.ROOF", "M12.RSLAB.ROOF"]
+  wall: ["M5.WALL", "M3.HOOP", "M3.SEIS.check_freeboard"]
+  top_ring_beam: ["M5.RING.top"]
+  bottom_ring_beam: ["M5.RING.bottom"]
+  shaft: ["M5.SHAFT", "M4.DISP", "M4.FE", "M4.MODAL"]
+  column: ["M5.COL", "M4.COL"]
+  bracing: ["M5.BEAM.brace", "M4.ENV.brace"]
+  radial_beam: ["M5.BEAM.radial", "M4.ENV.radial"]
+  footing: ["M6.FOOT", "M6.SOIL", "M6.STAB", "M6.UPLIFT"]
+  tie_beam: ["M6.TIE"]
+  wall_long: ["M12.RECT.LONG"]
+  wall_short: ["M12.RECT.SHORT"]
+  partition: ["M12.RECT.PART"]
+  water: ["M2.GEO.check_V", "CAT.BR.VOL", "CAT.BR.HU"]
+  chamber: ["CAT.BC.DH"]
+  inlet: ["CAT.BC.VMAX"]
+  outlet: ["CAT.BC.VMAX"]
+  overflow: ["CAT.BC.OVER"]
+  suction: ["CAT.BR.S_sub", "CAT.BR.v", "CAT.BR.Fr"]
