@@ -1,0 +1,136 @@
+# =====================================================================
+# equipement.yaml — equipment of the ouvrages (docs/spec_equipement.md). Prototype, NOT for
+# construction. The pieces themselves (kind, DN, count, price) come ONLY from the project's own
+# documents (bordereau des prix, devis, demandes de prix) read by equipement/lecture.py; nothing
+# here adds a piece. This file holds: how a designation is recognised, the facts of a standard
+# piece (flanges, bolts), the singular head-loss method, and words. SI units (m, m3/s, kN, bar
+# only where the documents give bar, converted at once).
+# =====================================================================
+meta:
+  status: DEMO
+  source: "Bordereaux des prix Guattar Messiouta (2024) et Zaghdoud (AO 26/2023) ; EN 1092-2 ; Crane TP-410"
+
+# --------------------------------------------------------------------- recognising a piece
+# Designation in lower case without accents; first kind whose pattern matches wins.
+# brides = flanges of one piece (a flanged joint = 2 flanges facing each other); an explicit
+# « à une bride / à deux brides / 2 brides » in the designation wins over this value.
+kinds:
+  robinet_flotteur:   {label: "Robinet à flotteur",          patterns: ['flotteur'], brides: 2}
+  reducteur_pression: {label: "Réducteur de pression",       patterns: ['reducteur de pression', 'limiteur de pression'], brides: 2}
+  limiteur_debit:     {label: "Limiteur de débit",           patterns: ['limiteur de debit'], brides: 2}
+  compteur:           {label: "Compteur",                    patterns: ['compteur'], brides: 2}
+  ventouse:           {label: "Ventouse",                    patterns: ['ventouse'], brides: 1}
+  filtre:             {label: "Filtre",                      patterns: ['filtre'], brides: 2}
+  clapet:             {label: "Clapet",                      patterns: ['clapet'], brides: 1}
+  crepine:            {label: "Crépine",                     patterns: ['crepine'], brides: 1}
+  joint_demontage:    {label: "Joint de démontage",          patterns: ['jou?int (de )?demontage', 'joints? de demontage'], brides: 2}
+  robinet_vanne:      {label: "Robinet-vanne",               patterns: ['robinets? vannes?', 'vannes? a passage', 'vanne de garde', '^robinet dn', 'robinet inviolable', 'robinet d.?arret'], brides: 2}
+  plaque_pleine:      {label: "Plaque pleine",               patterns: ['plaques? pleines?'], brides: 1}
+  bouchon:            {label: "Bouchon",                     patterns: ['bouchon'], brides: 0}
+  collet:             {label: "Collet à souder (bride mobile)", patterns: ['collet'], brides: 1}
+  cone:               {label: "Cône de réduction",           patterns: ['cone', 'reduction'], brides: 2}
+  te:                 {label: "Té",                          patterns: ['\bte\b'], brides: 3}
+  coude:              {label: "Coude",                       patterns: ['coudes?\b'], brides: 2}
+  colonne:            {label: "Colonne (tuyauterie bridée)", patterns: ['colonne (montante|descendante)'], brides: 2}
+  manchette:          {label: "Manchette",                   patterns: ['manchettes?\b'], brides: 2}
+  manchon:            {label: "Manchon électrosoudable",     patterns: ['manchon', 'monchan'], brides: 0}
+  joint_plat:         {label: "Joint plat",                  patterns: ['joints? plats?'], brides: 0}
+  boulon:             {label: "Boulon",                      patterns: ['boulons?\b'], brides: 0}
+  bride:              {label: "Bride",                       patterns: ['^brides?\b'], brides: 1}
+  collier_prise:      {label: "Collier de prise",            patterns: ['collier de prise'], brides: 0}
+  raccord:            {label: "Raccord",                     patterns: ['raccord droit'], brides: 0}
+  tuyau:              {label: "Tuyau",                       patterns: ['element en pehd', 'tuyau'], brides: 0}
+
+# Works that name a piece without being one (a test, a connection, a repair): not equipment.
+exclure: ['^essai', '^raccordement', '^ce prix', '^reparation', '^rincage', '^le prix', '^travaux', '^desinstallation', '^remplacement', '^brossage', '^le demontage']
+
+# Kinds that are accessories of the joints (not pieces of a line): counted, not drawn.
+accessoires: [joint_plat, boulon]
+# Kinds that are pipe, kept only inside an equipment line (a pipe article of the network is not
+# equipment: the profiles carry it).
+tuyaux: [tuyau]
+
+# Angle of a bend from its name (1/4 = 90 deg ...), in degrees.
+coude_angles: {"1/4": 90.0, "90": 90.0, "1/8": 45.0, "45": 45.0, "1/16": 22.5, "1/32": 11.25}
+
+# Line headings of a bordereau (text of a row without article number); first match wins.
+roles:
+  arrivee:     {label: "Arrivée",      patterns: ['^arrivee', '^alimentation']}
+  depart:      {label: "Départ",       patterns: ['^depart', '^distribution']}
+  trop_plein:  {label: "Trop-plein",   patterns: ['^trop[- ]?plein']}
+  vidange:     {label: "Vidange",      patterns: ['^vidange']}
+  by_pass:     {label: "By-pass",      patterns: ['^by[- ]?pass']}
+  refoulement: {label: "Refoulement",  patterns: ['^refoulement']}
+  divers:      {label: "Équipement (ligne non précisée)", patterns: []}
+
+# Kind of ouvrage from the title of the series (or sub-title); first match wins.
+ouvrages:
+  brise_charge:   {label: "Brise-charge",         patterns: ['brises? charges?', 'brise-charge']}
+  chambre_vannes: {label: "Chambre des vannes",   patterns: ['chambre (des|de) vannes?']}
+  reservoir:      {label: "Réservoir",            patterns: ['reservoir', 'bache', 'chateau']}
+  station:        {label: "Station de pompage",   patterns: ['station']}
+  reseau:         {label: "Réseau (ouvrages courants et pièces en ligne)", patterns: ['ouvrages courants', 'conduites', 'pieces speciales et raccords', '^ouvrage de ventouse']}
+
+# A series whose title says « pose » without « fourniture » pays the laying of pieces already
+# counted in a supply series: its articles are priced, not counted twice.
+pose_seule: {pose: ['\bpose\b'], fourniture: ['fourniture', '\bftp\b']}
+
+# Network structures sold « clé en main » (one article = one structure with its pieces listed in
+# brackets): role from the designation.
+ouvrages_courants:
+  ventouse:      {label: "Ouvrage de ventouse",        patterns: ['^ouvrage de ventouse']}
+  vidange:       {label: "Ouvrage de vidange",         patterns: ['^ouvrage de vidange']}
+  sectionnement: {label: "Ouvrage de sectionnement",   patterns: ['^ouvrage de sectionnement']}
+  reducteur:     {label: "Ouvrage de réducteur de pression", patterns: ["^ouvrage d'un reducteur", '^ouvrage de reducteur']}
+  niche:         {label: "Niche de comptage",          patterns: ['^niche de comptage']}
+
+# --------------------------------------------------------------------- facts of standard pieces
+# Bolts of one flanged joint, EN 1092-2 (ductile iron flanges, = ISO 7005-2), per PN and DN:
+# [number of bolts, bolt diameter in mm]. A DN not listed = question to the owner (no guess).
+# DN 60/65 left out on purpose: 4 or 8 holes depending on the edition of the standard.
+boulons_en1092:
+  PN10: {50: [4, 16], 80: [8, 16], 100: [8, 16], 125: [8, 16], 150: [8, 20], 200: [8, 20], 250: [12, 20], 300: [12, 20]}
+  PN16: {50: [4, 16], 80: [8, 16], 100: [8, 16], 125: [8, 16], 150: [8, 20], 200: [12, 20], 250: [12, 24], 300: [12, 24]}
+
+# --------------------------------------------------------------------- hydraulics
+# Velocity limits: hydraulics.yaml velocity_min_m_s / velocity_max_m_s (shared criteria, C5),
+# checked on the pressure lines (arrivée, départ, by-pass, refoulement), not on the free-surface
+# lines (trop-plein, vidange) which have their own capacity checks below.
+lignes_en_charge: [arrivee, depart, by_pass, refoulement]
+
+# Singular head losses: K = n * fT (Crane TP-410, table of K factors), fT = friction factor of
+# clean commercial steel in full turbulence, per DN. Values for STANDARD pieces only; a piece of a
+# supplier (float valve, meter, flow limiter, pressure reducer, strainer, check valve, filter) has
+# its own loss curve: no K is assumed, the piece is listed « K du fournisseur à obtenir ».
+pertes_singulieres:
+  reference: "Crane TP-410, tableau des coefficients K – valeurs usuelles, à confirmer par le catalogue du fournisseur"
+  fT: {50: 0.019, 60: 0.019, 65: 0.018, 80: 0.018, 100: 0.017, 125: 0.016, 150: 0.015, 200: 0.014, 250: 0.014, 300: 0.013}
+  n:                     # K = n * fT
+    robinet_vanne: 8     # gate valve fully open
+    coude_90: 30         # standard 90 deg elbow
+    coude_45: 16         # standard 45 deg elbow
+    te: 60               # flow through the branch (upper bound: the flow direction is not in the bordereau)
+  sans_perte: [joint_demontage, collet, manchette, colonne, manchon, bride, tuyau, raccord]   # straight pieces: friction only
+  fournisseur: [robinet_flotteur, compteur, limiteur_debit, reducteur_pression, crepine, clapet, filtre, cone]
+  # cone: the loss depends on the cone angle, not given in the bordereau
+# Friction of the straight lengths (manchettes, colonnes): hydraulics.yaml materials.<m>.roughness_m
+# and Swamee-Jain; material of the pieces:
+materiau_hydraulique: fonte
+
+# Overflow (trop-plein) and drain (vidange): same formulas as the tank study (durability.yaml
+# overflow.cd / weir_c, drain.cd / outlet_drop_ground_m, hydraulics.yaml drain_hours).
+
+# --------------------------------------------------------------------- thrust
+# Thrust of a bend / tee / blind flange / reducer at the line pressure p (Fascicule 71, butées):
+#   coude F = 2 p A sin(theta / 2) ; té, plaque pleine F = p A ; cône F = p (A1 - A2)
+# A from the DN (nominal section). p = PN of the line (upper bound in service) unless the
+# project gives its test pressure.
+poussee:
+  section: dn          # A = pi DN^2 / 4
+  reference: "Fascicule 71 (CCTG), butées ; A = section nominale DN"
+
+# --------------------------------------------------------------------- words
+mots:
+  lecture: "Lecture automatique du bordereau – chaque pièce porte son numéro d'article ; à vérifier."
+  manque: "donnée absente des documents du projet"
+  fournisseur: "K du fournisseur à obtenir"

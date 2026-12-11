@@ -97,6 +97,10 @@ rules:
   - {id: 'M12\.(RECT\.SETTLE|RSLAB\.(BEARING|UPLIFT)|SITE|SETTLE|UPLIFT)\b', chapter: 9}
   # --- 10 durability, watertightness, test, access
   - {id: 'M12\.(DUR|LEAK|ACCESS)\b', chapter: 10}
+  # --- equipment of the ouvrages (docs/spec_equipement.md): section E<chapter>.x
+  - {id: 'EQP\.', section: 'E4\.', chapter: 4}
+  - {id: 'EQP\.', section: 'E7\.', chapter: 7}
+  - {id: 'EQP\.', section: 'E12\.', chapter: 12}
   # --- 12 annexes (quantities, cost)
   - {id: 'M8\.', chapter: 12}
   - {id: 'M12\.(COST|LCC)\b', chapter: 12}

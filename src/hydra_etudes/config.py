@@ -81,6 +81,8 @@ EXCHANGE_CONFIG_NAMES = ("exchange",)
 SCENE_CONFIG_NAMES = ("scene3d",)
 # Attachements, décomptes and payment folders of a works contract (docs/spec_paiement.md).
 PAIEMENT_CONFIG_NAMES = ("paiement",)
+# Equipment of the ouvrages read from the bordereau des prix (docs/spec_equipement.md).
+EQUIPEMENT_CONFIG_NAMES = ("equipement",)
 
 
 def config_dir() -> Path:
