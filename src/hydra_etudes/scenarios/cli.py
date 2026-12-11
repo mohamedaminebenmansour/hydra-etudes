@@ -34,21 +34,31 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
         help="importer aussi chaque .hydra dans le dossier des projets du Studio",
     )
     p.add_argument("--liste", action="store_true", help="lister les scénarios et quitter")
+    p.add_argument(
+        "--fichier",
+        type=Path,
+        default=None,
+        help="autre fichier de scénarios (ex. data/real/scenarios_reels.yaml, privé)",
+    )
 
 
 def run(args: argparse.Namespace) -> int:
     from hydra_etudes.scenarios import build
 
     if args.liste:
-        for s in build.load()["scenarios"]:
+        for s in build.load(args.fichier or build.SCENARIOS_FILE)["scenarios"]:
             print(f"{s['id']:34s} {s['title']}")
         return 0
     out = args.out or build.default_out()
     z, results = build.build_pack(
-        out, only=args.seulement, skip_slow=args.sans_lent, run=not args.sans_calcul
+        out,
+        only=args.seulement,
+        skip_slow=args.sans_lent,
+        run=not args.sans_calcul,
+        source=args.fichier,
     )
     if args.installer:
-        installed = build.install(z.parent / build.PACK_NAME)
+        installed = build.install(z.with_suffix(""))
         print(f"{len(installed)} projet(s) ajouté(s) au Studio : {', '.join(installed)}")
     bad = [r.id for r in results if not r.ok]
     print(f"\nPack : {z}")
