@@ -18,7 +18,7 @@ const MAX_PIXEL_RATIO = 2;
 const COLORS = {
   concrete: [0xd9d6cf, 1], roof: [0xbdb8ae, 0.35], water: [0x3d8fd6, 0.45], water_dark: [0x2a5f8f, 0.7],
   steel: [0xb03a2e, 1], steel_light: [0x8a9199, 1], pipe: [0x4a6f8a, 1], valve: [0xc0392b, 1],
-  fitting: [0xe67e22, 1], chamber: [0xe8dcc2, 0.55], ground: [0x8d6e4a, 1], gravel: [0xa89f91, 0.8], lean: [0xb5b1a8, 1],
+  fitting: [0xe67e22, 1], chamber: [0xe8dcc2, 0.55], ground: [0x8d6e4a, 1], backfill: [0x8d6e4a, 0.22], gravel: [0xa89f91, 0.8], lean: [0xb5b1a8, 1],
 };
 const BLUEPRINT = { background: 0x0f2d4a, grid: 0x5d8bb5, grid2: 0x274d72, ground: [0x8d6e4a, 0.35] };
 const SEGMENTS = 48;
@@ -29,7 +29,7 @@ const v3 = (THREE, [x, y, z]) => new THREE.Vector3(x, z, -y);
 /**
  * Draw `scene` in `box`. `T` = texts (ui_fr.yaml cuve3d). Returns {stop()}.
  */
-export function mountTank(box, scene, T, { onSelect, blueprint = false, cartouche = null } = {}) {
+export function mountTank(box, scene, T, { onSelect, blueprint = false, cartouche = null, hiddenParts = [] } = {}) {
   const groups = [...new Set(scene.parts.map((p) => p.group))];
   if (scene.dims?.length) groups.push("dims");
   if (scene.callouts?.length) groups.push("labels");
@@ -43,7 +43,7 @@ export function mountTank(box, scene, T, { onSelect, blueprint = false, cartouch
       <fieldset class="tank-layers"><legend>${T.layers}</legend>${groups.map((g) => html`
         <label><input type="checkbox" data-group="${g}" checked> ${T.groups[g] ?? g}</label>`)}</fieldset>
       <label>${T.section} <select data-section>${Object.entries(T.section_axis).map(([k, v]) => html`
-        <option value="${k}" ${k === "y" ? html`selected` : ""}>${v}</option>`)}</select></label>
+        <option value="${k}" ${k === "none" ? html`selected` : ""}>${v}</option>`)}</select></label>
       <input type="range" data-cut min="0" max="1000" value="500" aria-label="${T.section}">
       ${T.explode ? html`<label>${T.explode} <input type="range" data-explode min="0" max="100" value="0"></label>` : ""}
       ${track ? html`<div class="tank-track">
@@ -55,9 +55,10 @@ export function mountTank(box, scene, T, { onSelect, blueprint = false, cartouch
   let view = null;
   let gone = false;
   let pending = null;
+  const hiddenIds = new Set(hiddenParts); // parts hidden by the user (whole model shown by default)
   loadThree().then((lib) => {
     if (gone) return;
-    view = build(lib, box, scene, track, onSelect, { blueprint, cartouche });
+    view = build(lib, box, scene, track, onSelect, { blueprint, cartouche, hiddenIds });
     if (pending) view.select(pending);
   }).catch((error) => {
     console.warn(error);
@@ -73,6 +74,26 @@ export function mountTank(box, scene, T, { onSelect, blueprint = false, cartouch
       if (view) view.select(id);
       else pending = id;
     },
+    /** Show or hide parts by id (true = shown); the layers still apply on top. */
+    setShown(ids, shown) {
+      for (const id of ids) {
+        if (shown) hiddenIds.delete(id);
+        else hiddenIds.add(id);
+      }
+      view?.refresh();
+    },
+    /** Show only these parts. */
+    isolate(ids) {
+      const keep = new Set(ids);
+      hiddenIds.clear();
+      for (const p of scene.parts) if (!keep.has(p.id)) hiddenIds.add(p.id);
+      view?.refresh();
+    },
+    showAll() {
+      hiddenIds.clear();
+      view?.refresh();
+    },
+    hidden: () => [...hiddenIds],
   };
 }
 
@@ -149,7 +170,7 @@ function centreZ(part) {
   return 0;
 }
 
-function build({ THREE, OrbitControls }, box, scene, track, onSelect, { blueprint, cartouche }) {
+function build({ THREE, OrbitControls }, box, scene, track, onSelect, { blueprint, cartouche, hiddenIds }) {
   const stage = box.querySelector(".stage");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.localClippingEnabled = true;
@@ -352,11 +373,15 @@ function build({ THREE, OrbitControls }, box, scene, track, onSelect, { blueprin
   setCut();
 
   const hidden = {};
+  const refresh = () => {
+    for (const { part, object } of objects) object.visible = !hidden[part.group] && !hiddenIds.has(part.id);
+    if (selected && !selected.visible) choose(null);
+  };
   tools.addEventListener("change", (event) => {
     const g = event.target.dataset?.group;
     if (!g) return;
     hidden[g] = !event.target.checked;
-    for (const { part, object } of objects) if (part.group === g) object.visible = event.target.checked;
+    refresh();
   });
   const explode = tools.querySelector("[data-explode]");
   const midZ = (lo[2] + hi[2]) / 2;
@@ -441,6 +466,7 @@ function build({ THREE, OrbitControls }, box, scene, track, onSelect, { blueprin
     show();
   }
 
+  refresh(); // parts hidden by the user earlier
   let frame = 0;
   const loop = () => {
     controls.update();
@@ -451,6 +477,7 @@ function build({ THREE, OrbitControls }, box, scene, track, onSelect, { blueprin
   loop();
   return {
     select: selectPart,
+    refresh,
     stop() {
       cancelAnimationFrame(frame);
       if (playing) clearInterval(playing);
