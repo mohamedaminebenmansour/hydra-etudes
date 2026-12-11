@@ -35,6 +35,7 @@ hydra-studio = "hydra_etudes.launcher:main"  # plan phase 7: start the Studio, f
 [project.optional-dependencies]
 ocr = ["pypdfium2", "pytesseract", "Pillow"]  # V9 PDF without text
 ifc = ["ifcopenshell"]  # reservoir plan R7 IFC export (owner-approved 2026-12-10)
+transitoire = ["tsnet>=0.3.1"]  # full water hammer (owner-approved 2026-12-11); tsnet 0.3.1 fails with numpy >= 2.4, works with 2.3.5
 dev = ["pytest", "pytest-xdist", "ruff"]
 
 [tool.setuptools.packages.find]
