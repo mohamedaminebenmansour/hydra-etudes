@@ -46,15 +46,38 @@ bordereaux: every series equal).
 Supplier pieces (float valve, meter, flow limiter, reducer, strainer, check valve, filter, cone)
 have no assumed K: listed as « fiche technique à obtenir ».
 
-## 5. Outputs (sortie.py)
+## 5. Outputs (sortie.py, service.py)
 `note_de_calcul.docx` + `note.json` (12-chapter note: E4 → ch. 4, E7 → ch. 7, E12 → ch. 12;
-questions table in ch. 2), `equipements.xlsx` (Nomenclature, Pièces lues, Assemblages,
-Vérifications, Questions), `questions_proprietaire.md`, `resultats.json`, `trace.json`.
+questions table in ch. 2, avis table in ch. 11), `equipements.xlsx` (Nomenclature, Pièces lues,
+Assemblages, Vérifications, Questions, Avis ingénieur), `questions_proprietaire.md`,
+`avis_ingenieur.md`, `validations_modele.yaml`, `resultats.json`, `trace.json`, `scene.json` +
+`scene.glb`. `service.etude()` does read → calculate → avis → files → 3D in one call (CLI and the
+project runner, ouvrage kind `equipement`: input = bordereau .xlsx or nomenclature .yaml, plus an
+optional `validations*.yaml`).
 
-## 6. CLI
+## 6. Engineer's avis (avis.py) — Hydra corrects nothing
+A failed check, or an unpaired flange (info step), becomes an `Avis`: constat (values), pratique
+usuelle and explications possibles (config `equipement.yaml avis.regles`, some acceptable on site:
+existing piece re-used, cone supplied with the device…). Status `a_valider` until the engineer
+writes a decision in `validations.yaml` (`<step id>: {decision: accepte|a_corriger|a_verifier,
+motif, par, date}`); `accepte` needs a reason; an unknown word is refused; a decision whose step id
+no longer exists is reported and ignored. The check stays failed in the trace: an accepted avis is
+shown « accepté par … » with its reason, never turned into a pass.
+
+## 7. 3D schematic (scene3d/equipement.py)
+Sizes are steps `EQP.<o>.<l>.G<i>` (section E12.3, drawing only): gate valve face-to-face EN 558
+series 14, flange D EN 1092-2, written length of manchettes / pipes, else k × DN (DEMO,
+`equipement.yaml dessin`). Pieces follow the bordereau order along x, lines side by side, one layer
+per line role (arrivée, départ, trop-plein, vidange…); valves with spindle and handwheel, flanges as
+rings. Click: article, designation, quantity, PU / PT, velocity at its DN, singular loss, thrust,
+joints / bolts of the line, avis of the line. Positions are schematic (cartouche says so) until a
+plan layout is entered.
+
+## 8. CLI
 `python -m hydra_etudes equipement lire Bordereau.xlsx [-o n.yaml]` then edit the YAML (add
-`donnees`), `python -m hydra_etudes equipement calculer n.yaml|Bordereau.xlsx [-o dossier]`.
+`donnees`), `python -m hydra_etudes equipement calculer n.yaml|Bordereau.xlsx [-o dossier]
+[--validations v.yaml]`.
 
-## 7. Not yet
-Link to the project ouvrages (catalogue runs) and to the M10 profile equipment; 3D of the pieces
-(plan to discuss first); DN 60/65 bolts (edition of EN 1092-2 to confirm).
+## 9. Not yet
+Layout from the real plans (levels, axes: Guattar chamber, Zaghdoud BC / OC plans) instead of the
+schematic order; link to the M10 profile equipment; DN 60/65 bolts (edition of EN 1092-2 to confirm).

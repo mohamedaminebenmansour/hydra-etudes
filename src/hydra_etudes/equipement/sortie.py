@@ -4,6 +4,8 @@ ecrire(nomenclature, results, folder) writes in `folder`:
   note_de_calcul.docx + note.json  the 12-chapter note (one for all the ouvrages of the bordereau)
   equipements.xlsx                 nomenclature, assemblies, checks, questions (one sheet each)
   questions_proprietaire.md        what the documents do not give, ouvrage by ouvrage
+  avis_ingenieur.md                what the engineer must validate (Hydra corrects nothing)
+  validations_modele.yaml          the decisions file to fill (accepte | a_corriger | a_verifier)
   resultats.json, trace.json       results and every step
 """
 
@@ -16,6 +18,7 @@ from typing import Any
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+from hydra_etudes.equipement.avis import Avis, modele_validations
 from hydra_etudes.equipement.calcul import OuvrageResult
 from hydra_etudes.equipement.model import Nomenclature, cfg
 from hydra_etudes.trace import Trace
@@ -23,6 +26,8 @@ from hydra_etudes.trace import Trace
 FILES = {
     "excel": "equipements.xlsx",
     "questions": "questions_proprietaire.md",
+    "avis": "avis_ingenieur.md",
+    "validations": "validations_modele.yaml",
     "results": "resultats.json",
     "trace": "trace.json",
 }
@@ -57,7 +62,33 @@ def _md(n: Nomenclature, results: list[OuvrageResult]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _excel(n: Nomenclature, results: list[OuvrageResult], path: Path) -> Path:
+AVIS_HEADERS = ["Série", "Sujet", "Constat", "Pratique usuelle", "Explications possibles", "Statut", "Motif", "Par"]
+
+
+def _avis_rows(avis: list[Avis]) -> list[list[Any]]:
+    return [[a.serie, a.sujet, a.constat, a.usuel, " ; ".join(a.pistes), a.statut_label, a.motif, a.par]
+            for a in avis]  # fmt: skip
+
+
+def _avis_md(n: Nomenclature, avis: list[Avis]) -> str:
+    lines = [f"# Avis à valider par l'ingénieur – équipements ({n.source})", "",
+             "Hydra ne corrige aucun document. Chaque écart ci-dessous peut être une erreur ou une "
+             "adaptation acceptable (chantier, fournisseur, ouvrage existant). L'ingénieur décide dans "
+             f"`{FILES['validations']}` (accepte avec motif, a_corriger, a_verifier).", ""]  # fmt: skip
+    if not avis:
+        lines.append("Aucun avis : toutes les vérifications faites sont satisfaites.")
+    for k, a in enumerate(avis, 1):
+        lines += [f"## {k}. Série {a.serie} – {a.sujet} ({a.statut_label})", "",
+                  f"- **Constat :** {a.constat}", f"- **Pratique usuelle :** {a.usuel}" if a.usuel else "",
+                  "- **Explications possibles :**"]  # fmt: skip
+        lines += [f"  - {x}" for x in a.pistes]
+        if a.motif:
+            lines.append(f"- **Décision :** {a.statut_label} – {a.motif}" + (f" ({a.par}, {a.date})" if a.par else ""))
+        lines += [f"- Étape : `{a.id}`", ""]
+    return "\n".join(x for x in lines if x is not None) + "\n"
+
+
+def _excel(n: Nomenclature, results: list[OuvrageResult], path: Path, avis: list[Avis]) -> Path:
     wb = Workbook()
     ws = wb.active
     ws.title = "Nomenclature"
@@ -91,6 +122,10 @@ def _excel(n: Nomenclature, results: list[OuvrageResult], path: Path) -> Path:
     ws5.append(["Série", "Ouvrage", "Ligne", "Question", "Pourquoi"])
     for q in questions(results):
         ws5.append([q["serie"], q["ouvrage"][:80], q["ligne"], q["question"], q["pourquoi"]])
+    ws6 = wb.create_sheet("Avis ingénieur")
+    ws6.append([*AVIS_HEADERS, "Étape"])
+    for a, row in zip(avis, _avis_rows(avis), strict=True):
+        ws6.append([*row, a.id])
     for w in wb.worksheets:
         for cell in w[1]:
             cell.font = Font(bold=True)
@@ -98,8 +133,7 @@ def _excel(n: Nomenclature, results: list[OuvrageResult], path: Path) -> Path:
     return path
 
 
-def _note(n: Nomenclature, results: list[OuvrageResult], folder: Path) -> dict[str, Path]:
-    from hydra_etudes.note import write_note
+def note_source(n: Nomenclature, results: list[OuvrageResult], avis: list[Avis]) -> tuple[Any, dict[str, str]]:
     from hydra_etudes.note.model import DataLine, KeyResult, NoteSource, Table
     from hydra_etudes.note.sources import today
 
@@ -127,10 +161,15 @@ def _note(n: Nomenclature, results: list[OuvrageResult], folder: Path) -> dict[s
         tables.append((2, Table("Données manquantes : questions au propriétaire",
                                 ["Série", "Question", "Pourquoi"],
                                 [[q["serie"], q["question"], q["pourquoi"]] for q in qs])))  # fmt: skip
+    if avis:
+        tables.append((11, Table("Avis à valider par l'ingénieur (Hydra ne corrige rien)", AVIS_HEADERS,
+                                 _avis_rows(avis))))  # fmt: skip
     key = [KeyResult("Ouvrages équipés", len(results)),
            KeyResult("Pièces lues", sum(len(ln.pieces) for o in n.ouvrages for ln in o.lignes)),
            KeyResult("Vérifications en échec", sum(len(r.failed) for r in results)),
-           KeyResult("Questions au propriétaire", len(qs))]  # fmt: skip
+           KeyResult("Questions au propriétaire", len(qs)),
+           KeyResult("Avis à valider par l'ingénieur", sum(1 for a in avis if a.statut == "a_valider")),
+           KeyResult("Avis acceptés par l'ingénieur", sum(1 for a in avis if a.statut == "accepte"))]  # fmt: skip
     src = NoteSource(
         title=f"Équipements des ouvrages – {n.projet or n.source}", kind="equipement",
         kind_label="Équipements hydrauliques (robinetterie, pièces spéciales)", steps=steps,
@@ -141,15 +180,24 @@ def _note(n: Nomenclature, results: list[OuvrageResult], folder: Path) -> dict[s
     names = {"E4.1": "Continuité des diamètres", "E4.2": "Débits et vitesses",
              "E4.3": "Pertes de charge", "E4.4": "Trop-plein", "E4.5": "Vidange",
              "E4.6": "Réducteurs de pression", "E7.1": "Poussées sur les pièces",
-             "E12.1": "Joints à brides et boulonnerie", "E12.2": "Prix et contrôle du bordereau"}  # fmt: skip
-    return write_note(src, folder, section_names=names)
+             "E12.1": "Joints à brides et boulonnerie", "E12.2": "Prix et contrôle du bordereau",
+             "E12.3": "Encombrement des pièces (dessin 3D)"}  # fmt: skip
+    return src, names
 
 
-def ecrire(n: Nomenclature, results: list[OuvrageResult], folder: Path) -> dict[str, Path]:
+def ecrire(n: Nomenclature, results: list[OuvrageResult], folder: Path,
+           avis: list[Avis] | None = None) -> dict[str, Path]:  # fmt: skip
+    from hydra_etudes.equipement.avis import avis_de
+
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
+    avis = avis_de(results) if avis is None else avis
     out: dict[str, Path] = {}
-    out["excel"] = _excel(n, results, folder / FILES["excel"])
+    out["excel"] = _excel(n, results, folder / FILES["excel"], avis)
+    for key, text in (("avis", _avis_md(n, avis)), ("validations", modele_validations(avis))):
+        f = folder / FILES[key]
+        f.write_text(text, encoding="utf-8")
+        out[key] = f
     q = folder / FILES["questions"]
     q.write_text(_md(n, results), encoding="utf-8")
     out["questions"] = q
@@ -165,9 +213,13 @@ def ecrire(n: Nomenclature, results: list[OuvrageResult], folder: Path) -> dict[
                       "failed": [s.id for s in r.failed], "nomenclature": r.nomenclature,
                       "assemblages": r.assemblages} for r in results],  # fmt: skip
         "questions": questions(results),
+        "avis": [a.to_dict() for a in avis],
     }
     p = folder / FILES["results"]
     p.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     out["results"] = p
-    out.update(_note(n, results, folder))
+    from hydra_etudes.note import write_note
+
+    src, names = note_source(n, results, avis)
+    out.update(write_note(src, folder, section_names=names))
     return out

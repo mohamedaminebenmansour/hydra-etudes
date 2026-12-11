@@ -77,6 +77,14 @@ ouvrage_kinds:
     label: "Réservoir ou ouvrage (catalogue)"
     input: data            # `type` (config/catalogue.yaml types) + the values of its form
     module: "catalogue"
+  equipement:
+    label: "Équipements (vannes, brides, pièces) lus au bordereau"
+    input: bordereau.xlsx  # bordereau des prix (.xlsx) or nomenclature (.yaml) + optional validations.yaml
+    module: "equipement"
+  terrain:
+    label: "Aléas de chantier (registre des modifications)"
+    input: registre.yaml   # register of site events (.yaml or .xlsx)
+    module: "terrain"
 
 # Packaging (plan phase 7): on the first start of the Studio (`hydra-studio`, no project yet), this
 # example is created and opened, so a fresh install shows a real project at once.

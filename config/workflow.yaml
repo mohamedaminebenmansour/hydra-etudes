@@ -49,7 +49,7 @@ viewer3d:
   no_3d: "La vue 3D n'a pas pu se charger (pas de WebGL ou pas d'accès au CDN de Three.js)."
   aria: "Vue 3D de l'ouvrage. Flèches du clavier pour tourner, clic sur une pièce pour son détail."
   layers: "Couches"
-  groups: {structure: "Béton", rebar: "Armatures", water: "Eau", equipment: "Équipements", chamber: "Chambre", access: "Accès", ground: "Terrain", site: "Terrassement", dims: "Cotes", labels: "Étiquettes"}
+  groups: {structure: "Béton", rebar: "Armatures", water: "Eau", equipment: "Équipements", chamber: "Chambre", access: "Accès", ground: "Terrain", site: "Terrassement", arrivee: "Arrivée", depart: "Départ", trop_plein: "Trop-plein", vidange: "Vidange", by_pass: "By-pass", refoulement: "Refoulement", divers: "Équipement (ligne non précisée)", dims: "Cotes", labels: "Étiquettes"}
   section: "Coupe"
   section_axis: {none: "aucune", x: "longitudinale (x)", y: "transversale (y)"}
   explode: "Éclaté"

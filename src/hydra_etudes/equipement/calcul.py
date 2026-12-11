@@ -140,9 +140,9 @@ def _continuity(cx: _Ctx, ln: Ligne, tag: str) -> None:
             p.article for p in ln.pieces for g in alone if p.dn_mm in g
         ]  # pieces of the lonely groups
         cx.ask(ln.id, "DN", f"{cx.o.nom[:60]} – {ln.titre} : pièce(s) DN {', '.join('/'.join(map(str, g)) for g in alone)} "
-               f"(art. {', '.join(sorted(set(arts)))}) sans cône vers le DN {'/'.join(map(str, main))} de la ligne. "
-               "Erreur de DN, pièce d'une autre ligne, ou cône manquant ?",
-               "Une ligne doit être continue ; sinon la nomenclature ou le bordereau est faux.")  # fmt: skip
+               f"(art. {', '.join(sorted(set(arts)))}) sans cône écrit vers le DN {'/'.join(map(str, main))} de la ligne. "
+               "Comment ces pièces sont-elles raccordées (cône fourni avec la pièce, autre ligne, adaptation de chantier) ?",
+               "Hydra ne corrige pas : l'ingénieur valide le raccordement réel (avis E4.1).")  # fmt: skip
 
 
 def _pressure_line(cx: _Ctx, ln: Ligne, tag: str) -> None:
@@ -450,6 +450,39 @@ def _nomenclature(o: Ouvrage) -> list[list[Any]]:
     return [r[:5] + [", ".join(sorted(r[5]))] for r in sorted(tot.values(), key=lambda r: (r[0], str(r[1])))]
 
 
+# --------------------------------------------------------------------------- E12.3 drawing sizes
+def _geometry(cx: _Ctx, ln: Ligne, tag: str) -> None:
+    """Size of each piece for the 3D schematic (never used by a calculation): face-to-face length
+    (EN 558 for gate valves, k x DN otherwise) and flange outer diameter (EN 1092-2)."""
+    d = cx.c["dessin"]
+    pns = {p.pn_bar for p in ln.pieces if p.pn_bar}
+    pn = cx.donnee(ln, "PN_bar")
+    pn_key = f"PN{int(pn.value if pn is not None else (pns.pop() if len(pns) == 1 else 10))}"
+    flanges = {int(k): v for k, v in d["bride_D_mm"].get(pn_key, d["bride_D_mm"]["PN10"]).items()}
+    for i, p in enumerate(ln.pieces):
+        if p.kind in cx.c["accessoires"]:
+            continue
+        dn = p.dn_mm or p.de_mm
+        if not dn:
+            continue
+        if p.kind == "robinet_vanne" and p.dn_mm and _ft({int(k): v for k, v in d["vanne_L_mm"].items()}, p.dn_mm):
+            L_mm, ref = _ft({int(k): v for k, v in d["vanne_L_mm"].items()}, p.dn_mm), d["vanne_L_ref"]
+            inputs: dict[str, Any] = {"L_EN558": L_mm}
+            formula, fn = "L = L_EN558 / 1000", (lambda L_EN558: L_EN558 / 1000)
+        elif p.kind in ("tuyau", "manchette", "colonne") and p.longueur_m:
+            inputs, formula, ref = {"L_piece": p.longueur_m}, "L = L_piece", "longueur écrite au bordereau"
+            fn = lambda L_piece: L_piece  # noqa: E731
+        else:
+            k = float(d["k_DN"].get(p.kind, 1.0))
+            inputs, formula, ref = {"k": k, "DN": float(dn)}, "L = k * DN / 1000", d["k_DN_ref"]
+            fn = lambda k, DN: k * DN / 1000  # noqa: E731
+        D_b = flanges.get(p.dn_mm) if p.brides and p.dn_mm else None
+        note = f"art. {p.article} ; D bride {D_b} mm ({d['bride_D_ref']} {pn_key})" if D_b else f"art. {p.article}"
+        cx.rec(f"{tag}.G{i}", "E12.3", f"{ln.titre} : encombrement dessiné art. {p.article} "
+               f"({cx.c['kinds'][p.kind]['label']} {'DN' if p.dn_mm else 'DE'} {dn})",
+               formula, inputs, fn, "m", ref, note=note)  # fmt: skip
+
+
 # --------------------------------------------------------------------------- entry points
 def calculer_ouvrage(o: Ouvrage) -> OuvrageResult:
     rec = Recorder("EQP", "docs/spec_equipement.md")
@@ -476,6 +509,8 @@ def calculer_ouvrage(o: Ouvrage) -> OuvrageResult:
         if not o.pose_seule:
             _thrust(cx, ln, tag)
             assemblages += _flanges(cx, ln, tag, ln.nombre)
+        if ln.pieces:
+            _geometry(cx, ln, tag)
     _prices(cx, base)
     return OuvrageResult(o, rec.steps, cx.questions, _nomenclature(o) if not o.pose_seule else [], assemblages)
 

@@ -197,6 +197,40 @@ def _reservoir(ctx: RunContext) -> RunSummary:
                     note_source=(from_catalogue(r), run_section_names(r)))  # fmt: skip
 
 
+@register("equipement")
+def _equipement(ctx: RunContext) -> RunSummary:
+    from hydra_etudes.equipement.service import etude
+    from hydra_etudes.equipement.sortie import note_source
+
+    src = next((p for p in ctx.inputs if p.suffix.lower() in (".xlsx", ".xlsm")), None)
+    if src is None:
+        src = next((p for p in ctx.inputs if p.suffix.lower() in (".yaml", ".yml")
+                    and not p.name.startswith("validations")), None)  # fmt: skip
+    if src is None:
+        raise ProjectError(f"ouvrage {ctx.ouvrage.id!r} : aucun bordereau (.xlsx) ni nomenclature (.yaml)")
+    val = next((p for p in ctx.inputs if p.name.startswith("validations") and p.suffix.lower() in (".yaml", ".yml")), None)
+    e = etude(src, ctx.out_dir, val, projet=ctx.project.name)
+    s = _summary(ctx, ctx.out_dir, e.files.values(), e.steps,
+                 notes=[f"{sum(1 for a in e.avis if a.statut == 'a_valider')} avis à valider par l'ingénieur"],
+                 note_source=note_source(e.nomenclature, e.results, e.avis))  # fmt: skip
+    if "scene" in e.files:
+        s.scene = e.files["scene"].relative_to(ctx.out_dir).as_posix()
+    return s
+
+
+@register("terrain")
+def _terrain(ctx: RunContext) -> RunSummary:
+    from hydra_etudes.terrain.calcul import calculer
+    from hydra_etudes.terrain.model import read
+    from hydra_etudes.terrain.sortie import ecrire, note_source
+
+    reg = read(ctx.first_input([".yaml", ".yml", ".xlsx"]))
+    results, total = calculer(reg)
+    files = ecrire(reg, results, total, ctx.out_dir)
+    steps = [st for r in results for st in r.steps] + total
+    return _summary(ctx, ctx.out_dir, files.values(), steps, note_source=note_source(reg, results, total))
+
+
 def run_section_names(r: Any) -> dict[str, str]:
     from hydra_etudes.catalogue.run import section_names
 

@@ -1,0 +1,141 @@
+# =====================================================================
+# terrain.yaml — site events of a water-supply works contract (docs/spec_terrain.md). Prototype,
+# NOT for construction. What really happens when the plan cannot be followed on site: an owner
+# refuses access, a building or an existing network is on the route, rock, groundwater, a road or
+# an oued to cross… For each kind: usual causes, the solutions used in practice, the documents
+# that make the change regular, who must be involved, and what Hydra recalculates.
+# Hydra NEVER decides the solution: every event stays « à valider par l'ingénieur ».
+# Sources (to confirm for each marché, the CCAP / CCTP of the project wins):
+#  - Tunisia: loi n° 76-85 du 11 août 1976 et loi n° 2003-26 du 14 avril 2003 (expropriation pour
+#    cause d'utilité publique, commission de reconnaissance et de conciliation), décret du 20 août
+#    1888 (occupation temporaire), loi n° 95-21 (échange de terres domaniales agricoles),
+#    indemnisation des cultures et arbres par le CRDA (cadre de réinstallation PISEAU II, ministère
+#    de l'Environnement) ; décret n° 2014-1039 (marchés publics : ordres de service, avenants).
+#  - Works practice: Fascicule 71 du CCTG (fourniture et pose de canalisations d'eau : tranchée,
+#    butées, essais, plan de récolement) ; NCHRP / National Academies « Minimizing Utility Issues
+#    During Construction » (2024): about a third of utility change orders come from plan errors and
+#    a quarter from wrong data on existing networks; investigating during design avoids 60–80 %.
+# =====================================================================
+meta:
+  status: DEMO
+
+# --------------------------------------------------------------------- calculation parameters
+calcul:
+  couverture_min_m: !ref profile_rules:depth.depth_min_m        # minimum cover of the pipe (DEMO)
+  pression_min_m: !ref project_criteria:pressure.service_min_m  # service pressure at the delivery point
+  seuil_avenant_pct: !ref paiement:defaults.seuil_avenant_pct    # increase of the works needing an avenant
+  alerte_avenant_pct: !ref paiement:defaults.alerte_avenant_pct
+  materiaux: {pehd: pehd, pe: pehd, pe100: pehd, fonte: fonte, fd: fonte}   # word of the register -> hydraulics.yaml materials
+  reference_coudes: "Crane TP-410 (K = n fT, equipement.yaml pertes_singulieres) ; coudes PE assimilés"
+  reference_poussee: "Fascicule 71 (CCTG), butées : F = 2 p A sin(theta / 2)"
+
+statuts:
+  a_valider:  "À valider par l'ingénieur"
+  validee:    "Solution validée (ordre de service / PV)"
+  realisee:   "Réalisée – à porter au plan de récolement"
+  abandonnee: "Abandonnée"
+
+# --------------------------------------------------------------------- kinds of site events
+# verifier: what Hydra recalculates when the register gives the values
+#   deviation (length, head loss, pressure), coudes (losses, thrust), couverture, profil (high and
+#   low points), quantites (cost, avenant threshold), delai (stopped days).
+types:
+  refus_acces:
+    label: "Refus d'accès d'un propriétaire / exploitant"
+    causes:
+      - "terrain privé sans accord écrit ni occupation temporaire notifiée"
+      - "cultures ou arbres non indemnisés, indemnité jugée trop faible"
+      - "litige entre héritiers, titre foncier non clair"
+    solutions:
+      - "négociation avec l'appui de la délégation / du omda, accord écrit (droit de passage légalisé)"
+      - "occupation temporaire (arrêté, notification, état des lieux contradictoire, indemnité des cultures par le CRDA)"
+      - "déviation du tracé par le domaine public (piste, accotement de route) : plus long, nouveaux coudes"
+      - "en dernier recours, expropriation pour utilité publique (commission de reconnaissance et de conciliation)"
+    documents: ["PV de constat du refus", "accord écrit légalisé ou arrêté d'occupation temporaire", "état des lieux contradictoire", "PV d'indemnisation des cultures (CRDA)", "ordre de service de modification du tracé", "plan de récolement"]
+    intervenants: ["maître d'ouvrage (CRDA / SONEDE)", "délégation, omda", "CRDA (indemnités)", "domaines de l'État si expropriation"]
+    verifier: [deviation, coudes, couverture, profil, quantites, delai]
+  batiment_obstacle:
+    label: "Bâtiment, clôture ou construction sur le tracé"
+    causes: ["construction récente non levée par la topographie", "empiètement sur l'emprise publique", "plan établi sur un fond ancien"]
+    solutions: ["contournement par la voie publique", "passage au droit de la clôture avec protection (fourreau, dalle)", "changement de profondeur pour passer sous un ouvrage léger"]
+    documents: ["PV de constat avec photos", "levé topographique complémentaire", "ordre de service", "plan de récolement"]
+    intervenants: ["maître d'ouvrage", "commune", "propriétaire"]
+    verifier: [deviation, coudes, couverture, profil, quantites, delai]
+  reseau_existant:
+    label: "Réseau existant rencontré (STEG, ONAS, Tunisie Télécom, SONEDE, gaz)"
+    causes: ["réseau non indiqué ou mal placé sur les plans des concessionnaires", "absence de sondages de reconnaissance avant travaux"]
+    solutions: ["sondages manuels (fouilles de reconnaissance) avant la pelle", "passage dessus ou dessous avec distances minimales des concessionnaires", "dévoiement du réseau existant par son exploitant (délai)", "protection par fourreau ou dalle"]
+    documents: ["DICT / demande de renseignements aux concessionnaires", "PV de sondage", "accord du concessionnaire", "ordre de service", "plan de récolement"]
+    intervenants: ["STEG, ONAS, Tunisie Télécom, SONEDE", "maître d'ouvrage"]
+    verifier: [deviation, coudes, couverture, profil, quantites, delai]
+  traversee_route:
+    label: "Traversée de route ou de piste"
+    causes: ["autorisation de la direction régionale de l'Équipement ou de la commune non obtenue", "trafic ne permettant pas une tranchée ouverte"]
+    solutions: ["tranchée par demi-chaussée avec réfection", "fonçage ou forage dirigé sous fourreau", "passage par un ouvrage existant (dalot)"]
+    documents: ["autorisation du gestionnaire de la route", "plan de signalisation du chantier", "PV de réfection de chaussée"]
+    intervenants: ["direction régionale de l'Équipement", "commune", "garde nationale (circulation)"]
+    verifier: [deviation, coudes, couverture, quantites, delai]
+  traversee_oued:
+    label: "Traversée d'oued ou de chaâba"
+    causes: ["crue, érosion des berges", "lit plus profond ou plus large que levé"]
+    solutions: ["conduite enterrée plus profond avec enrobage béton et lestage", "passage aérien sur supports ou en encorbellement d'un pont", "protection par gabions"]
+    documents: ["levé du lit", "note de calcul des supports ou du lestage", "ordre de service", "plan de récolement"]
+    intervenants: ["maître d'ouvrage", "CRDA (domaine public hydraulique)"]
+    verifier: [deviation, coudes, couverture, profil, quantites, delai]
+  rocher:
+    label: "Rocher en tranchée"
+    causes: ["sondages géotechniques insuffisants", "rocher plus haut que prévu"]
+    solutions: ["brise-roche hydraulique (BRH)", "tranchée réduite et couverture minimale avec protection (dalle, enrobage)", "relevé du profil en long (points hauts à équiper)"]
+    documents: ["PV contradictoire de constat du rocher (cote, longueur)", "attachement des quantités de déblai rocheux", "ordre de service si changement de profondeur"]
+    intervenants: ["maître d'ouvrage", "bureau de contrôle"]
+    verifier: [couverture, profil, quantites, delai]
+  nappe:
+    label: "Venue d'eau, nappe haute"
+    causes: ["nappe plus haute que prévue", "saison des pluies"]
+    solutions: ["épuisement / rabattement de la nappe", "lit de pose drainant", "lestage contre la sous-pression pour les grands DN"]
+    documents: ["PV de constat", "attachement des pompages"]
+    intervenants: ["maître d'ouvrage"]
+    verifier: [quantites, delai]
+  terrain_instable:
+    label: "Terrain instable, éboulement des parois"
+    causes: ["sol meuble ou remblai", "tranchée profonde sans blindage"]
+    solutions: ["blindage ou talutage de la tranchée", "réduction de la profondeur avec protection de la conduite"]
+    documents: ["PV de constat", "note de sécurité de la tranchée"]
+    intervenants: ["maître d'ouvrage", "bureau de contrôle"]
+    verifier: [couverture, profil, quantites, delai]
+  niveaux_differents:
+    label: "Terrain naturel différent du profil en long"
+    causes: ["levé ancien ou incomplet", "terrassements de riverains depuis le levé"]
+    solutions: ["relevé contradictoire et nouveau profil en long", "adaptation de la profondeur, ajout de ventouses / vidanges aux nouveaux points hauts / bas"]
+    documents: ["levé contradictoire", "profil en long modifié approuvé", "plan de récolement"]
+    intervenants: ["maître d'ouvrage", "topographe"]
+    verifier: [couverture, profil, quantites]
+  ouvrage_existant_different:
+    label: "Ouvrage existant différent du dossier (réhabilitation)"
+    causes: ["plans de l'ouvrage existant absents ou faux", "pièces existantes d'un autre DN ou d'une autre PN"]
+    solutions: ["relevé de l'existant avant commande des pièces", "pièces d'adaptation (cônes, brides d'adaptation, manchettes spéciales)"]
+    documents: ["PV de relevé de l'existant", "liste des pièces modifiée approuvée", "ordre de service"]
+    intervenants: ["maître d'ouvrage", "exploitant (SONEDE / GDA)"]
+    verifier: [coudes, quantites, delai]
+  vestiges_zone_protegee:
+    label: "Cimetière, vestiges, zone protégée"
+    causes: ["zone non identifiée à l'étude"]
+    solutions: ["arrêt et déclaration à l'autorité compétente (Institut national du patrimoine)", "déviation du tracé"]
+    documents: ["PV d'arrêt", "autorisation de reprise", "ordre de service"]
+    intervenants: ["Institut national du patrimoine", "maître d'ouvrage", "autorités locales"]
+    verifier: [deviation, coudes, couverture, profil, quantites, delai]
+  autre:
+    label: "Autre aléa de chantier"
+    causes: []
+    solutions: []
+    documents: ["PV de constat", "ordre de service", "plan de récolement"]
+    intervenants: ["maître d'ouvrage"]
+    verifier: [deviation, coudes, couverture, profil, quantites, delai]
+
+# Advice common to every event (written in the guide and the note).
+conseils:
+  - "Avant de creuser : sondages de reconnaissance aux croisements de réseaux et accord écrit des propriétaires sur toute la bande de travaux."
+  - "Constater contradictoirement (PV signé, photos, cotes, PK) avant toute modification."
+  - "Aucune modification sans ordre de service ; au-delà du seuil d'augmentation de la masse des travaux, un avenant."
+  - "Recalculer la ligne modifiée (pertes de charge, pression au point défavorable, points hauts et bas, butées) et la faire valider."
+  - "Porter chaque modification au plan de récolement (PK, cotes, pièces, profondeur) : c'est le plan que l'exploitant utilisera."

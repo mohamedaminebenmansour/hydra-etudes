@@ -134,3 +134,93 @@ mots:
   lecture: "Lecture automatique du bordereau – chaque pièce porte son numéro d'article ; à vérifier."
   manque: "donnée absente des documents du projet"
   fournisseur: "K du fournisseur à obtenir"
+
+# --------------------------------------------------------------------- avis (engineer's review)
+# A failed check or a doubtful reading is NEVER corrected by Hydra: it becomes an « avis » for the
+# engineer, with what was found, how it usually is in practice, and possible explanations — some
+# of them acceptable on site. The engineer decides (validations file, docs/spec_equipement.md §6):
+#   accepte    = kept as built / as written, with the engineer's reason (note: « accepté par … »)
+#   a_corriger = the document must change (bordereau, plan, order of the pieces)
+#   a_verifier = needs a site visit or the supplier's answer
+# Keys = end of the step id (after the line tag) or the info step name; first match wins.
+avis:
+  statuts:
+    a_valider:  "À valider par l'ingénieur"
+    accepte:    "Accepté par l'ingénieur"
+    a_corriger: "À corriger (document)"
+    a_verifier: "À vérifier (chantier / fournisseur)"
+  regles:
+    - match: 'DN_continuite$'
+      sujet: "Continuité des diamètres"
+      usuel: "Une ligne garde son DN ou change de DN par un cône (ou un té réduit) écrit au bordereau et dessiné sur le plan d'équipement."
+      pistes:
+        - "pièce d'une autre ligne (vidange, trop-plein, by-pass) classée sous ce titre dans le bordereau"
+        - "cône fourni avec la pièce (robinet à flotteur, compteur, limiteur) mais non écrit"
+        - "erreur de frappe sur le DN dans le bordereau"
+        - "adaptation de chantier : pièce existante réemployée ou réduction faite par une manchette spéciale (acceptable si le plan de récolement la montre)"
+    - match: 'check_V_DN\d+$'
+      sujet: "Vitesse dans la pièce"
+      usuel: "Vitesse de service des critères du projet (hydraulics.yaml) ; une pièce courte et plus petite que la conduite (compteur, limiteur) peut dépasser sans gêne si la perte de charge reste faible."
+      pistes:
+        - "débit de pointe pris au lieu du débit moyen de la ligne"
+        - "pièce volontairement réduite (compteur, limiteur de débit) : acceptable si la perte et le bruit restent admissibles"
+        - "DN de la pièce mal lu ou mal écrit"
+    - match: 'check_h$'
+      sujet: "Charge disponible au trop-plein"
+      usuel: "L'entonnoir du trop-plein est sous l'arrivée et sous la couverture d'au moins la charge nécessaire pour évacuer le débit d'arrivée."
+      pistes:
+        - "niveau de l'entonnoir différent sur le plan d'exécution"
+        - "débit d'arrivée réel plus faible (limiteur de débit en amont) : acceptable si justifié"
+        - "trop-plein de plus grand DN nécessaire"
+    - match: 'check_t$'
+      sujet: "Durée de vidange"
+      usuel: "La cuve se vide dans la durée admise par le projet (hydraulics.yaml drain_hours)."
+      pistes:
+        - "vidange par la conduite de départ en plus de la vidange : acceptable si l'exploitant le fait ainsi"
+        - "dénivelé du rejet plus grand que celui du calcul"
+        - "DN de vidange à augmenter"
+    - match: 'check_Ps$'
+      sujet: "Pression à l'aval du réducteur"
+      usuel: "La pression réglée à l'aval assure la pression minimale de service du réseau desservi."
+      pistes: ["consigne de réglage à revoir avec l'exploitant", "point haut du réseau aval plus bas que prévu : acceptable si la pression au point le plus défavorable reste suffisante"]
+    - match: 'check_PN$'
+      sujet: "Classe de pression"
+      usuel: "La pression amont (et la pression d'essai) reste sous la PN des pièces."
+      pistes: ["PN réelle des pièces plus élevée que celle lue", "pression d'essai du CPT à vérifier"]
+    - match: 'PT_'
+      sujet: "Prix total d'un article"
+      usuel: "PT = quantité × PU, au millime."
+      pistes: ["arrondi du bordereau", "erreur de recopie de la quantité ou du PU (la soumission signée fait foi)"]
+    - match: 'total_serie$'
+      sujet: "Total de la série"
+      usuel: "La somme des articles égale le total imprimé de la série."
+      pistes: ["article sans numéro mal lu par Hydra", "erreur d'addition du bordereau (la soumission signée fait foi)"]
+    - match: 'bride_libre_DN\d+$'
+      sujet: "Bride non appairée"
+      usuel: "Chaque bride fait face à une autre bride ; un nombre impair veut dire un raccord vers un tuyau, un ouvrage existant ou une pièce hors bordereau."
+      pistes: ["raccord sur conduite existante (acceptable)", "pièce oubliée dans le bordereau", "bride pleine ou bride d'adaptation non écrite"]
+
+# --------------------------------------------------------------------- dessin (3D schematic)
+# Sizes used ONLY to draw the pieces (scene of the equipment), never in a calculation. Each one is
+# written as a step « EQP.<ouvrage>.<ligne>.G<i> » with its reference, so the drawing never
+# computes. Positions are schematic (pieces in bordereau order along the line) until a layout of
+# the real plan is given (spec_equipement §7).
+dessin:
+  status: DEMO
+  # Outer diameter D of a flange, EN 1092-2 (ductile iron), mm — same D for PN10 and PN16 up to DN 200.
+  bride_D_mm:
+    PN10: {50: 165, 60: 175, 65: 185, 80: 200, 100: 220, 125: 250, 150: 285, 200: 340, 250: 400, 300: 445}
+    PN16: {50: 165, 60: 175, 65: 185, 80: 200, 100: 220, 125: 250, 150: 285, 200: 340, 250: 400, 300: 460}
+  bride_D_ref: "EN 1092-2, diamètre extérieur de bride (fonte ductile)"
+  bride_e_m: 0.022              # flange thickness drawn (schematic)
+  # Face-to-face length of a flanged gate valve, EN 558 basic series 14 (short), mm.
+  vanne_L_mm: {50: 150, 60: 170, 65: 170, 80: 180, 100: 190, 125: 200, 150: 210, 200: 230, 250: 250, 300: 270}
+  vanne_L_ref: "EN 558, série de base 14 (robinet-vanne court à brides)"
+  # Other pieces: drawn length = k × DN (schematic, DEMO): the catalogue of the supplier wins.
+  k_DN: {robinet_flotteur: 3.0, reducteur_pression: 3.0, limiteur_debit: 2.5, compteur: 3.0, ventouse: 2.0, filtre: 3.0, clapet: 2.0, crepine: 2.5, joint_demontage: 2.0, plaque_pleine: 0.3, bouchon: 0.5, collet: 0.6, cone: 2.0, te: 3.0, coude: 2.0, manchette: 5.0, manchon: 1.0, bride: 0.3, collier_prise: 1.0, raccord: 1.0, tuyau: 5.0, colonne: 5.0}
+  k_DN_ref: "longueur schématique k × DN (equipement.yaml dessin.k_DN, DEMO) : catalogue du fournisseur à reporter"
+  espace_lignes_m: 1.2          # distance between two lines of one ouvrage (drawing)
+  espace_ouvrages_m: 3.0        # distance between two ouvrages (series) of one bordereau
+  colonnes: 3                   # series blocks per row of the drawing
+  gap_m: 0.05                   # gap between two pieces of a line (drawing)
+  materiau: {robinet_vanne: valve, robinet_flotteur: valve, reducteur_pression: valve, limiteur_debit: valve, compteur: valve, ventouse: valve, filtre: valve, clapet: valve, crepine: fitting, tuyau: pipe, colonne: pipe, manchette: pipe, manchon: pipe}
