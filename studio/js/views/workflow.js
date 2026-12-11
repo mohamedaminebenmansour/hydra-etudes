@@ -446,11 +446,22 @@ const calcul = {
     main.innerHTML = html`${header(main, "calcul")}<div id="wf-errors"></div>
       ${p.pending.length ? html`<p class="errors warning">Valeurs proposées par l'IA à valider d'abord (étape Données).</p>` : ""}
       ${p.ouvrages.length ? "" : html`<p class="card empty">Ajoutez d'abord un ouvrage.</p>`}
+      ${p.ouvrages.length > 1 ? html`<p><button type="button" class="primary" id="wf-run-all">Calculer tous les ouvrages (${p.ouvrages.length})</button></p>` : ""}
       ${p.ouvrages.map((o) => html`<section class="card wf-run" data-ouvrage="${o.id}">
         <h2>${o.name || o.id}</h2>
         <p><button type="button" class="primary" data-run="${o.id}">Calculer</button></p>
         ${runBox(o)}</section>`)}`;
     const box = main.querySelector("#wf-errors");
+    main.querySelector("#wf-run-all")?.addEventListener("click", async (ev) => {
+      const b = ev.target;
+      main.querySelectorAll("[data-run], #wf-run-all").forEach((x) => { x.disabled = true; });
+      for (const [i, o] of p.ouvrages.entries()) {
+        b.textContent = `Calcul en cours : ${o.name || o.id} (${i + 1} / ${p.ouvrages.length})…`;
+        await act(box, () => api.runOuvrage(p.id, o.id));
+      }
+      await refresh();
+      calcul.mount(main);
+    });
     main.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", async () => {
       b.disabled = true;
       b.textContent = "Calcul en cours…";
@@ -635,13 +646,26 @@ function partDetail(scene, part, noteIndex) {
 }
 
 const plans = { mount(main) { return mountPlans(main); } };
+const TANK_KINDS = ["reservoir", "chateau_eau"]; // ouvrages whose run draws a 3D scene
+
+/** Parts by layer, in the order of the layers (béton first). */
+function partGroups(scene) {
+  const order = Object.keys(wf.config.viewer3d.groups);
+  const by = new Map();
+  for (const pt of scene.parts) (by.get(pt.group) ?? by.set(pt.group, []).get(pt.group)).push(pt);
+  return [...by.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+}
 
 function mountPlans(main) {
   if (needProject(main, "plans")) return undefined;
   const p = wf.data;
   const done = p.ouvrages.filter((o) => p.runs[o.id]?.scene);
+  const todo = p.ouvrages.filter((o) => TANK_KINDS.includes(o.kind) && !p.runs[o.id]);
   if (!done.some((o) => o.id === plansState.oid)) plansState.oid = done[0]?.id ?? null;
   main.innerHTML = html`${header(main, "plans")}<div id="wf-errors"></div>
+    ${todo.length ? html`<section class="card p3-todo"><p>Pas encore de 3D (pas encore calculé) :</p>
+      <p class="note-ouvrages">${todo.map((o) => html`<button type="button" data-run3d="${o.id}">Calculer ${o.name || o.id}</button>`)}
+      ${todo.length > 1 ? html`<button type="button" class="primary" data-run3d="*">Calculer les ${todo.length}</button>` : ""}</p></section>` : ""}
     ${done.length ? html`<p class="note-ouvrages">${done.map((o) => html`<button type="button" class="${o.id === plansState.oid ? "primary" : ""}" data-oid="${o.id}">${o.name || o.id}</button>`)}</p>
       <div class="plans3d" id="plans3d"><p class="hint">Chargement de la vue 3D…</p></div>`
     : html`<p class="card empty">Aucune vue 3D : calculez un réservoir (étape Calcul). Les conduites et réseaux ont leurs plans en fichiers ci-dessous.</p>`}
@@ -652,6 +676,17 @@ function mountPlans(main) {
     view?.stop();
     plansState.oid = b.dataset.oid;
     mountPlans(main);
+  }));
+  main.querySelectorAll("[data-run3d]").forEach((b) => b.addEventListener("click", async () => {
+    const ids = b.dataset.run3d === "*" ? todo.map((o) => o.id) : [b.dataset.run3d];
+    main.querySelectorAll("[data-run3d]").forEach((x) => { x.disabled = true; });
+    for (const [i, id] of ids.entries()) {
+      b.textContent = `Calcul en cours… (${i + 1} / ${ids.length})`;
+      await act(main.querySelector("#wf-errors"), () => api.runOuvrage(p.id, id));
+      plansState.oid = id;
+    }
+    await refresh();
+    if (alive) { view?.stop(); mountPlans(main); }
   }));
   if (plansState.oid) {
     const oid = plansState.oid;
@@ -666,17 +701,49 @@ function mountPlans(main) {
         <aside class="plans3d-side">
           <section class="card p3-gauges"><h2>Instruments</h2><ul>${scene.gauges.map((g) => html`<li><span>${g.label}</span><strong>${g.text}</strong>${g.step ? html`<span class="mono hint">${g.step}</span>` : ""}</li>`)}</ul></section>
           <section class="card p3-callouts"><h2>Repères</h2><ol>${scene.callouts.map((c) => html`<li><button type="button" class="link" data-part="${c.part}"><b>${c.n}</b> ${c.title}</button><ul>${c.lines.map((l) => html`<li>${l}</li>`)}</ul></li>`)}</ol></section>
-          <section class="card p3-detail" aria-live="polite"><h2>Pièce sélectionnée</h2><div id="p3-detail">${partDetail(scene, null, noteIndex)}</div></section>
+          <section class="card p3-detail" aria-live="polite"><h2>Pièce sélectionnée</h2>
+            <p class="p3-part-tools" hidden><button type="button" data-hide>Masquer cette pièce</button> <button type="button" data-isolate>Isoler cette pièce</button></p>
+            <div id="p3-detail">${partDetail(scene, null, noteIndex)}</div></section>
+          <section class="card p3-parts"><h2>Pièces (${scene.parts.length})</h2>
+            <p class="hint">Décochez une pièce pour la cacher ; votre choix est gardé pour cet ouvrage.</p>
+            <p><button type="button" data-show-all>Tout afficher</button></p>
+            ${partGroups(scene).map(([g, parts]) => html`<details class="p3-group"><summary>${wf.config.viewer3d.groups[g] ?? g} (${parts.length})</summary>
+              <ul>${parts.map((pt) => html`<li><label><input type="checkbox" data-shown="${pt.id}" checked> ${pt.label}</label></li>`)}</ul></details>`)}</section>
           <p>${glb ? html`<a class="button" href="${api.outputUrl(p.id, `${oid}/${glb.split(/[\\/]/).pop()}`)}" download>Télécharger la maquette 3D (glTF)</a>` : ""}</p>
           <p class="hint">${scene.prototype}. Les tailles viennent du calcul ; les positions marquées « choix du dessin » ne sont pas calculées.</p>
         </aside>`;
       const detail = box.querySelector("#p3-detail");
+      const partTools = box.querySelector(".p3-part-tools");
+      const memo = `hydra.3d.${p.id}.${oid}`;
+      const saved = JSON.parse(localStorage.getItem(memo) ?? "[]").filter((id) => scene.parts.some((x) => x.id === id));
+      let current = null;
       view = mountTank(box.querySelector(".plans3d-view"), scene, wf.config.viewer3d, {
         blueprint: true,
         cartouche: scene.cartouche,
-        onSelect: (part) => { detail.innerHTML = partDetail(scene, part, noteIndex); },
+        hiddenParts: saved,
+        onSelect: (part) => {
+          current = part;
+          partTools.hidden = !part;
+          detail.innerHTML = partDetail(scene, part, noteIndex);
+        },
       });
-      box.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => view.select(b.dataset.part)));
+      const boxes = [...box.querySelectorAll("[data-shown]")];
+      const sync = () => {
+        const off = new Set(view.hidden());
+        for (const c of boxes) c.checked = !off.has(c.dataset.shown);
+        if (off.size) localStorage.setItem(memo, JSON.stringify([...off]));
+        else localStorage.removeItem(memo);
+      };
+      sync();
+      for (const c of boxes) c.addEventListener("change", () => { view.setShown([c.dataset.shown], c.checked); sync(); });
+      box.querySelector("[data-show-all]").addEventListener("click", () => { view.showAll(); sync(); });
+      partTools.querySelector("[data-hide]").addEventListener("click", () => { if (current) { view.setShown([current.id], false); sync(); } });
+      partTools.querySelector("[data-isolate]").addEventListener("click", () => { if (current) { view.isolate([current.id]); sync(); view.select(current.id); } });
+      box.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => {
+        view.setShown([b.dataset.part], true);
+        sync();
+        view.select(b.dataset.part);
+      }));
       detail.addEventListener("click", (ev) => {
         const id = ev.target.closest("[data-note]")?.dataset.note;
         if (!id) return;

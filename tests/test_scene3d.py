@@ -172,6 +172,8 @@ def test_rect_buried_has_cover_and_backfill():
     assert cover.min[2] == pytest.approx(4.0) and cover.size[2] == pytest.approx(0.5)
     assert {p.id for p in scene.parts} >= {"backfill_n", "backfill_s", "backfill_e", "backfill_w"}
     assert "terrain" not in {p.id for p in scene.parts}
+    # soil is translucent so the whole buried tank stays visible
+    assert cover.material == "backfill" and scene.part("backfill_n").material == "backfill"
 
 
 def test_no_tank_no_scene():
