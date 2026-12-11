@@ -1,0 +1,103 @@
+# =====================================================================
+# paiement.yaml — attachements, décomptes and payment folders of a works contract (marché de travaux).
+# docs/spec_paiement.md. Every rate below is a default of the contract: the CCAP / the marché of
+# the project wins (marche.yaml `parametres` overrides any key of `defaults`). All amounts in
+# dinars (DT = TND), 1 DT = 1000 millimes.
+# =====================================================================
+meta:
+  status: DEMO
+  source: >-
+    Practice of real Tunisian public-works décomptes (CRDA, marché gré à gré, 2024-2025: sheets
+    Attachement / Décompte / Récapitulatif / Certificat de paiement); décret n° 2014-1039 du 13 mars
+    2014 (marchés publics: retenue de garantie, avance, révision des prix, pénalités); Code de la TVA
+    (taux normal 19 % depuis 2018); retenues à la source sur les paiements de l'État (Code IRPP/IS).
+    TO CONFIRM against the CCAP of each marché and the finance law of the year.
+
+currency: DT
+millime: 0.001            # rounding step of every amount (ROUND_HALF_UP)
+
+# Defaults of a marché (overridden by marche.yaml `parametres`).
+defaults:
+  tva_pct: 19.0                     # DEMO – to confirm: taux normal de TVA (Code de la TVA, 2018)
+  retenue_garantie_pct: 10.0        # DEMO – to confirm (CCAP): retenue de garantie on each décompte
+  retenue_garantie_base: ttc        # ttc | ht : amount the guarantee retention is taken on (real practice: TTC)
+  retenue_garantie_caution: false   # true = replaced by a bank guarantee (caution): no retention
+  appro_pct: 80.0                   # DEMO – to confirm (CCAP): supplies delivered on site, not yet laid, paid at this %
+  ras_pct: 1.0                      # DEMO – to confirm (loi de finances): retenue à la source on each payment TTC
+  ras_tva_pct: 25.0                 # DEMO – to confirm: share of the TVA of the payment kept by the State
+  seuil_retenues_dt: 1000.0         # DEMO – to confirm: retenues only on payments >= this amount (TTC)
+  seuil_avenant_pct: 20.0           # DEMO – to confirm (CCAP / décret 2014-1039): increase of the masse des travaux needing an avenant
+  alerte_avenant_pct: 10.0          # warning before the threshold (no rule: a reminder for the engineer)
+  penalite_par_jour_pour_mille: 1.0 # DEMO – to confirm (CCAP): penalty per day of delay, ‰ of the marché TTC
+  penalite_plafond_pct: 5.0         # DEMO – to confirm (CCAP): cap of the penalties, % of the marché TTC
+  avance_pct: 0.0                   # avance forfaitaire paid at the start, % of the marché TTC (0 = none)
+  avance_debut_pct: 0.0             # DEMO – to confirm (CCAP): repayment starts when works reach this % of the marché
+  avance_fin_pct: 80.0              # DEMO – to confirm (CCAP): repayment complete when works reach this %
+  revision_seuil_pct: 0.0           # DEMO – to confirm (CCAP): no revision while |K - 1| is below this %
+
+# Words used in the trace, the Excel workbook and the Studio.
+words:
+  types: {provisoire: "Décompte provisoire", definitif: "Décompte définitif"}
+  natures: {travaux: "Travaux", fourniture: "Fourniture"}
+  lines:
+    travaux: "I - Travaux terminés"
+    non_termines: "II - Travaux non terminés"
+    appro: "III - Approvisionnements"
+  certificat: "CERTIFICAT POUR PAIEMENT"
+  ras: "Retenue à la source ({pct} %)"
+  ras_tva: "Retenue sur TVA ({pct} % de la TVA)"
+  net: "Net à virer"
+  reference: "Pratique des décomptes de marchés publics tunisiens ; décret n° 2014-1039 ; CCAP du marché"
+
+# Steel bars of a métré (barème): kg/m = density × π d² / 4. Diameters offered (mm).
+acier:
+  masse_volumique_kg_m3: 7850.0     # density of reinforcing steel
+  diametres_mm: [6, 8, 10, 12, 14, 16, 20, 25, 32, 40]
+
+# Import of an Excel attachement / décompte (any workbook with the usual columns).
+# Header words (lower case, accents removed, spaces squeezed) -> column. Row of the header = the
+# first row holding « designation » and one unit word.
+import:
+  header_scan_rows: 30
+  columns:
+    code: ["serie", "n°", "n° prix", "numero", "art", "article", "n° article"]
+    designation: ["designation", "designation des ouvrages", "libelle"]
+    unite: ["ute", "unite", "u", "unit"]
+    qte_marche: ["qte marche", "qte", "quantite marche", "qte du marche", "qte metre"]
+    precedente: ["precedente", "precedent", "qte precedente", "cumul precedent"]
+    mois: ["du mois", "mois", "periode", "qte du mois"]
+    cumul: ["cumulee", "cumul", "cumule", "qte cumulee"]
+    pu: ["pu (dt ht)", "pu", "prix unitaire", "pu ht", "pu (dt)"]
+    pt: ["pt (dt ht)", "pt", "prix total", "montant", "pt (dt)"]
+  # sheet names (lower case, accents removed, start of the name) of each kind of sheet
+  sheets:
+    attachement: ["attachement", "att"]
+    decompte: ["decompte"]
+    recap: ["recap"]
+    certificat: ["certificat"]
+  total_words: ["total", "montant tva", "tva"]
+  libreoffice: ["soffice", "libreoffice"]     # converts .xls to .xlsx when present
+  convert_timeout_s: 120
+
+# Comparison of a real décompte workbook with the engine (paiement verifier).
+verification:
+  tolerance_dt: 0.005               # difference accepted (rounding of the Excel file)
+
+# Payment folder (zip): the pieces and the checklist of documents to join (the engine writes
+# the first ones; the others are a checklist for the contractor / the maître d'ouvrage).
+dossier:
+  file: "dossier-paiement-{marche}-{numero:02d}.zip"
+  bordereau_headers: ["N°", "Pièce", "Fichier", "Établie par", "Observation"]
+  pieces_produites:
+    - {piece: "Attachement, décompte, récapitulatif et certificat (classeur à formules)", file: "workbook"}
+    - {piece: "Note de calcul du décompte (formules et valeurs)", file: "note"}
+    - {piece: "Données du marché et des attachements (YAML, rechargeables)", file: "data"}
+  pieces_a_joindre:
+    - "Facture de l'entreprise (montant TTC égal au montant de l'acompte)"
+    - "Attestation de situation fiscale en cours de validité"
+    - "Attestation d'affiliation et de situation CNSS"
+    - "Attachement signé par l'entreprise et le représentant du maître d'ouvrage"
+    - "Procès-verbaux d'essais / de réception des fournitures du mois (le cas échéant)"
+    - "Caution de retenue de garantie (si la retenue est remplacée par une caution)"
+    - "Ordre de service de démarrage (premier décompte) et ordres de service d'arrêt / de reprise"
+    - "PV de réception provisoire (décompte définitif) / définitive (libération de la retenue)"

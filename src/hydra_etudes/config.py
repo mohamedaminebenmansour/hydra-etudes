@@ -79,6 +79,8 @@ NOTE_CONFIG_NAMES = ("note_template",)
 EXCHANGE_CONFIG_NAMES = ("exchange",)
 # 3D scene of every reservoir type (plan phase 6): layout, callouts, gauges.
 SCENE_CONFIG_NAMES = ("scene3d",)
+# Attachements, décomptes and payment folders of a works contract (docs/spec_paiement.md).
+PAIEMENT_CONFIG_NAMES = ("paiement",)
 
 
 def config_dir() -> Path:

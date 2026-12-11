@@ -42,6 +42,7 @@ def test_steps_come_from_the_config():
         "note",
         "plans",
         "dossier",
+        "paiements",
     ]
     app_js = (ROOT / "studio/js/views/workflow.js").read_text(encoding="utf-8")
     exported = app_js.split("export const steps =")[1].split(";")[0]
