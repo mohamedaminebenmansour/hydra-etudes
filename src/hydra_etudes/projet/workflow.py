@@ -89,7 +89,22 @@ def statuses(repo: ProjectRepository, p: Project) -> dict[str, dict[str, Any]]:
         n = len(output_files(repo, p, cfg()["outputs"][step]))
         st[step] = ("ok", str(n)) if n else ("pending", "")
     st["paiements"] = _paiement_status(repo, p)
+    st["simulation"] = _simulation_status(repo, p)
     return {k: {"status": s, "count": c, "text": words[s]} for k, (s, c) in st.items()}
+
+
+def _simulation_status(repo: ProjectRepository, p: Project) -> tuple[str, str]:
+    """Scenarios: number defined; warning when one is not computed since its last change."""
+    from hydra_etudes.simulation import service
+
+    try:
+        items = service.lister(repo, p.id)
+    except (ValueError, KeyError, FileNotFoundError):
+        return ("error", "")
+    if not items:
+        return ("none", "")
+    done = sum(1 for s in items if service.resultat_json(repo, p.id, s.id) is not None)
+    return ("ok" if done == len(items) else "warning", str(len(items)))
 
 
 def _paiement_status(repo: ProjectRepository, p: Project) -> tuple[str, str]:

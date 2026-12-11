@@ -187,5 +187,13 @@ export const saveAttachement = (pid, att) => request(`${projetPath(pid)}/paiemen
 export const deleteAttachement = (pid, n) => request(`${projetPath(pid)}/paiement/attachements/${n}`, { method: "DELETE" });
 export const paiementClasseur = (pid, n) => request(`${projetPath(pid)}/paiement/classeur/${n}`, { method: "POST" });
 export const paiementDossier = (pid, n) => request(`${projetPath(pid)}/paiement/dossier/${n}`, { method: "POST" });
+/** Scénarios « et si… » (docs/spec_simulation.md). */
+const simPath = (pid, sid = "") => `${projetPath(pid)}/simulation${sid ? `/${encodeURIComponent(sid)}` : ""}`;
+export const getSimulation = (pid) => request(simPath(pid));
+export const getScenario = (pid, sid) => request(simPath(pid, sid));
+export const saveScenario = (pid, s, remplacer) => request(`${simPath(pid)}?remplacer=${remplacer ? "true" : "false"}`, json("POST", s));
+export const runScenario = (pid, sid) => request(`${simPath(pid, sid)}/calcul`, { method: "POST" });
+export const deleteScenario = (pid, sid) => request(simPath(pid, sid), { method: "DELETE" });
+export const scenarioFileUrl = (pid, sid, path) => `${simPath(pid, sid)}/fichier/${path.split("/").map(encodeURIComponent).join("/")}`;
 export const exportUrl = (pid) => `${projetPath(pid)}/export`;
 export const outputUrl = (pid, path) => `${projetPath(pid)}/sorties/${path.split("/").map(encodeURIComponent).join("/")}`;

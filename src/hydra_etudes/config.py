@@ -83,6 +83,8 @@ SCENE_CONFIG_NAMES = ("scene3d",)
 PAIEMENT_CONFIG_NAMES = ("paiement",)
 # Equipment of the ouvrages read from the bordereau des prix (docs/spec_equipement.md).
 EQUIPEMENT_CONFIG_NAMES = ("equipement", "terrain")
+# Scénarios « et si… » of a project (docs/spec_simulation.md).
+SIMULATION_CONFIG_NAMES = ("simulation",)
 
 
 def config_dir() -> Path:

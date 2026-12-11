@@ -1,0 +1,43 @@
+# =====================================================================
+# simulation.yaml — scénarios « et si… » of a project (docs/spec_simulation.md, plan phase 1).
+# A scenario = a child copy of the project with a few values changed; the engine runs base and
+# scenario, the comparator lists every step that moved. Words and numerical tolerances only: no
+# engineering value here.
+# =====================================================================
+meta:
+  status: DEMO
+  source: "Plan « Hydra – simulateur et si… » (2026-12-11)"
+
+folder: simulation            # <project>/simulation/<sid>.yaml and <project>/simulation/<sid>/
+run_ids: {base: base, scenario: scenario}   # ids of the two project copies of a run
+files: {json: comparaison.json, docx: comparaison.docx}
+
+# A number moved when both are exceeded (floating-point noise of two identical runs is ignored).
+tolerance:
+  rel: 1.0e-9
+  abs: 1.0e-12
+
+# Key results shown first when the trace has them (regex on the step id; the first match gives
+# the label). Never computed by the comparator: an absent step is simply not shown.
+indicateurs:
+  - {id: '^M2\.GEO\.V$',              label: "Volume utile"}
+  - {id: '^M2\.GEO\.Hw$',             label: "Hauteur d'eau"}
+  - {id: '^M2\.GEO\.D$',              label: "Diamètre intérieur"}
+  - {id: '^M2\.EL\.(\w+)\.V$',        label: "Volume de béton"}
+  - {id: '^M5\.STEEL\.total$',        label: "Acier total"}
+  - {id: '^M12\.RECT\.V$',            label: "Volume utile"}
+  - {id: '^M12\.COST\.',              label: "Coût"}
+  - {id: '^M12\.LCC\.',               label: "Coût global"}
+  - {id: '^M10\.QTY\.COST\.total$',   label: "Coût de la conduite (DEMO)"}
+  - {id: '^TER\..*\.dM$',             label: "Montant de la modification (chantier)"}
+  - {id: '^TER\..*\.jours$',          label: "Jours d'arrêt (chantier)"}
+
+texts:
+  title: "NOTE DE COMPARAISON DE SCÉNARIO"
+  disclaimer: "Étude prototype produite par hydra-etudes. NE PAS UTILISER POUR L'EXÉCUTION."
+  base: "Base"
+  scenario: "Scénario"
+  kinds: {modifie: "modifié", ajoute: "apparu", retire: "disparu"}
+  no_cost: "Coût et délai : non calculés par le moteur pour ce type d'ouvrage (aucun pas de coût ni de délai dans la trace). Rien n'est estimé ici."
+  scenario_value: "valeur du scénario"
+  unclassified: "Autres pas"

@@ -1,5 +1,5 @@
 # =====================================================================
-# workflow.yaml — the 8 steps of a project in the Studio (plan phase 2, docs/spec_project.md §10).
+# workflow.yaml — the steps of a project in the Studio (plan phase 2, docs/spec_project.md §10).
 # The menu, the step titles, the help sentences and the identity form are read from here: the
 # Studio has no list of its own. No engineering value.
 # =====================================================================
@@ -9,6 +9,7 @@ steps:
   - {id: besoins,  label: "Besoins",         help: "Population, dotations et volumes : les valeurs qui fixent la taille des ouvrages."}
   - {id: ouvrages, label: "Ouvrages",        help: "Réservoirs, conduites et réseaux étudiés, avec leurs fichiers."}
   - {id: calcul,   label: "Calcul",          help: "Le moteur calcule chaque ouvrage ; toutes les vérifications, vertes ou rouges."}
+  - {id: simulation, label: "Scénarios",   help: "Et si… ? Une ou plusieurs valeurs changées, le moteur recalcule l'ouvrage, et chaque étape de la note qui bouge est montrée à côté de la base."}
   - {id: note,     label: "Note de calcul",  help: "La justification complète : formule, valeurs, résultat, référence, verdict."}
   - {id: plans,    label: "Plans et 3D",     help: "Plans DXF, maquettes IFC et vues 3D construites à partir des résultats."}
   - {id: dossier,  label: "Dossier",         help: "Tous les fichiers à remettre, et le projet complet en un fichier .hydra."}

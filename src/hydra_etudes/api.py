@@ -194,6 +194,9 @@ def create_app(
     from hydra_etudes.paiement import api_routes as paiement_routes
 
     paiement_routes.register(app, projects_repo)
+    from hydra_etudes.simulation import api_routes as simulation_routes
+
+    simulation_routes.register(app, projects_repo)
 
     @app.get("/api/form")
     def get_form() -> JSONResponse:
