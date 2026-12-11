@@ -224,7 +224,7 @@ class RectBuilder(Builder):
                 (0, 0, self.H + self.tc),
                 (Lx, Ly, z_g),
                 ["CAT.ENT.z_top", VC],
-                material="gravel",
+                material="backfill",
             )
             w = self.lay["backfill_width_m"]
             lo, hi = (-ov - w, -ov - w, -self.tr), (Lx + ov + w, Ly + ov + w, z_g)
@@ -241,7 +241,7 @@ class RectBuilder(Builder):
                     a,
                     b,
                     ["CAT.ENT.z_top", VC],
-                    material="ground",
+                    material="backfill",
                     note=note,
                 )
             if "M12.RECT.h_gw" in ix and ix.v("M12.RECT.h_gw") > 0:

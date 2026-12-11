@@ -37,6 +37,11 @@ Blueprint viewer (viz/tank3d.js): grid, cartouche, layers (béton, armatures, ea
 terrain, cotes, étiquettes), section plane, exploded view, numbered callouts; side: gauges,
 callout list, and the panel of the clicked part (key values, drawn sizes, quantities, sizing
 steps with formula, numbers, reference and a link to the note, checks, inputs with origin).
+The model opens whole (no cut by default; soil of buried tanks is translucent `backfill`).
+Card « Pièces »: one checkbox per part grouped by layer, « Masquer / Isoler cette pièce » on the
+clicked part, « Tout afficher »; hidden parts are kept per ouvrage in localStorage
+`hydra.3d.<projet>.<ouvrage>`. Uncalculated tanks are listed with « Calculer » buttons
+(« Calculer les N »); the Calcul step has « Calculer tous les ouvrages ».
 
 ## 6. Tests (`tests/test_scene3d.py`)
 Sizes equal the designed dimensions (château: raft z −2.0, D 9.45, top 24.3, wall r 3.0 / 3.2;
