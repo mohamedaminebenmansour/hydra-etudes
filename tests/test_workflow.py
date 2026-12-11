@@ -39,6 +39,7 @@ def test_steps_come_from_the_config():
         "besoins",
         "ouvrages",
         "calcul",
+        "simulation",
         "note",
         "plans",
         "dossier",
