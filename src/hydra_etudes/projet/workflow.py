@@ -1,4 +1,4 @@
-"""Workflow of a project: the 8 steps of config/workflow.yaml, their status, and the edits the
+"""Workflow of a project: the steps of config/workflow.yaml, their status, and the edits the
 Studio makes (identity, values, acceptance of an AI proposal, ouvrages, files).
 
 Status of a step (ok / warning / error / pending / none) from the project file and the run.json
@@ -88,7 +88,25 @@ def statuses(repo: ProjectRepository, p: Project) -> dict[str, dict[str, Any]]:
     for step in ("note", "plans", "dossier"):
         n = len(output_files(repo, p, cfg()["outputs"][step]))
         st[step] = ("ok", str(n)) if n else ("pending", "")
+    st["paiements"] = _paiement_status(repo, p)
     return {k: {"status": s, "count": c, "text": words[s]} for k, (s, c) in st.items()}
+
+
+def _paiement_status(repo: ProjectRepository, p: Project) -> tuple[str, str]:
+    """Payments: number of décomptes; red when the last one has a failed check."""
+    from hydra_etudes.paiement import service
+    from hydra_etudes.paiement.store import MarcheStore
+
+    s = MarcheStore(repo.folder(p.id) / "paiement")
+    if not s.exists():
+        return ("none", "")
+    try:
+        e = service.etat(s)
+    except (ValueError, KeyError, FileNotFoundError):
+        return ("error", "")
+    if not e.decomptes:
+        return ("pending", "0")
+    return ("error" if e.decomptes[-1].failed else "ok", str(len(e.decomptes)))
 
 
 def besoins_values(p: Project) -> list[tuple[str, Sourced]]:

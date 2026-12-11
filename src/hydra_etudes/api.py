@@ -191,6 +191,9 @@ def create_app(
     projects_repo = ProjectRepository(projects_root)
     projet_routes.register(app, projects_repo)
     projet_routes.register_workflow(app, projects_repo)
+    from hydra_etudes.paiement import api_routes as paiement_routes
+
+    paiement_routes.register(app, projects_repo)
 
     @app.get("/api/form")
     def get_form() -> JSONResponse:

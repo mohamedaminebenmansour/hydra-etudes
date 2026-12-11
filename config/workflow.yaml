@@ -12,6 +12,7 @@ steps:
   - {id: note,     label: "Note de calcul",  help: "La justification complète : formule, valeurs, résultat, référence, verdict."}
   - {id: plans,    label: "Plans et 3D",     help: "Plans DXF, maquettes IFC et vues 3D construites à partir des résultats."}
   - {id: dossier,  label: "Dossier",         help: "Tous les fichiers à remettre, et le projet complet en un fichier .hydra."}
+  - {id: paiements, label: "Paiements",      help: "Marché, attachements et décomptes : chaque montant recalculé et justifié, puis le dossier de paiement."}
 
 # Status words of a step (same dots as the module stepper: ok, warning, error, pending, none).
 status_words:

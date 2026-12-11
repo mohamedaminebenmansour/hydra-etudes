@@ -5,6 +5,7 @@
 import * as api from "../api.js";
 import { html, number } from "../format.js";
 import { mountTank } from "../viz/tank3d.js";
+import { makePaiements } from "./paiements.js";
 
 const KEY = "hydra.projet";
 export const wf = {
@@ -790,4 +791,6 @@ const dossier = {
   },
 };
 
-export const steps = { projet, donnees, besoins, ouvrages, calcul, note, plans, dossier };
+const paiements = makePaiements({ header, needProject, errorBox, wf });
+
+export const steps = { projet, donnees, besoins, ouvrages, calcul, note, plans, dossier, paiements };
