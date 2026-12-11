@@ -8,6 +8,16 @@ meta:
   version: 1
 
 # Shared site fields (seismic, soil). Used by the types that call the existing tank engine.
+# Imposed geometry (optional): check an existing or signed design instead of sizing a new one.
+# 0 = sized by Hydra (M2 rules). Read on the plan of the ouvrage (origin « lu sur le plan »).
+_imposed: &imposed
+  D_impose_m: {label: "Diamètre intérieur imposé (0 = calculé)", unit: "m", default: 0.0, min: 0.0, max: 60.0,
+               help: "Pour vérifier un ouvrage existant ou un plan signé : diamètre lu sur le plan."}
+  Hw_impose_m: {label: "Hauteur d'eau imposée (0 = calculée)", unit: "m", default: 0.0, min: 0.0, max: 20.0,
+                help: "Hauteur du plan d'eau maximal (PHE) au-dessus du radier, lue sur le plan."}
+  e_paroi_impose_m: {label: "Épaisseur de paroi imposée (0 = calculée)", unit: "m", default: 0.0, min: 0.0, max: 1.0,
+                     help: "Épaisseur du voile lue sur le plan."}
+
 _site: &site
   ag_g: {label: "Accélération sismique de calcul a_g", unit: "g", default: 0.10, min: 0.0, max: 0.5,
          help: "Zone sismique (RPS / EC8). DEMO : zone modérée."}   # DEMO – to confirm by engineer
@@ -102,7 +112,7 @@ types:
     support_type: ground
     fields:
       V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 10000.0}
-      <<: *site
+      <<: [*site, *imposed]
   semi_enterre:
     label: "Réservoir circulaire semi-enterré"
     family: stockage
@@ -111,7 +121,7 @@ types:
     fields:
       V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 10000.0}
       buried_depth_m: {label: "Enterrement du radier", unit: "m", default: 1.5, min: 0.0, max: 10.0}   # DEMO
-      <<: *site
+      <<: [*site, *imposed]
   chateau_fut:
     label: "Château d'eau sur fût"
     family: stockage
@@ -120,7 +130,7 @@ types:
     fields:
       V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 3000.0}
       tower_height_m: {label: "Hauteur sol – fond de cuve", unit: "m", default: 20.0, min: 3.0, max: 60.0}   # DEMO
-      <<: *site
+      <<: [*site, *imposed]
   chateau_poteaux:
     label: "Château d'eau sur poteaux"
     family: stockage
@@ -130,7 +140,7 @@ types:
       V_m3: {label: "Volume utile", unit: "m3", default: 100.0, min: 10.0, max: 1000.0}
       tower_height_m: {label: "Hauteur sol – fond de cuve", unit: "m", default: 15.0, min: 3.0, max: 40.0}   # DEMO
       n_columns: {label: "Nombre de poteaux", unit: "", default: 6, choices: [4, 6, 8], integer: true}   # DEMO
-      <<: *site
+      <<: [*site, *imposed]
   rect_sol:
     label: "Réservoir rectangulaire au sol"
     family: stockage

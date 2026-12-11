@@ -192,3 +192,49 @@ def test_build_run_export_and_install(tmp_path: Path) -> None:
     v = p.ouvrage("bc").data["Q_l_s"]
     assert (v.value, v.origin) == (8.0, "demo")
     assert p.gouvernorat == "Zaghouan" and p.epsg == 22391 and p.criteria_profile == "dggree"
+
+
+def test_own_file_keeps_real_origins(tmp_path: Path) -> None:
+    """--fichier: a private scenarios file (real data) builds its own pack, and a value given as
+    {value, origin, source} keeps its origin (plan) while a plain value stays DEMO."""
+    src = tmp_path / "reel.yaml"
+    src.write_text(
+        """format: hydra_scenarios/1
+pack_name: pack-test-reel
+source_label: "DEMO – à confirmer"
+scenarios:
+  - id: r-test
+    level: 1
+    real: true
+    real_source: "DEMO – absente des documents"
+    title: "Projet réel de test"
+    title_en: "Real test project"
+    maitre_ouvrage: CRDA
+    mission: APD
+    gouvernorat: "Kairouan"
+    delegation: "Haffouz"
+    epsg: 22391
+    profile: dggree
+    story: "Brise-charge lu sur un plan."
+    story_en: "Break-pressure tank read on a drawing."
+    learn: ["origine des valeurs"]
+    learn_en: ["value origins"]
+    ouvrages:
+      - id: bc
+        kind: reservoir
+        type: brise_charge
+        name: "BC1"
+        values:
+          z_radier_m: {value: 160.0, origin: plan, source: "Plan n°1"}
+          H_up_m: 230.0
+          Q_l_s: 8.0
+""",
+        encoding="utf-8",
+    )
+    out, results = B.build_pack(tmp_path / "o", source=src, log=lambda *_: None)
+    assert out.name == "pack-test-reel.zip" and results[0].ok
+    repo = ProjectRepository(tmp_path / "studio")
+    assert B.install(out.with_suffix(""), repo) == ["r-test"]
+    d = repo.load("r-test").ouvrage("bc").data
+    assert (d["z_radier_m"].value, d["z_radier_m"].origin) == (160.0, "plan")
+    assert d["H_up_m"].origin == "demo" and d["H_up_m"].source == "DEMO – absente des documents"

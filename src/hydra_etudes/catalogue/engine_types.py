@@ -18,6 +18,13 @@ from hydra_etudes.catalogue.base import (
     register_type,
 )
 
+IMPOSED = {"D_impose_m": "D_m", "Hw_impose_m": "Hw_m", "e_paroi_impose_m": "e_wall_m"}
+
+
+def imposed(x: Mapping[str, Any]) -> dict[str, Any]:
+    """Geometry read on a plan (> 0) instead of the M2 sizing rules: check of a signed design."""
+    return {arg: float(x[k]) for k, arg in IMPOSED.items() if float(x.get(k) or 0.0) > 0.0}
+
 
 class _Circular(ReservoirType):
     key: ClassVar[str]
@@ -30,13 +37,16 @@ class _Circular(ReservoirType):
         from hydra_etudes.design_loop import design_structure
 
         support = cfg()["types"][self.key]["support_type"]
-        geo = m2.GeometryInput(V_m3=x["V_m3"], support_type=support, **self.geometry_args(x))
+        geo = m2.GeometryInput(
+            V_m3=x["V_m3"], support_type=support, **imposed(x), **self.geometry_args(x)
+        )
         d = design_structure(
             geo, ag_g=x["ag_g"], soil_class=x["soil_class"], q_adm_kpa=x["q_adm_kpa"]
         )
         g = d.geometry
-        rows = [Row("Volume utile", x["V_m3"], "m3")]
+        rows = [Row("Volume utile demandé", x["V_m3"], "m3")]
         for label, attr, unit in (
+            ("Volume utile obtenu", "V_useful_m3", "m3"),
             ("Diamètre intérieur", "D_m", "m"),
             ("Hauteur d'eau", "Hw_m", "m"),
             ("Épaisseur de paroi", "e_wall_m", "m"),

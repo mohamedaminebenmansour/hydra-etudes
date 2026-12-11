@@ -212,3 +212,35 @@ def test_every_type_runs_with_its_defaults(tmp_path: Path, key: str):
     assert r.result.failed == []
     assert len(r.result.checks) > 0
     assert r.files["note"].stat().st_size > 10_000
+
+
+# --------------------------------------------------------------------------- imposed geometry
+def _row(r, label):
+    return next(x.value for x in r.result.rows if x.label == label)
+
+
+@pytest.mark.slow
+def test_imposed_geometry_checks_a_signed_plan(tmp_path: Path):
+    """Checking an existing plan: D 10.00 m, Hw 2.95 m, wall 0.25 m are kept as drawn.
+
+    Hand value: V = pi x 10^2 / 4 x 2.95 = 231.7 m3 < 250 m3 asked -> check_V fails;
+    with 231 m3 asked the plan passes every check.
+    """
+    plan = {"D_impose_m": 10.0, "Hw_impose_m": 2.95, "e_paroi_impose_m": 0.25,
+            "buried_depth_m": 0.65}  # fmt: skip
+    r = run_type("semi_enterre", {**plan, "V_m3": 250.0}, tmp_path / "a")
+    assert _row(r, "Diamètre intérieur") == pytest.approx(10.0)
+    assert _row(r, "Hauteur d'eau") == pytest.approx(2.95)
+    assert _row(r, "Épaisseur de paroi") == pytest.approx(0.25)
+    assert _row(r, "Volume utile obtenu") == pytest.approx(231.7, rel=0.01)
+    assert _row(r, "Volume utile demandé") == pytest.approx(250.0)
+    assert "M2.GEO.check_V" in r.result.failed
+    ok = run_type("semi_enterre", {**plan, "V_m3": 231.0}, tmp_path / "b")
+    assert ok.result.failed == []
+
+
+def test_imposed_zero_means_calculated():
+    from hydra_etudes.catalogue.engine_types import imposed
+
+    assert imposed({"D_impose_m": 0.0, "Hw_impose_m": 3.0}) == {"Hw_m": 3.0}
+    assert imposed({}) == {}

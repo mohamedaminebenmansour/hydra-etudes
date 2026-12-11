@@ -37,3 +37,6 @@ _pack_v9/
 tests/reference/ref_10b_guattar_pl1.yaml
 projects/
 *.hydra
+
+# private packs built from real data (scenarios --fichier) and any other dropped pack
+-pack-*/

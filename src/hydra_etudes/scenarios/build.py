@@ -68,6 +68,10 @@ class Result:
 
 # --------------------------------------------------------------------------- one scenario
 def _demo(value: Any, source: str, unit: str = "") -> dict[str, Any]:
+    """A scenario value: plain = DEMO; {value, origin, source[, unit]} = given origin (real data:
+    owner, plan, imported) so that real and invented values stay apart on every screen."""
+    if isinstance(value, dict):
+        return {"unit": unit, "origin": "demo", "source": source, **value}
     return {"value": value, "unit": unit, "origin": "demo", "source": source}
 
 
@@ -88,6 +92,7 @@ def _add_reservoir(p: Project, o: Mapping[str, Any], src: str) -> Project:
     p = wf.set_value(p, f"{o['id']}.type", o["type"])
     values = dict(o.get("values") or {})
     unknown = set(values) - set(fields)
+    values = {k: v for k, v in values.items()}
     if unknown:
         raise ProjectError(f"{o['id']} : champs inconnus du type {o['type']} : {sorted(unknown)}")
     for key, f in fields.items():
@@ -139,7 +144,7 @@ def build_project(
     """Create scenario `sc` in `repo` (no run). Returns the project and the imports done."""
     src = f"{source_label} ({sc['id']})"
     if sc.get("real"):
-        src = "étude réelle publique (data/real/chaamba)"
+        src = sc.get("real_source", "étude réelle publique (data/real/chaamba)")
     p = repo.create(
         sc["title"],
         id=sc["id"],
@@ -162,7 +167,22 @@ def build_project(
         p = wf.add_ouvrage(p, kind, o["name"], oid=o["id"])
         for key, value in (o.get("values") or {}).items():
             p = wf.set_value(p, f"{o['id']}.{key}", _demo(value, src))
-        if kind == "conduite_profil":
+        if o.get("files"):
+            paths: list[str] = []
+            for f in o["files"]:
+                srcp = REPO_ROOT / f
+                p, added = repo.add_file(
+                    p,
+                    srcp,
+                    dest=f"{o['id']}/{srcp.name}",
+                    origin=o.get("files_origin", "imported"),
+                    source=f,
+                )
+                paths += added
+            raw = p.model_dump()
+            next(x for x in raw["ouvrages"] if x["id"] == o["id"])["inputs"] = paths
+            p = Project.model_validate(raw)
+        elif kind == "conduite_profil":
             written = F.write_profile_csv(o["profile"], files_dir)
             p = _attach(repo, p, o["id"], written)
         elif kind == "profil_import":
@@ -175,17 +195,6 @@ def build_project(
             files_dir.mkdir(parents=True, exist_ok=True)
             out.write_text(text, encoding="utf-8")
             p = _attach(repo, p, o["id"], [out])
-        elif o.get("files"):
-            paths: list[str] = []
-            for f in o["files"]:
-                srcp = REPO_ROOT / f
-                p, added = repo.add_file(
-                    p, srcp, dest=f"{o['id']}/{srcp.name}", origin="imported", source=f
-                )
-                paths += added
-            raw = p.model_dump()
-            next(x for x in raw["ouvrages"] if x["id"] == o["id"])["inputs"] = paths
-            p = Project.model_validate(raw)
     repo.save(p)
     done = _imports(repo, p.id, sc, files_dir)
     return repo.load(p.id), done
@@ -281,15 +290,18 @@ def build_pack(
     run: bool = True,
     zip_it: bool = True,
     log: Any = print,
+    source: Path | None = None,
+    pack_name: str | None = None,
 ) -> tuple[Path, list[Result]]:
-    doc = load()
+    doc = load(source or SCENARIOS_FILE)
+    name = pack_name or doc.get("pack_name") or PACK_NAME
     wanted = set(only or [])
     scen = [
         s
         for s in doc["scenarios"]
         if (not wanted or s["id"] in wanted) and not (skip_slow and s.get("slow"))
     ]
-    pack = Path(out) / PACK_NAME
+    pack = Path(out) / name
     if pack.exists():
         shutil.rmtree(pack)
     (pack / "1_projets").mkdir(parents=True)
@@ -339,7 +351,7 @@ def build_pack(
     _write_docs(pack, scen, results, ran=run)
     if not zip_it:
         return pack, results
-    z = Path(out) / f"{PACK_NAME}.zip"
+    z = Path(out) / f"{name}.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in sorted(pack.rglob("*")):
             if f.is_file():
