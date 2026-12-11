@@ -647,7 +647,7 @@ function partDetail(scene, part, noteIndex) {
 }
 
 const plans = { mount(main) { return mountPlans(main); } };
-const TANK_KINDS = ["reservoir", "chateau_eau"]; // ouvrages whose run draws a 3D scene
+const TANK_KINDS = ["reservoir", "chateau_eau", "equipement"]; // ouvrages whose run draws a 3D scene
 
 /** Parts by layer, in the order of the layers (béton first). */
 function partGroups(scene) {

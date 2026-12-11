@@ -33,7 +33,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Vec = tuple[float, float, float]
-Group = Literal["structure", "water", "rebar", "equipment", "access", "chamber", "ground", "site"]
+Group = Literal[
+    "structure", "water", "rebar", "equipment", "access", "chamber", "ground", "site",
+    # equipment lines (scene3d/equipement.py): one layer per line role
+    "arrivee", "depart", "trop_plein", "vidange", "by_pass", "refoulement", "divers",
+]
 Shape = Literal[
     "box", "cylinder", "bars", "polyline", "tube", "beam", "dome", "hoops", "verticals", "mesh"
 ]

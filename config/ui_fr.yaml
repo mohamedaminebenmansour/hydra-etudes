@@ -1346,7 +1346,7 @@ cuve3d:                          # Reservoir plan R4-R5: view « Cuve rectangula
   kpi_chamber: "Chambre des vannes"
   kpi_leak: "Épreuve d'étanchéité"
   layers: "Couches"
-  groups: {structure: "Structure", water: "Eau", rebar: "Armatures", equipment: "Canalisations", chamber: "Chambre", access: "Accès et sécurité", ground: "Terrain", site: "Terrassement et drainage"}
+  groups: {structure: "Structure", water: "Eau", rebar: "Armatures", equipment: "Canalisations", chamber: "Chambre", access: "Accès et sécurité", ground: "Terrain", site: "Terrassement et drainage", arrivee: "Arrivée", depart: "Départ", trop_plein: "Trop-plein", vidange: "Vidange", by_pass: "By-pass", refoulement: "Refoulement", divers: "Équipement (ligne non précisée)"}
   section: "Coupe"
   section_axis: {none: "aucune", x: "longitudinale (x)", y: "transversale (y)"}
   time: "Heure"

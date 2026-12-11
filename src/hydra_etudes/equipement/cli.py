@@ -9,8 +9,12 @@ HELP = """Équipements des ouvrages (robinetterie, brides, collets, pièces spé
 
   equipement lire Bordereau.xlsx [-o nomenclature.yaml] [--projet NOM]
       lit le bordereau des prix : une nomenclature éditable (pièces, DN, articles, prix)
-  equipement calculer nomenclature.yaml|Bordereau.xlsx [-o dossier]
-      calculs justifiés, note de calcul, Excel, questions au propriétaire
+  equipement calculer nomenclature.yaml|Bordereau.xlsx [-o dossier] [--validations fichier.yaml]
+      calculs justifiés, note de calcul, Excel, questions au propriétaire, avis à valider par
+      l'ingénieur (Hydra ne corrige rien), schéma 3D des pièces (scene.json / scene.glb)
+
+Décisions de l'ingénieur : validations.yaml (modèle écrit à chaque calcul : validations_modele.yaml),
+  <id d'étape>: {decision: accepte|a_corriger|a_verifier, motif: "…", par: "…", date: "…"}
 
 Les données absentes du bordereau (débits, hauteurs, PN …) s'ajoutent dans la nomenclature :
   donnees: {Q_l_s: {value: 4, unit: l/s, origin: owner, source: "…"}}
@@ -29,6 +33,8 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     c.add_argument("fichier", type=Path)
     c.add_argument("-o", "--out", type=Path, default=None)
     c.add_argument("--projet", default="")
+    c.add_argument("--validations", type=Path, default=None,
+                   help="décisions de l'ingénieur (défaut : validations*.yaml à côté du fichier)")
 
 
 def _load(path: Path, projet: str):  # noqa: ANN202
@@ -43,24 +49,31 @@ def _load(path: Path, projet: str):  # noqa: ANN202
 def run(args: argparse.Namespace) -> int:
     from hydra_etudes.equipement.model import write
 
-    n = _load(args.fichier, args.projet)
     if args.action == "lire":
+        n = _load(args.fichier, args.projet)
         out = args.out or args.fichier.with_name(args.fichier.stem + "_equipements.yaml")
         write(n, out)
         pieces = sum(len(ln.pieces) for o in n.ouvrages for ln in o.lignes)
         print(f"{len(n.ouvrages)} ouvrages, {pieces} pièces -> {out}")
         return 0
-    from hydra_etudes.equipement.calcul import calculer
-    from hydra_etudes.equipement.sortie import ecrire
+    from hydra_etudes.equipement.avis import ValidationError
+    from hydra_etudes.equipement.service import etude
 
-    results = calculer(n)
     out = args.out or Path("outputs") / f"equipements-{args.fichier.stem}"
-    files = ecrire(n, results, out)
-    for r in results:
+    try:
+        e = etude(args.fichier, out, args.validations, args.projet)
+    except ValidationError as exc:
+        print(f"Erreur : {exc}")
+        return 2
+    for r in e.results:
         print(f"Série {r.ouvrage.serie:>3} {r.ouvrage.type:15s} {len(r.steps):4d} étapes, "
-              f"{len(r.failed)} en échec, {len(r.questions)} questions")  # fmt: skip
-        for s in r.failed:
-            print(f"   ✘ {s.title} : {s.substituted}")
-    for k, f in files.items():
-        print(f"  {k:10s} {f}")
+              f"{len(r.failed)} écarts, {len(r.questions)} questions")  # fmt: skip
+    for a in e.avis:
+        print(f"   ◆ [{a.statut_label}] série {a.serie} – {a.sujet} : {a.constat[:110]}")
+    if e.validations:
+        print(f"Décisions lues : {e.validations}")
+    for k in e.decisions_inconnues:
+        print(f"   ! décision sans avis correspondant (ignorée) : {k}")
+    for k, f in e.files.items():
+        print(f"  {k:11s} {f}")
     return 0

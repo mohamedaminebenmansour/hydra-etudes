@@ -98,6 +98,9 @@ rules:
   # --- 10 durability, watertightness, test, access
   - {id: 'M12\.(DUR|LEAK|ACCESS)\b', chapter: 10}
   # --- equipment of the ouvrages (docs/spec_equipement.md): section E<chapter>.x
+  - {id: 'TER\.', section: 'T4\.', chapter: 4}
+  - {id: 'TER\.', section: 'T7\.', chapter: 7}
+  - {id: 'TER\.', section: 'T12\.', chapter: 12}
   - {id: 'EQP\.', section: 'E4\.', chapter: 4}
   - {id: 'EQP\.', section: 'E7\.', chapter: 7}
   - {id: 'EQP\.', section: 'E12\.', chapter: 12}
