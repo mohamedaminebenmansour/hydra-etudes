@@ -176,5 +176,16 @@ export const importFichier = (pid, key, file, ouvrageNom) => request(
 export const exporterFichiers = (pid, key, opts = {}) => request(
   `${projetPath(pid)}/exporter/${encodeURIComponent(key)}?${new URLSearchParams(opts)}`, { method: "POST" });
 export const construireDossier = (pid, mission) => request(`${projetPath(pid)}/dossier?mission=${encodeURIComponent(mission)}`, { method: "POST" });
+/** Payments of the project (marché, attachements, décomptes): docs/spec_paiement.md. */
+export const getPaiement = (pid) => request(`${projetPath(pid)}/paiement`);
+export const importerMarche = (pid, file, id, remplacer) => request(
+  `${projetPath(pid)}/paiement/importer?${new URLSearchParams({ nom: file.name, id, remplacer: remplacer ? "true" : "false" })}`,
+  { method: "POST", body: file });
+export const verifierClasseur = (pid, file) => request(
+  `${projetPath(pid)}/paiement/verifier?nom=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+export const saveAttachement = (pid, att) => request(`${projetPath(pid)}/paiement/attachements`, json("POST", att));
+export const deleteAttachement = (pid, n) => request(`${projetPath(pid)}/paiement/attachements/${n}`, { method: "DELETE" });
+export const paiementClasseur = (pid, n) => request(`${projetPath(pid)}/paiement/classeur/${n}`, { method: "POST" });
+export const paiementDossier = (pid, n) => request(`${projetPath(pid)}/paiement/dossier/${n}`, { method: "POST" });
 export const exportUrl = (pid) => `${projetPath(pid)}/export`;
 export const outputUrl = (pid, path) => `${projetPath(pid)}/sorties/${path.split("/").map(encodeURIComponent).join("/")}`;

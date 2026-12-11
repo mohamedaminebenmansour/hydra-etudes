@@ -21,6 +21,7 @@ ALL_NAMES = (
     + config.NOTE_CONFIG_NAMES
     + config.EXCHANGE_CONFIG_NAMES
     + config.SCENE_CONFIG_NAMES
+    + config.PAIEMENT_CONFIG_NAMES
 )
 
 
