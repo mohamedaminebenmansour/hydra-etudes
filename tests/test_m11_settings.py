@@ -30,7 +30,8 @@ def _copy(tmp: Path, name: str, with_settings: bool = True) -> Path:
     if with_settings:
         block = load_config("etude_aep")["projects"]["chaamba"]
         (d / st.STUDY_FILE).write_text(
-            yaml.safe_dump({"etude_aep": block}, allow_unicode=True, sort_keys=False)
+            yaml.safe_dump({"etude_aep": block}, allow_unicode=True, sort_keys=False),
+            encoding="utf-8",
         )
     return d
 
@@ -54,7 +55,7 @@ def test_unknown_study_without_its_file(tmp_path: Path):
 def test_incomplete_study_file_is_refused(tmp_path: Path):
     d = tmp_path / "incomplet"
     d.mkdir()
-    (d / st.STUDY_FILE).write_text(yaml.safe_dump({"etude_aep": {"title": "x"}}))
+    (d / st.STUDY_FILE).write_text(yaml.safe_dump({"etude_aep": {"title": "x"}}), encoding="utf-8")
     with pytest.raises(ValueError, match="manquante"):
         st.register("incomplet", d)
     assert st.register("../evil", d) is False
