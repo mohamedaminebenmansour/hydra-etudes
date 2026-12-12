@@ -159,6 +159,119 @@ def test_cli(tmp_path, monkeypatch, capsys):
     assert "M2.GEO.check_V" in data["comparaison"]["devenues_conformes"]
 
 
+def test_comparator_sees_a_moved_check_limit():
+    """Soil 200 -> 150 kPa: the stress is the same (120), only the allowed limit moves."""
+    def soil(limit: float) -> CalcStep:
+        return CalcStep(id="M6.S", title="Sol", formula="s <= q", value=120.0, unit="kPa", reference="test",
+                        check=Check(criterion="s <= q", lhs=120.0, rhs=limit, ok=limit >= 120.0))  # fmt: skip
+
+    c = compare([soil(200.0)], [soil(150.0)])
+    assert [(r.limite_base, r.limite_scenario, r.delta) for r in c.lignes] == [(200.0, 150.0, 0.0)]
+    assert compare([soil(200.0)], [soil(200.0)]).lignes == []
+
+
+def test_ready_made_scenarios_hand_values(repo):
+    """R160 (Hw 3.00, wall 0.25, soil 200, a_g 0.10, buried 0.65): +0.25 m, +0.05 m, x 0.75, +0.05 g, +0.5 m.
+    No « volume » scenario: D and Hw are imposed, the volume asked would move nothing."""
+    from hydra_etudes.simulation import prets
+
+    p = repo.load(_tank(repo))
+    got = {s.id: (s.changements[0].cible, s.changements[0].valeur) for s in prets(p)}
+    want = {"r160-hauteur-eau": ("r160.Hw_impose_m", 3.25), "r160-paroi": ("r160.e_paroi_impose_m", 0.30),
+            "r160-sol-faible": ("r160.q_adm_kpa", 150.0), "r160-seisme": ("r160.ag_g", 0.15),
+            "r160-enterrement": ("r160.buried_depth_m", 1.15)}  # fmt: skip
+    assert set(got) == set(want)
+    for sid, (path, value) in want.items():
+        assert got[sid][0] == path and got[sid][1].value == pytest.approx(value, rel=1e-6)
+        assert got[sid][1].origin == "demo"  # a variation to confirm, never a real value
+    assert next(s for s in prets(p) if s.id == "r160-hauteur-eau").titre == "Hauteur d'eau 3 → 3,25 m"
+
+
+def test_ready_made_scenarios_exist_for_every_catalogue_type(repo):
+    """Every type of the catalogue, with its default form, has at least two valid ready-made scenarios."""
+    from hydra_etudes.catalogue import type_keys
+    from hydra_etudes.projet.workflow import add_reservoir
+    from hydra_etudes.simulation import prets
+
+    p = repo.create("Tous les types", maitre_ouvrage="CRDA", mission="APD")
+    for k in type_keys():
+        p, oid = add_reservoir(p, k, k.replace("_", "-"))
+        mine = [s for s in prets(p) if s.ouvrage == oid]
+        assert len(mine) >= 2, k
+        assert all(check(p, s) == [] for s in mine)
+    ids = [s.id for s in prets(p)]
+    assert len(ids) == len(set(ids))
+
+
+def test_api_ready_made_and_labels(tmp_path):
+    from hydra_etudes.api import create_app
+
+    client = TestClient(create_app(out_root=tmp_path / "out", projects_root=tmp_path / "p"),
+                        base_url="http://127.0.0.1")  # fmt: skip
+    pid = _tank(ProjectRepository(tmp_path / "p"))
+    d = client.get(f"/api/projets/{pid}/simulation").json()
+    by = {v["key"]: v for v in d["valeurs"]["r160"]}
+    assert by["soil_class"]["choix"] == ["A", "B", "C", "D", "E"] and "type" not in by
+    assert by["Hw_impose_m"]["libelle"].startswith("Hauteur d'eau")
+    ready = next(s for s in d["prets"] if s["id"] == "r160-hauteur-eau")
+    ready["changements"][0]["valeur"] = {"value": 3.25, "unit": "m", "origin": "user"}
+    ready["id"] = "a-moi"  # the same change saved under another name is no longer proposed
+    assert client.post(f"/api/projets/{pid}/simulation", json=ready).status_code == 200
+    assert "r160-hauteur-eau" not in [s["id"] for s in client.get(f"/api/projets/{pid}/simulation").json()["prets"]]
+
+
+def test_result_is_stale_after_a_change_of_the_project(repo):
+    from hydra_etudes.projet.workflow import set_value
+
+    pid = _tank(repo)
+    service.enregistrer(repo, pid, _hw())
+    service.calculer(repo, pid, "hw-320")
+    assert service.resultat_json(repo, pid, "hw-320")["perime"] is False
+    repo.save(set_value(repo.load(pid), "r160.q_adm_kpa", 180.0))
+    assert service.resultat_json(repo, pid, "hw-320")["perime"] is True
+
+
+def test_hydra_archive_carries_the_scenarios(repo, tmp_path):
+    import zipfile
+
+    pid = _tank(repo)
+    service.enregistrer(repo, pid, _hw())
+    z = repo.export_archive(pid, tmp_path / "x.hydra")
+    other = ProjectRepository(tmp_path / "autre")
+    assert service.lister(other, other.import_archive(z).id) == service.lister(repo, pid)
+    bad = tmp_path / "bad.hydra"
+    with zipfile.ZipFile(z) as a, zipfile.ZipFile(bad, "w") as b:
+        b.writestr("project.yaml", a.read("project.yaml"))
+        b.writestr("simulation/hw-320.yaml", "id: autre\ntitre: x\nouvrage: r160\n")
+        b.writestr("simulation/x/y.yaml", "a: 1")
+    with pytest.raises(ProjectError):
+        ProjectRepository(tmp_path / "refus").import_archive(bad)
+
+
+def test_pack_file_with_simulations(repo, tmp_path):
+    from hydra_etudes.scenarios import build as B
+
+    sc = {"id": "essai", "title": "Essai", "maitre_ouvrage": "CRDA", "mission": "APD",
+          "ouvrages": [{"id": "r", "kind": "reservoir", "type": "brise_charge", "name": "BC",
+                        "values": {"Q_l_s": 5.0}}],
+          "simulations": [{"id": "q-75", "titre": "Débit 7,5", "ouvrage": "r",
+                           "changements": [{"cible": "r.Q_l_s", "valeur": 7.5}]}]}  # fmt: skip
+    B.build_project(repo, sc, tmp_path / "f", "test")
+    assert B.run_simulations(repo, "essai", log=lambda *_: None) == []
+    r = service.resultat_json(repo, "essai", "q-75")
+    assert r["changements"][0]["base"]["value"] == 5.0 and r["changements"][0]["scenario"]["value"] == 7.5
+
+
+def test_router_never_calls_a_promise_as_cleanup():
+    """The blocked menu (2026-12-12): an async view returned a Promise, the router called it on the
+    next click (« leave is not a function ») and no page opened any more."""
+    app = (ROOT / "studio/js/app.js").read_text(encoding="utf-8")
+    assert 'typeof cleanup === "function"' in app
+    for view in ("simulation", "paiements"):
+        js = (ROOT / f"studio/js/views/{view}.js").read_text(encoding="utf-8")
+        assert "return { mount(main) { mount(main); } };" in js
+
+
 REAL = ROOT / "data/real/scenarios_reels.yaml"
 
 

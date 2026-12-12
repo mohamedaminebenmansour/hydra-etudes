@@ -1,7 +1,7 @@
 """Comparator of two traces, base and scenario (docs/spec_simulation.md §4). Pure, no engineering.
 
 Steps are matched by id and occurrence (an id may repeat, e.g. loop iterations). A row says how a
-step moved: value changed, check verdict changed, step added or removed. The order is the scenario
+step moved: value changed, check limit or verdict changed, step added or removed. The order is the scenario
 trace order (the calculation chain), then the removed steps in base order.
 """
 
@@ -36,6 +36,8 @@ class Ligne:
     delta_pct: float | None = None
     ok_base: bool | None = None  # check verdict (None = not a check, or absent)
     ok_scenario: bool | None = None
+    limite_base: float | None = None  # right-hand side of the check (e.g. the soil stress allowed)
+    limite_scenario: float | None = None
     formula: str = ""
     reference: str = ""
     indicateur: str = ""  # label of config `indicateurs` when the id matches
@@ -103,6 +105,10 @@ def _ok(s: CalcStep | None) -> bool | None:
     return None if s is None or s.check is None else bool(s.check.ok)
 
 
+def _limit(s: CalcStep | None) -> float | None:
+    return None if s is None or s.check is None else s.check.rhs
+
+
 def _moved(a: Any, b: Any, rel: float, abs_: float) -> bool:
     if _is_num(a) and _is_num(b):
         d = abs(float(b) - float(a))
@@ -134,6 +140,7 @@ def compare(base: Sequence[CalcStep], scenario: Sequence[CalcStep],
         r = Ligne(id=s.id, title=s.title, unit=s.unit, kind=kind,
                   chapter=classify.chapter(s.id, s.section), base=None if a is None else a.value,
                   scenario=None if b is None else b.value, ok_base=_ok(a), ok_scenario=_ok(b),
+                  limite_base=_limit(a), limite_scenario=_limit(b),
                   formula=s.formula, reference=s.reference, indicateur=label(s.id))  # fmt: skip
         if a is not None and b is not None and _is_num(a.value) and _is_num(b.value):
             r.delta = float(b.value) - float(a.value)
@@ -147,7 +154,8 @@ def compare(base: Sequence[CalcStep], scenario: Sequence[CalcStep],
         a = ka.get(key)
         if a is None:
             out.lignes.append(row("ajoute", None, b))
-        elif _moved(a.value, b.value, rel, abs_) or _ok(a) != _ok(b):
+        elif (_moved(a.value, b.value, rel, abs_) or _moved(_limit(a), _limit(b), rel, abs_)
+              or _ok(a) != _ok(b)):  # fmt: skip
             out.lignes.append(row("modifie", a, b))
     out.lignes += [row("retire", a, None) for key, a in ka.items() if key not in kb]
     return out

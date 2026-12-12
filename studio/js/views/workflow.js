@@ -793,6 +793,6 @@ const dossier = {
 };
 
 const paiements = makePaiements({ header, needProject, errorBox, wf });
-const simulation = makeSimulation({ header, needProject, errorBox, wf });
+const simulation = makeSimulation({ header, needProject, errorBox, wf, refresh });
 
 export const steps = { projet, donnees, besoins, ouvrages, calcul, simulation, note, plans, dossier, paiements };

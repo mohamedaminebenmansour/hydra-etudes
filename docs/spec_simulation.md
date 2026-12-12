@@ -60,6 +60,18 @@ steel, concrete, cost… only when the trace has the step; never computed here).
 - Studio step « Scénarios » (config/workflow.yaml) after « Calcul ».
 
 ## 7. Open (later phases)
-.hydra does not carry `simulation/` yet; changes on files (profile CSV, bordereau) not handled;
+Changes on files (profile CSV, bordereau) not handled;
 cost and delay only when the ouvrage's trace has them (planning module = phase 6); 3D colouring
 = phase 4; AI architect = phase 5.
+
+## 8. Ready-made scenarios (2026-12-12)
+`config/simulation.yaml` `prets` = usual questions (water height, volume, soil, earthquake, tower…)
+with the value they move; `simulation/prets.py` applies them to every ouvrage that has the value and
+returns ordinary scenarios, **not saved**, origin `demo`. The screen lists them: « Calculer » saves
+and runs, « Modifier les valeurs » opens the table of every value of the ouvrage (label, base, new
+value, origin, source). A change already saved in the project is not proposed again. A pack file may
+give its own scenarios (`simulations:`, same format as §2); `scenarios --fichier F --installer` then
+adds the projects to the Studio, calculated with their scenarios.
+A result keeps the hash of the inputs of its base: `perime` = the project changed since, recalculate.
+A check whose limit moved (soil stress allowed) is a moved step: `limite_base`, `limite_scenario`.
+A `.hydra` carries `simulation/<sid>.yaml` (no result).

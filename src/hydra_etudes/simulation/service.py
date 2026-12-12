@@ -110,6 +110,7 @@ def _copy(repo: ProjectRepository, p: Project, run_repo: ProjectRepository, new_
 def calculer(repo: ProjectRepository, pid: str, sid: str) -> Resultat:
     """Run base and scenario of `sid`, compare, write comparaison.json / .docx."""
     from hydra_etudes.projet.ouvrages import run_ouvrage
+    from hydra_etudes.projet.workflow import inputs_hash
     from hydra_etudes.simulation.note import write_docx
 
     c = cfg()
@@ -137,7 +138,8 @@ def calculer(repo: ProjectRepository, pid: str, sid: str) -> Resultat:
     base_vals = {ch.cible: _value(p, ch.cible) for ch in s.changements}
     res.files["docx"] = write_docx(res, base_vals, p, run_dir / c["files"]["docx"])
     res.files["json"] = run_dir / c["files"]["json"]  # last: its presence means « calculé »
-    res.files["json"].write_text(json.dumps(to_json(res, base_vals), ensure_ascii=False, default=str),
+    out = to_json(res, base_vals) | {"inputs_hash": inputs_hash(p, s.ouvrage)}
+    res.files["json"].write_text(json.dumps(out, ensure_ascii=False, default=str),
                                  encoding="utf-8")  # fmt: skip
     return res
 
@@ -168,7 +170,16 @@ def to_json(res: Resultat, base_vals: dict[str, dict[str, Any]]) -> dict[str, An
 
 
 def resultat_json(repo: ProjectRepository, pid: str, sid: str) -> dict[str, Any] | None:
-    """The last comparison of `sid` (None when not run since its last definition)."""
-    charger(repo, pid, sid)
+    """The last comparison of `sid` (None when not run since its last definition); `perime` = the
+    project changed after the run, the base of the comparison is no longer the project."""
+    from hydra_etudes.projet.workflow import inputs_hash
+
+    s = charger(repo, pid, sid)
     path = _path(repo, pid, sid).with_suffix("") / cfg()["files"]["json"]
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if not path.is_file():
+        return None
+    r = json.loads(path.read_text(encoding="utf-8"))
+    p = repo.load(pid)
+    known = any(o.id == s.ouvrage for o in p.ouvrages)
+    r["perime"] = not known or r.get("inputs_hash") != inputs_hash(p, s.ouvrage)
+    return r

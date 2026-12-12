@@ -1256,3 +1256,10 @@ tr.sev-failure td:first-child { border-left: 4px solid var(--error); }
 .p3-parts input[type="checkbox"] { width: auto; height: auto; min-height: 0; margin: 0 6px 0 0; }
 .p3-group > summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
 .p3-todo { margin-bottom: var(--s2); }
+
+/* Scénarios « et si… » (docs/spec_simulation.md) */
+.sim-list td { vertical-align: top; }
+.sim-actions { min-width: 150px; }
+.sim-actions button { display: block; width: 100%; margin-bottom: 4px; }
+.sim-text { max-width: 16rem; white-space: normal; overflow-wrap: anywhere; font-size: .85em; }
+.sim-values input, .sim-values select { min-width: 110px; width: 100%; }

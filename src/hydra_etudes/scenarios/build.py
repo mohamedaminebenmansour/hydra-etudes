@@ -197,7 +197,33 @@ def build_project(
             p = _attach(repo, p, o["id"], [out])
     repo.save(p)
     done = _imports(repo, p.id, sc, files_dir)
+    _simulations(repo, p.id, sc)
     return repo.load(p.id), done
+
+
+def _simulations(repo: ProjectRepository, pid: str, sc: Mapping[str, Any]) -> None:
+    """Scenarios « et si… » of the pack file (`simulations:`), same format as simulation/<id>.yaml."""
+    from hydra_etudes.simulation import Scenario, service
+
+    for s in sc.get("simulations") or []:
+        service.enregistrer(repo, pid, Scenario(**s))
+
+
+def run_simulations(repo: ProjectRepository, pid: str, log: Any = print) -> list[str]:
+    """Calculate every saved scenario of a project; returns the French errors (never raised)."""
+    from hydra_etudes.simulation import service
+
+    errors = []
+    for s in service.lister(repo, pid):
+        try:
+            c = service.calculer(repo, pid, s.id).comparaison
+            log(f"   et si « {s.titre} » : vérifications {c.checks_base[0]}/{c.checks_base[1]} -> "
+                f"{c.checks_scenario[0]}/{c.checks_scenario[1]}")  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 - one scenario never stops the others
+            msg = "; ".join(exc.errors) if isinstance(exc, ProjectError) else f"{type(exc).__name__}: {exc}"
+            errors.append(f"{pid} / {s.id} : {msg}")
+            log(f"   et si « {s.titre} » : ERREUR {msg}")
+    return errors
 
 
 def _imports(
@@ -545,4 +571,4 @@ def copy_into(pack_zip: Path, dest: Path) -> Path:
     return Path(shutil.copy2(pack_zip, dest / pack_zip.name))
 
 
-__all__ = ["build_pack", "build_project", "copy_into", "load", "run_all"]
+__all__ = ["build_pack", "build_project", "copy_into", "load", "run_all", "run_simulations"]
