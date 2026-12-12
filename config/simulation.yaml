@@ -41,3 +41,48 @@ texts:
   no_cost: "Coût et délai : non calculés par le moteur pour ce type d'ouvrage (aucun pas de coût ni de délai dans la trace). Rien n'est estimé ici."
   scenario_value: "valeur du scénario"
   unclassified: "Autres pas"
+
+# Ready-made scenarios (simulation/prets.py): usual questions applied to every ouvrage that has the
+# value `cle`. DEMO variations to start from: the engineer edits the number in the Studio. Rule =
+# `ajouter`, `multiplier`, `remplacer` or `suivant` (table base -> new). A base of 0 (« calculé par
+# Hydra ») is left out; `sauf_si` = not proposed when one of these values is imposed (not 0).
+prets:
+  origine: demo
+  source: "Scénario prêt (variation DEMO) : nombre à ajuster par l'ingénieur"
+  liste:
+    - {id: hauteur-eau, cle: Hw_impose_m, ajouter: 0.25, types: [sol_circulaire, semi_enterre, chateau_fut, chateau_poteaux],
+       titre: "Hauteur d'eau {base} → {valeur} m", question: "Et si la hauteur d'eau passe de {base} à {valeur} m ?"}
+    - {id: hauteur-eau, cle: Hw_m, ajouter: 0.25, types: [rect_sol, rect_enterre, brise_charge, bache_reprise],
+       titre: "Hauteur d'eau {base} → {valeur} m", question: "Et si la hauteur d'eau passe de {base} à {valeur} m ?"}
+    - {id: volume, cle: V_m3, multiplier: 1.25, decimales: 0, sauf_si: [D_impose_m, Hw_impose_m], types: [sol_circulaire, semi_enterre, chateau_fut, chateau_poteaux],
+       titre: "Volume {base} → {valeur} m³", question: "Et si le volume demandé passe de {base} à {valeur} m³ ?"}
+    - {id: paroi, cle: e_paroi_impose_m, ajouter: 0.05, types: [sol_circulaire, semi_enterre, chateau_fut, chateau_poteaux],
+       titre: "Paroi {base} → {valeur} m", question: "Et si la paroi passe de {base} à {valeur} m d'épaisseur ?"}
+    - {id: hauteur-tour, cle: tower_height_m, ajouter: 3.0, types: [chateau_fut, chateau_poteaux, chateau_eau],
+       titre: "Hauteur de la tour {base} → {valeur} m", question: "Et si le château monte de {base} à {valeur} m ?"}
+    - {id: poteaux, cle: n_columns, suivant: {4: 6, 6: 8, 8: 6}, types: [chateau_poteaux],
+       titre: "{base} → {valeur} poteaux", question: "Et si on passe de {base} à {valeur} poteaux ?"}
+    - {id: sol-faible, cle: q_adm_kpa, multiplier: 0.75, decimales: 0, types: [sol_circulaire, semi_enterre, chateau_fut, chateau_poteaux],
+       titre: "Sol moins bon : {base} → {valeur} kPa", question: "Et si l'étude de sol donne {valeur} kPa au lieu de {base} ?"}
+    - {id: sol-faible, cle: soil_q_adm_kpa, multiplier: 0.75, decimales: 0, types: [chateau_eau],
+       titre: "Sol moins bon : {base} → {valeur} kPa", question: "Et si l'étude de sol donne {valeur} kPa au lieu de {base} ?"}
+    - {id: seisme, cle: ag_g, ajouter: 0.05, types: [sol_circulaire, semi_enterre, chateau_fut, chateau_poteaux],
+       titre: "Séisme a_g {base} → {valeur} g", question: "Et si la zone sismique est plus forte ({valeur} g au lieu de {base}) ?"}
+    - {id: seisme, cle: seismic_ag_g, ajouter: 0.05, types: [chateau_eau],
+       titre: "Séisme a_g {base} → {valeur} g", question: "Et si la zone sismique est plus forte ({valeur} g au lieu de {base}) ?"}
+    - {id: vent, cle: wind_q_kpa, multiplier: 1.25, types: [chateau_eau],
+       titre: "Vent {base} → {valeur} kPa", question: "Et si le vent est plus fort ({valeur} kPa au lieu de {base}) ?"}
+    - {id: population, cle: population, multiplier: 1.25, decimales: 0, types: [chateau_eau],
+       titre: "Population {base} → {valeur} habitants", question: "Et si la population est de {valeur} habitants au lieu de {base} ?"}
+    - {id: enterrement, cle: buried_depth_m, ajouter: 0.5, types: [semi_enterre, rect_sol, bache_reprise],
+       titre: "Radier enterré de {base} → {valeur} m", question: "Et si le radier descend à {valeur} m sous le terrain au lieu de {base} ?"}
+    - {id: couverture-terre, cle: cover_m, ajouter: 0.5, types: [rect_enterre],
+       titre: "Terre sur la couverture {base} → {valeur} m", question: "Et si on met {valeur} m de terre sur la couverture au lieu de {base} ?"}
+    - {id: nappe, cle: groundwater_depth_m, remplacer: 2.0, types: [rect_enterre],
+       titre: "Nappe à {valeur} m sous le terrain", question: "Et si la nappe est à {valeur} m sous le terrain au lieu de {base} ?"}
+    - {id: debit, cle: Q_l_s, multiplier: 1.5, types: [brise_charge],
+       titre: "Débit {base} → {valeur} L/s", question: "Et si le débit passe de {base} à {valeur} L/s ?"}
+    - {id: temps-sejour, cle: t_r_s, multiplier: 1.5, decimales: 0, types: [brise_charge],
+       titre: "Temps de séjour {base} → {valeur} s", question: "Et si l'eau reste {valeur} s dans la chambre au lieu de {base} ?"}
+    - {id: debit-pompage, cle: Q_p_l_s, multiplier: 1.25, types: [bache_reprise],
+       titre: "Débit de pompage {base} → {valeur} L/s", question: "Et si la pompe débite {valeur} L/s au lieu de {base} ?"}

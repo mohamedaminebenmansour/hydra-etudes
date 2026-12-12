@@ -43,6 +43,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    from hydra_etudes.projet.repository import ProjectRepository
     from hydra_etudes.scenarios import build
 
     if args.liste:
@@ -60,6 +61,12 @@ def run(args: argparse.Namespace) -> int:
     if args.installer:
         installed = build.install(z.with_suffix(""))
         print(f"{len(installed)} projet(s) ajouté(s) au Studio : {', '.join(installed)}")
+        if not args.sans_calcul:  # results visible at once in the Studio
+            repo = ProjectRepository()
+            for pid in installed:
+                print(f"[{pid}] calcul dans le Studio")
+                build.run_all(repo, pid)
+                build.run_simulations(repo, pid)
     bad = [r.id for r in results if not r.ok]
     print(f"\nPack : {z}")
     print(

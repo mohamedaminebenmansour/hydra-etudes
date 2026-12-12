@@ -159,5 +159,5 @@ export function makePaiements(ctx) {
     });
   }
 
-  return { mount };
+  return { mount(main) { mount(main); } }; // not async itself: the router keeps what mount returns as cleanup
 }

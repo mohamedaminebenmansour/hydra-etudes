@@ -1,6 +1,7 @@
 """HTTP routes of the scénarios « et si… » (Studio step « Scénarios », docs/spec_simulation.md §6).
 
-GET    /api/projets/{pid}/simulation                 scenarios, last results, values that can change
+GET    /api/projets/{pid}/simulation                 scenarios, ready-made ones, last results,
+                                                     values that can change (label, choices, limits)
 POST   /api/projets/{pid}/simulation?remplacer=      one scenario (JSON), checked against the project
 GET    /api/projets/{pid}/simulation/{sid}           the scenario and its last comparison
 POST   /api/projets/{pid}/simulation/{sid}/calcul    run base + scenario, comparison
@@ -18,8 +19,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from hydra_etudes.projet.repository import ProjectError, ProjectRepository
+from hydra_etudes.projet.sourced import as_sourced
 from hydra_etudes.simulation import service
 from hydra_etudes.simulation.model import Scenario
+from hydra_etudes.simulation.prets import champs, prets
 
 
 def _messages(exc: Exception) -> list[str]:
@@ -50,12 +53,22 @@ def register(app: FastAPI, repo: ProjectRepository) -> None:
         items = []
         for s in guard(lambda: service.lister(repo, pid)):
             r = service.resultat_json(repo, pid, s.id)
-            items.append({"scenario": s.to_yaml(), "calcule": r is not None,
+            items.append({"scenario": s.to_yaml(), "calcule": r is not None, "perime": bool(r and r["perime"]),
                           "resume": None if r is None else {k: v for k, v in r["comparaison"].items() if k != "lignes"}})  # fmt: skip
-        values = {o.id: [{"path": f"{o.id}.{k}", "key": k, "value": v.value, "unit": v.unit,
-                          "label": v.label, "source": v.source} for k, v in o.data.items()]
-                  for o in p.ouvrages}  # fmt: skip
-        return JSONResponse({"scenarios": items, "ouvrages": [{"id": o.id, "name": o.name, "kind": o.kind}
+        saved = {i["scenario"]["id"] for i in items}
+        same = [{c["cible"]: as_sourced(c["valeur"]).value for c in i["scenario"]["changements"]} for i in items]
+        ready = [s for s in prets(p) if s.id not in saved
+                 and {c.cible: c.valeur.value for c in s.changements} not in same]  # fmt: skip
+        values = {}
+        for o in p.ouvrages:
+            infos = champs(o)
+            values[o.id] = [{"path": f"{o.id}.{k}", "key": k, "value": v.value, "unit": v.unit,
+                             "label": v.label, "source": v.source, "origin": v.origin,
+                             "libelle": infos.get(k, {}).get("libelle", k), "choix": infos.get(k, {}).get("choix", []),
+                             "min": infos.get(k, {}).get("min"), "max": infos.get(k, {}).get("max")}
+                            for k, v in o.data.items() if k != "type"]  # fmt: skip
+        return JSONResponse({"scenarios": items, "prets": [s.to_yaml() for s in ready],
+                             "ouvrages": [{"id": o.id, "name": o.name, "kind": o.kind}
                                                                for o in p.ouvrages], "valeurs": values})  # fmt: skip
 
     @app.post("/api/projets/{pid}/simulation")

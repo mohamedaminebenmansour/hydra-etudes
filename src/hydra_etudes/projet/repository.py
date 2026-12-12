@@ -1,7 +1,8 @@
 """Project folders and .hydra archives (Repository pattern).
 
 Layout (config/projects.yaml): <root>/<id>/project.yaml, inputs/, outputs/. A .hydra file is a
-zip of that folder without outputs/ (results are rebuilt by a run). Reading an archive refuses
+zip of that folder without outputs/ (results are rebuilt by a run); the scenarios « et si… » are
+in it (simulation/<id>.yaml, no result). Reading an archive refuses
 absolute paths, '..', links, too many files and too large a content.
 """
 
@@ -52,6 +53,22 @@ def sha256(path: Path) -> str:
 
 def _errors(exc: ValidationError) -> list[str]:
     return [f"{'.'.join(str(p) for p in e['loc']) or 'projet'} : {e['msg']}" for e in exc.errors()]
+
+
+def _scenario_errors(paths: list[Path]) -> list[str]:
+    """French errors of the scenario files of an archive (docs/spec_simulation.md §2)."""
+    from hydra_etudes.simulation.service import read
+
+    out: list[str] = []
+    for f in paths:
+        try:
+            s = read(f)
+        except ProjectError as exc:
+            out += [f"{f.name} : {e}" for e in exc.errors]
+            continue
+        if s.id != f.stem:
+            out.append(f"{f.name} : id {s.id!r} différent du nom du fichier")
+    return out
 
 
 class ProjectRepository:
@@ -219,6 +236,9 @@ class ProjectRepository:
             z.write(self.manifest(pid), _cfg()["manifest"])
             for f in sorted(p.files, key=lambda f: f.path):
                 z.write(self.inputs(pid) / f.path, f"{inputs}/{f.path}")
+            sims = load_config("simulation")["folder"]  # definitions only, results are rebuilt
+            for s in sorted((self.folder(pid) / sims).glob("*.yaml")):
+                z.write(s, f"{sims}/{s.name}")
         return dest
 
     def import_archive(self, path: Path, *, new_id: str | None = None) -> Project:
@@ -238,6 +258,7 @@ class ProjectRepository:
             if sum(i.file_size for i in infos) > lim["max_total_mb"] * 1024 * 1024:
                 errors.append(f"contenu trop gros (> {lim['max_total_mb']} Mo)")
             inputs = cfg["layout"]["inputs"]
+            sims = load_config("simulation")["folder"]
             for i in infos:
                 name = i.filename
                 parts = PurePosixPath(name).parts
@@ -245,6 +266,8 @@ class ProjectRepository:
                     errors.append(f"chemin refusé dans l'archive : {name!r}")
                 elif (i.external_attr >> 16) & 0o170000 == 0o120000:
                     errors.append(f"lien refusé dans l'archive : {name!r}")
+                elif len(parts) == 2 and parts[0] == sims and name.endswith(".yaml"):
+                    continue  # a scenario « et si… », read and checked below
                 elif not i.is_dir() and name != cfg["manifest"] and parts[0] != inputs:
                     errors.append(f"fichier hors de {inputs}/ : {name!r}")
             if cfg["manifest"] not in z.namelist():
@@ -265,6 +288,8 @@ class ProjectRepository:
                         problems.append(f"{f.path} : absent de l'archive")
                     elif f.sha256 and sha256(got) != f.sha256:
                         problems.append(f"{f.path} : contenu différent de project.yaml")
+                scen = sorted((Path(tmp) / sims).glob("*.yaml"))
+                problems += _scenario_errors(scen)
                 if problems:
                     raise ProjectError(problems)
                 self.root.mkdir(parents=True, exist_ok=True)
@@ -273,5 +298,9 @@ class ProjectRepository:
                     shutil.copytree(unpacked, self.inputs(pid))
                 else:
                     self.inputs(pid).mkdir(parents=True)
+                if scen:
+                    (self.folder(pid) / sims).mkdir()
+                for s in scen:
+                    shutil.copy2(s, self.folder(pid) / sims / s.name)
         self.save(p)
         return p

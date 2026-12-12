@@ -239,7 +239,8 @@ function navigate() {
     const missing = Array.isArray(route.modules)
       && state.study?.modules.some((m) => route.modules.includes(m.id) && m.status === "not_implemented");
     try {
-      leave = (missing ? moduleView : route.view).mount(main, route) ?? null;
+      const cleanup = (missing ? moduleView : route.view).mount(main, route);
+      leave = typeof cleanup === "function" ? cleanup : null; // an async view gives a Promise: calling it blocked the menu
     } catch (error) { // the other views still work
       console.error(error);
       main.innerHTML = html`<h1 tabindex="-1">${route.title ?? route.name}</h1><div class="errors" role="alert">
