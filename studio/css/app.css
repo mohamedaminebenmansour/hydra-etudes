@@ -1263,3 +1263,8 @@ tr.sev-failure td:first-child { border-left: 4px solid var(--error); }
 .sim-actions button { display: block; width: 100%; margin-bottom: 4px; }
 .sim-text { max-width: 16rem; white-space: normal; overflow-wrap: anywhere; font-size: .85em; }
 .sim-values input, .sim-values select { min-width: 110px; width: 100%; }
+
+/* Outils libres (docs/spec_outils.md) */
+.ou-result { border-top: 1px solid var(--line, #ccc); margin-top: var(--s2); }
+.ou-text { max-width: 28rem; white-space: normal; }
+#ou-body .fields { align-items: start; }

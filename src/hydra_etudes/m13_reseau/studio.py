@@ -7,8 +7,9 @@ edit (drawing, snapping, georeferencing), topology (checks, auto-fix), elevation
 outputs.prepare), calc, design (outputs.run_chain), outputs (run_outputs), M10 profile contract.
 No engineering here: only JSON contracts, caches keyed by the project revision, file listing.
 
-Network: nothing leaves this computer, except the OpenTopography request, made by the server only
-on an explicit POST (button « MNT en ligne »), with the key of the environment (never returned).
+Network: nothing leaves this computer, except the elevation request (Copernicus on AWS, no key, or
+OpenTopography with the key of the environment, never returned), made by the server only on an
+explicit POST (buttons « MNT en ligne »).
 Background tiles are asked by the page after its own consent click.
 
 Assistant: the rules text of each check / alert is given without any click; the free AI is asked
@@ -233,12 +234,13 @@ class Workspace:
 
     def __init__(self, out_root: Path = DEFAULT_OUT_ROOT, demo_path: Path = demo_village.PATH,
                  dem_dir: Path | None = None, dem_cache: Path | None = None,
-                 env: Mapping[str, str] | None = None) -> None:  # fmt: skip
+                 env: Mapping[str, str] | None = None, dem_opener: Any = None) -> None:  # fmt: skip
         self.out_root = Path(out_root)
         self.demo_path = Path(demo_path)
         self.dem_dir = dem_dir
         self.dem_cache = dem_cache
         self.env = env
+        self.dem_opener = dem_opener  # tests: opens a tile without Internet
         self.lock = threading.RLock()
         self.undo_stack: list[m.Project] = []
         self.redo_stack: list[m.Project] = []
@@ -509,8 +511,24 @@ class Workspace:
             return {"rows": rows, "missing": missing, "local_files": [f.name for f in files],
                     "opentopography": self._ot_enabled(), "revision": self.revision}  # fmt: skip
 
+    def _copernicus(self) -> elevation.DemGrid:
+        """Grid of the open Copernicus tiles (outils/mnt.py): no key; from the cache when it is there."""
+        from hydra_etudes.outils import mnt
+        from hydra_etudes.outils.base import OutilError
+
+        ecfg = load_config("etude_aep")["studio"]["map"]["elevation"]
+        points = elevation.wgs84_points(self.project)
+        if not points:
+            raise NetworkError(422, [elevation.NO_WGS84])
+        try:
+            grid, _ = mnt.grid_for(points, self.dem_cache, self.dem_opener)
+        except OutilError as exc:
+            raise NetworkError(422, exc.errors) from None
+        return elevation.DemGrid(grid, "wgs84", ecfg["dataset_label"],
+                                 load_config("network_design")["dem"]["sampling"])  # fmt: skip
+
     def assign(self, body: Mapping[str, Any]) -> Json:
-        """Elevations from a local grid (data/dem/) or OpenTopography (explicit click only)."""
+        """Elevations from a local grid (data/dem/), Copernicus or OpenTopography (explicit click only)."""
         source = body.get("source")
         with self.lock:
             if source == "local":
@@ -522,6 +540,8 @@ class Workspace:
                     grid = elevation.load_local_dem(files[name])
                 except ValueError as exc:
                     raise NetworkError(422, [_short(exc)]) from None
+            elif source == "copernicus":
+                grid = self._copernicus()
             elif source == "opentopography":
                 grid, message = elevation.opentopography_dem(
                     self.project, allow_fetch=True, env=self.env, cache_dir=self.dem_cache)

@@ -1,12 +1,13 @@
 """DWG of a profile drawing (spec_M14 §1, reader 4).
 
 HYDRA has no DWG parser. An external converter, installed by the user and named in
-`config/profile_import.yaml` (`dwg:`), is run as a separate program: ODA File Converter or LibreDWG
-`dwg2dxf`. Its DXF goes to `dxf_profile`. No converter: French message, nothing is guessed.
+`config/profile_import.yaml` (`dwg:`), or found on the PATH (LibreDWG `dwg2dxf`), is run as a
+separate program. Its DXF goes to `dxf_profile`. No converter: French message, nothing is guessed.
 """
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -17,16 +18,19 @@ from hydra_etudes.m14_profil.model import ReadProfile
 from hydra_etudes.m14_profil.readers.base import ReadError
 from hydra_etudes.m14_profil.readers.dxf_profile import read_dxf_profile
 
-NO_CONVERTER = "Exportez le DWG en DXF (AutoCAD : ENREGISTRER SOUS → DXF) ou en PDF avec PDFSHX = 1."
+NO_CONVERTER = ("Exportez le DWG en DXF (AutoCAD : ENREGISTRER SOUS → DXF) ou en PDF avec PDFSHX = 1. "
+                "Sans AutoCAD : installer LibreDWG (gratuit, dwg2dxf), Hydra le trouve seul.")  # fmt: skip
 
 
 def _configured(cfg: dict[str, Any]) -> tuple[str, str] | None:
-    """(kind, path) of the first converter named in the config and present on the disk."""
-    for kind in ("oda_file_converter", "dwg2dxf"):
+    """(kind, path): the first converter named in the config and present on the disk, else a
+    `dwg2dxf` (LibreDWG, GPL, free for a company) found on the PATH."""
+    for kind in ("dwg2dxf", "oda_file_converter"):
         exe = str(cfg.get(kind) or "").strip()
         if exe and Path(exe).is_file():
             return kind, exe
-    return None
+    found = shutil.which("dwg2dxf")
+    return ("dwg2dxf", found) if found else None
 
 
 def convert_to_dxf(path: Path, out_dir: Path, cfg: dict[str, Any]) -> Path:

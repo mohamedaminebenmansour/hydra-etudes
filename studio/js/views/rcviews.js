@@ -262,6 +262,7 @@ async function drawAltitudes(body, d, redraw) {
     <div class="card rc-dem">
       ${e.local_files.length ? html`<p><label>${A.local} <select class="rc-grid">${e.local_files.map((f) => html`<option>${f}</option>`)}</select></label>
         <button type="button" data-source="local">${A.local}</button></p>` : html`<p class="hint">${A.local_none}</p>`}
+      <p><button type="button" data-source="copernicus">${A.copernicus}</button></p><p class="hint">${A.copernicus_consent}</p>
       ${e.opentopography ? html`<p><button type="button" data-source="opentopography">${A.online}</button></p><p class="hint">${A.online_consent}</p>`
         : html`<p class="hint">${A.online_disabled}</p>`}
       <div class="rc-dem-result" role="status"></div></div>
@@ -270,7 +271,7 @@ async function drawAltitudes(body, d, redraw) {
       <td>${r.name}</td><td>${kindName(r.kind)}</td><td class="num mono">${m2(r.z)}</td><td>${sourceName(r.source)}</td></tr>`))}
     <div class="rc-view-map"></div>`;
   const map = viewMap(body.querySelector(".rc-view-map"), d.project);
-  body.querySelector(".rc-dem").addEventListener("click", async (event) => { // the only request to OpenTopography: here, after a click
+  body.querySelector(".rc-dem").addEventListener("click", async (event) => { // the only elevation requests: here, after a click
     const source = event.target.closest("[data-source]")?.dataset.source;
     if (!source) return;
     event.target.disabled = true;

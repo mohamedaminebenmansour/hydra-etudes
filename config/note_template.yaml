@@ -64,7 +64,9 @@ rules:
   - {id: 'M13\.CALC\b', chapter: 4}
   - {id: 'M13\.DESIGN\b', section: 'M10 §[35]', chapter: 4}
   - {id: 'CAT\.(BR|BC)\.', section: '2\.2\b', chapter: 4}
+  - {id: 'OUT\.QUA\b', chapter: 4}       # free tools (docs/spec_outils.md)
   # --- 5 geometry and pre-sizing
+  - {id: 'OUT\.MNT\b', chapter: 5}
   - {id: 'M2\.', chapter: 5}
   - {id: 'LOOP\b', chapter: 5}
   - {id: 'CAT\.ENT\.', chapter: 5}
@@ -81,6 +83,7 @@ rules:
   - {id: 'M12\.RSLAB\.(W_[a-z]+|q_full|A_r|h_sub)$', chapter: 6}
   - {id: 'M12\.RSLAB\.(ROOF\.[gq]|RAFT\.p)$', chapter: 6}
   - {id: 'M10\.WH\b', chapter: 6}
+  - {id: 'OUT\.TSN\b', chapter: 6}
   - {id: 'M11\.WH\b', chapter: 6}
   - {id: 'M13\.DESIGN\b', section: 'M10 §6', chapter: 6}
   # --- 7 internal forces per element
@@ -93,6 +96,7 @@ rules:
   - {id: 'M6\.(RAFT|PUNCH|FOOT|TIE)\b', section: '9\.', chapter: 8}
   - {id: 'M12\.GRD\b', chapter: 8}
   # --- 9 foundation
+  - {id: 'OUT\.POR\b', chapter: 9}
   - {id: 'M6\.', chapter: 9}
   - {id: 'M12\.(RECT\.SETTLE|RSLAB\.(BEARING|UPLIFT)|SITE|SETTLE|UPLIFT)\b', chapter: 9}
   # --- 10 durability, watertightness, test, access

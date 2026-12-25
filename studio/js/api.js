@@ -197,3 +197,8 @@ export const deleteScenario = (pid, sid) => request(simPath(pid, sid), { method:
 export const scenarioFileUrl = (pid, sid, path) => `${simPath(pid, sid)}/fichier/${path.split("/").map(encodeURIComponent).join("/")}`;
 export const exportUrl = (pid) => `${projetPath(pid)}/export`;
 export const outputUrl = (pid, path) => `${projetPath(pid)}/sorties/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** Outils libres (docs/spec_outils.md). */
+export const getOutils = () => request("/api/outils");
+export const runOutil = (tid, valeurs) => request(`/api/outils/${encodeURIComponent(tid)}`, json("POST", { valeurs }));
+export const getOutilsProjet = (pid) => request(`${projetPath(pid)}/outils`);
+export const runOutilProjet = (pid, tid, ouvrage, valeurs) => request(`${projetPath(pid)}/outils/${encodeURIComponent(tid)}`, json("POST", { ouvrage, valeurs }));

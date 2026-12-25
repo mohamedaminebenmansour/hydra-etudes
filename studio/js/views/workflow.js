@@ -5,6 +5,7 @@
 import * as api from "../api.js";
 import { html, number } from "../format.js";
 import { mountTank } from "../viz/tank3d.js";
+import { makeOutils } from "./outils.js";
 import { makePaiements } from "./paiements.js";
 import { makeSimulation } from "./simulation.js";
 
@@ -794,5 +795,6 @@ const dossier = {
 
 const paiements = makePaiements({ header, needProject, errorBox, wf });
 const simulation = makeSimulation({ header, needProject, errorBox, wf, refresh });
+const outils = makeOutils({ header, needProject, errorBox, wf, refresh });
 
-export const steps = { projet, donnees, besoins, ouvrages, calcul, simulation, note, plans, dossier, paiements };
+export const steps = { projet, donnees, besoins, ouvrages, calcul, simulation, outils, note, plans, dossier, paiements };

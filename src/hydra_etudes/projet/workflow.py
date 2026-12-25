@@ -90,7 +90,22 @@ def statuses(repo: ProjectRepository, p: Project) -> dict[str, dict[str, Any]]:
         st[step] = ("ok", str(n)) if n else ("pending", "")
     st["paiements"] = _paiement_status(repo, p)
     st["simulation"] = _simulation_status(repo, p)
+    st["outils"] = _outils_status(repo, p)
     return {k: {"status": s, "count": c, "text": words[s]} for k, (s, c) in st.items()}
+
+
+def _outils_status(repo: ProjectRepository, p: Project) -> tuple[str, str]:
+    """Free tools: optional step, so « none » until one is run; then the state of the results."""
+    from hydra_etudes.outils import service
+
+    try:
+        done = service.resultats(repo, p.id)
+    except (ValueError, KeyError, OSError):
+        return ("error", "")
+    if not done:
+        return ("none", "")
+    status = "warning" if any(r["perime"] for r in done) else "error" if any(r["failed"] for r in done) else "ok"
+    return (status, str(len(done)))
 
 
 def _simulation_status(repo: ProjectRepository, p: Project) -> tuple[str, str]:

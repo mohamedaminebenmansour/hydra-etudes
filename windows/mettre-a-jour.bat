@@ -11,5 +11,6 @@ if not exist .venv\Scripts\python.exe (
   exit /b 0
 )
 .venv\Scripts\python.exe -m pip install -e . --quiet || (echo  Reinstallation impossible. & pause & exit /b 1)
+.venv\Scripts\python.exe -m pip install -e .[outils] --quiet >nul 2>nul || echo  (outils libres non installes : le reste fonctionne)
 echo  A jour. Relancez "Hydra Studio".
 pause

@@ -10,6 +10,7 @@ steps:
   - {id: ouvrages, label: "Ouvrages",        help: "Réservoirs, conduites et réseaux étudiés, avec leurs fichiers."}
   - {id: calcul,   label: "Calcul",          help: "Le moteur calcule chaque ouvrage ; toutes les vérifications, vertes ou rouges."}
   - {id: simulation, label: "Scénarios",   help: "Et si… ? Des scénarios prêts à calculer, ou vos propres valeurs : le moteur recalcule l'ouvrage, et chaque étape de la note qui bouge est montrée à côté de la base."}
+  - {id: outils,   label: "Outils libres",  help: "Des logiciels gratuits branchés sur Hydra : coup de bélier complet, âge de l'eau et chlore, altitudes du terrain, portance du sol. Ils complètent le calcul, ils ne le remplacent pas."}
   - {id: note,     label: "Note de calcul",  help: "La justification complète : formule, valeurs, résultat, référence, verdict."}
   - {id: plans,    label: "Plans et 3D",     help: "Plans DXF, maquettes IFC et vues 3D construites à partir des résultats."}
   - {id: dossier,  label: "Dossier",         help: "Tous les fichiers à remettre, et le projet complet en un fichier .hydra."}
