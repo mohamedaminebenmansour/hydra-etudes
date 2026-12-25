@@ -34,4 +34,6 @@ water tank (château d'eau) + an EPANET demo. Prototype, NOT for construction.
 numpy, pydantic v2, pyyaml, wntr, PyniteFEA, ezdxf, openpyxl, python-docx,
 matplotlib, streamlit, anthropic, scipy, pypdfium2, pytesseract, Pillow (V9 pack, owner-approved),
 pyshp, pyproj (in use since V8), ifcopenshell (IFC export, owner-approved 2026-12-10),
-tsnet (water-hammer transient on top of wntr, MIT, owner-approved 2026-12-11).
+tsnet (water-hammer transient on top of wntr, MIT, owner-approved 2026-12-11),
+geofound, tifffile, imagecodecs (free tools, docs/spec_outils.md; asked by the owner 2026-12-25,
+confirmed by merging that PR).

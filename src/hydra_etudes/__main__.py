@@ -610,6 +610,9 @@ def main(argv: list[str] | None = None) -> int:
     from hydra_etudes.simulation import cli as simulation_cli
 
     simulation_cli.add_parser(sub)
+    from hydra_etudes.outils import cli as outils_cli
+
+    outils_cli.add_parser(sub)
     args = parser.parse_args(argv)
     # A Windows console or a redirected output is often cp1252: a « ≤ » in a check title must
     # not stop the run after the files are written. Unencodable characters are replaced.
@@ -658,6 +661,8 @@ def main(argv: list[str] | None = None) -> int:
         return terrain_cli.run(args)
     if args.command == "simulation":
         return simulation_cli.run(args)
+    if args.command == "outils":
+        return outils_cli.run(args)
     return 2  # pragma: no cover
 
 

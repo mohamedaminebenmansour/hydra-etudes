@@ -1,0 +1,158 @@
+# =====================================================================
+# outils.yaml — free tools connected to Hydra (docs/spec_outils.md). Search of 2026-12-25.
+# `outils` = the connected ones: words, form fields, numerical settings of the adapters.
+# `catalogue` = every tool looked at, with its licence and the decision (nothing is run from here).
+# A field default is DEMO unless its text names a source: the engineer confirms it.
+# =====================================================================
+meta:
+  status: DEMO
+  date: "2026-12-25"
+
+folder: outils                 # <project>/outputs/<ouvrage>/outils/<outil>/
+result_file: resultat.json
+
+outils:
+  transitoire:
+    label: "Coup de bélier complet (TSNet)"
+    question: "Que devient la pression, seconde par seconde, quand la vanne se ferme ou que la pompe s'arrête ?"
+    package: tsnet
+    licence: "MIT"
+    url: "https://github.com/glorialulu/TSNet"
+    extra: outils
+    kinds: [conduite_profil]
+    suffixes: [".csv"]
+    fichier_requis: true         # false = also runs on the typed values alone
+    fields:
+      T_s: {label: "Temps de fermeture ou d'arrêt", unit: s, min: 0, max: 600,
+            help: "Vide = la valeur de l'étude (vanne : T_ferm, DEMO instantané ; pompe : temps d'arrêt calculé)."}
+      a_m_s: {label: "Célérité de l'onde", unit: m/s, min: 100, max: 1500, help: "Vide = la célérité calculée par Hydra pour ce tube."}
+    settings:
+      reaches: 20              # equal pipes of the model; the envelope is read between them
+      cycles: 4                # simulated time after the closure, in wave return times 2 L / a
+      valve_loss_m: 10.0       # pump case: head lost in the closing device at the nominal flow (fixes the closing law)
+      valve_loss_min_m: 2.0    # valve case: smallest head lost in the open valve
+      timeout_s: 300
+      max_steps: 20000         # longer closings (T >> 2 L / a) are refused: Michaud is enough there
+      note: "TSNet ne modélise ni la cavitation (rupture de veine), ni les ventouses, ni l'inertie de la pompe : l'arrêt de pompe est représenté par une vanne qui se ferme au droit de la pompe. Résultat à confirmer par une étude transitoire avant exécution."
+
+  qualite:
+    label: "Âge de l'eau et chlore (EPANET)"
+    question: "Combien de temps l'eau reste-t-elle dans le réseau, et reste-t-il du chlore au bout ?"
+    package: wntr
+    licence: "BSD-3-Clause (WNTR) ; EPANET : domaine public / MIT"
+    url: "https://github.com/USEPA/WNTR"
+    extra: ""
+    kinds: [reseau_carte]
+    suffixes: [".inp", ".json", ".geojson"]
+    fichier_requis: true
+    fields:
+      C0_mg_l: {label: "Chlore libre à la source", unit: mg/L, default: 0.5, min: 0, max: 5, help: "DEMO – à mesurer au point de chloration."}
+      kb_per_day: {label: "Décroissance dans la masse d'eau kb", unit: 1/jour, default: 0.5, min: 0, max: 20, help: "DEMO – à mesurer (essai en flacon)."}
+      kw_m_day: {label: "Décroissance à la paroi kw", unit: m/jour, default: 0.0, min: 0, max: 2, help: "DEMO – 0 pour du PEHD neuf ; à caler sur des mesures."}
+      Cmin_mg_l: {label: "Chlore libre minimal au robinet", unit: mg/L, default: 0.2, min: 0, max: 1, help: "DEMO – à confirmer avec la norme et le CCTP. L'OMS (fiche chlore 2022) décrit 0,2 à 1 mg/L comme l'habitude des réseaux désinfectés."}
+      duree_h: {label: "Durée simulée", unit: h, default: 240, min: 48, max: 1440}
+    settings:
+      quality_step_s: 300
+      quality_tolerance: 0.001      # mg/L or h: EPANET merges water parcels closer than this
+      last_h: 24                    # results = the last 24 h, when the daily cycle repeats
+      steady_h: 0.5                 # age still moving by more than this from one day to the next = said
+      idle_l_s: 1.0e-6              # a node without demand is shown but not checked
+
+  mnt:
+    label: "Altitudes du terrain (Copernicus, sans clé)"
+    question: "À quelle altitude sont mes points, avant le levé topographique ?"
+    package: tifffile
+    licence: "BSD-3-Clause (tifffile, imagecodecs) ; données Copernicus GLO-30 gratuites, source à citer"
+    url: "https://registry.opendata.aws/copernicus-dem/"
+    extra: outils
+    kinds: [reseau_carte]
+    suffixes: [".json", ".geojson", ".kml", ".inp"]
+    fichier_requis: false
+    fields:
+      points: {label: "Points (latitude ; longitude), un par ligne", type: text, help: "Exemple : 35.6712 ; 10.1005. Vide avec un réseau : tous ses nœuds."}
+    settings:
+      url: "https://copernicus-dem-30m.s3.amazonaws.com/{name}/{name}.tif"
+      name: "Copernicus_DSM_COG_10_{ns}{lat:02d}_00_{ew}{lon:03d}_00_DEM"
+      cells_per_degree: 3600        # GLO-30 below 50° of latitude
+      lat_max_deg: 50.0             # above, the cells are wider in longitude: not read
+      block_bytes: 262144           # size of one read of the remote file
+      timeout_s: 60
+      user_agent: "hydra-etudes-prototype"
+      note: "Modèle de surface à 30 m (arbres et bâtiments compris), altitudes EGM2008 : écart de plusieurs mètres possible avec le nivellement NGT. Avant-projet seulement, jamais à la place du levé."
+
+  portance:
+    label: "Portance du sol (geofound)"
+    question: "La contrainte admissible retenue est-elle compatible avec la cohésion et l'angle de frottement du rapport de sol ?"
+    package: geofound
+    licence: "MIT"
+    url: "https://github.com/eng-tools/geofound"
+    extra: outils
+    kinds: [reservoir, chateau_eau]
+    suffixes: []
+    fichier_requis: false
+    fields:
+      phi_deg: {label: "Angle de frottement φ", unit: "°", min: 0, max: 45, required: true, help: "Rapport géotechnique."}
+      c_kpa: {label: "Cohésion c", unit: kPa, min: 0, max: 500, required: true, help: "Rapport géotechnique."}
+      gamma_kn_m3: {label: "Poids volumique du sol", unit: kN/m3, min: 5, max: 25, required: true, help: "Déjaugé (γ') si la nappe est au niveau de la fondation."}
+      forme: {label: "Forme de la semelle", type: choice, choices: [circulaire, rectangulaire], default: circulaire}
+      B_m: {label: "Diamètre ou petit côté B", unit: m, min: 0.3, max: 60, required: true}
+      L_m: {label: "Grand côté L", unit: m, min: 0.3, max: 200, help: "Rectangulaire seulement ; vide = carré."}
+      D_m: {label: "Profondeur d'encastrement D", unit: m, min: 0, max: 20, required: true}
+      FS: {label: "Coefficient de sécurité", unit: "-", default: 3.0, min: 1, max: 5, help: "DEMO – 3 est l'usage courant ; à confirmer par le géotechnicien."}
+      q_adm_kpa: {label: "Contrainte admissible retenue", unit: kPa, min: 10, max: 2000, help: "Vide avec un ouvrage du projet : sa valeur q_adm."}
+    settings:
+      methods:
+        vesic: {label: "Vesic (1975)", function: capacity_vesic_1975}
+        hansen: {label: "Brinch Hansen (1970)", function: capacity_brinch_hansen_1970}
+        meyerhof: {label: "Meyerhof (1963)", function: capacity_meyerhof_1963}
+      note: "Charge verticale centrée, sol homogène, rupture par cisaillement seulement : ni tassement, ni charge inclinée ou excentrée (vent, séisme), ni pressiomètre. Contrôle de cohérence, ne remplace pas le rapport de sol."
+
+# decision: connecte (this page) | moteur (already inside Hydra) | fichiers (opens Hydra's files) |
+#           etude (worth it, later) | ecarte (looked at, not taken)
+decisions:
+  connecte: "Connecté"
+  moteur: "Déjà dans Hydra"
+  fichiers: "Ouvre les fichiers de Hydra"
+  etude: "Utile, à brancher plus tard"
+  ecarte: "Écarté"
+domaines:
+  reseau: "Réseaux d'eau"
+  beton: "Béton et structures"
+  sol: "Sols et fondations"
+  terrain: "Terrain et cartes"
+  plans: "Plans, DWG et 3D"
+  metre: "Métré, notes et documents"
+catalogue:
+  - {nom: "EPANET 2.2 + WNTR", domaine: reseau, licence: "MIT / BSD", decision: connecte, pourquoi: "Calcul du réseau déjà en place ; l'âge de l'eau et le chlore sont maintenant utilisés.", url: "https://github.com/USEPA/WNTR"}
+  - {nom: "TSNet 0.3.1", domaine: reseau, licence: "MIT", decision: connecte, pourquoi: "Coup de bélier par la méthode des caractéristiques.", url: "https://github.com/glorialulu/TSNet"}
+  - {nom: "EPyT / EPyT-Flow", domaine: reseau, licence: "EUPL 1.2 / MIT", decision: ecarte, pourquoi: "Même moteur EPANET que WNTR : doublon.", url: "https://pypi.org/project/epyt/"}
+  - {nom: "epanet-plus (EPANET-MSX)", domaine: reseau, licence: "MIT", decision: etude, pourquoi: "Plusieurs réactions chimiques à la fois ; inutile tant que kb n'est pas mesuré.", url: "https://pypi.org/project/epanet-plus/"}
+  - {nom: "pandapipes", domaine: reseau, licence: "BSD-3-Clause", decision: ecarte, pourquoi: "Réseaux de gaz et de chaleur ; EPANET est la référence en eau potable.", url: "https://pypi.org/project/pandapipes/"}
+  - {nom: "QGISRed (QGIS)", domaine: reseau, licence: "gratuit, licence à vérifier", decision: fichiers, pourquoi: "Lit les .inp exportés par Hydra dans QGIS.", url: "https://plugins.qgis.org/plugins/QGISRed/"}
+  - {nom: "Giswater", domaine: reseau, licence: "AGPL-3.0", decision: ecarte, pourquoi: "Demande un serveur PostgreSQL ; pour un exploitant plus que pour un bureau d'études.", url: "https://github.com/Giswater/docs"}
+  - {nom: "PySWMM / SWMM", domaine: reseau, licence: "BSD-2-Clause", decision: etude, pourquoi: "Eaux usées et pluviales : utile si Hydra couvre un jour l'ONAS.", url: "https://pypi.org/project/pyswmm/"}
+  - {nom: "PVGIS (pompage solaire)", domaine: reseau, licence: "service gratuit de la Commission européenne", decision: etude, pourquoi: "Ensoleillement heure par heure en Tunisie pour dimensionner un pompage solaire.", url: "https://joint-research-centre.ec.europa.eu/pvgis"}
+  - {nom: "PyNite", domaine: beton, licence: "MIT", decision: moteur, pourquoi: "Poteaux, fût et plaques.", url: "https://pypi.org/project/PyniteFEA/"}
+  - {nom: "opensection 1.0.0", domaine: beton, licence: "MIT", decision: ecarte, pourquoi: "Essayé sur une section 100x30 : moment résistant juste, contrainte d'acier environ 2 % au-dessus du calcul à la main. N'apporte rien de plus que le calcul de Hydra.", url: "https://pypi.org/project/opensection/"}
+  - {nom: "concreteproperties, structuralcodes (fib)", domaine: beton, licence: "MIT / Apache-2.0, mais dépendent du mailleur Triangle", decision: ecarte, pourquoi: "Triangle ne peut pas être inclus dans un produit commercial sans licence de son auteur.", url: "https://www.cs.cmu.edu/~quake/triangle.html"}
+  - {nom: "OpenSeesPy", domaine: beton, licence: "licence propre, à vérifier avant usage en société", decision: ecarte, pourquoi: "Séisme non linéaire : hors du besoin actuel.", url: "https://pypi.org/project/openseespy/"}
+  - {nom: "Code_Aster, CalculiX", domaine: beton, licence: "GPL", decision: etude, pourquoi: "Éléments finis complets ; contre-calcul d'une cuve particulière.", url: "https://wiki.osarch.org/aec-free-software-directory/"}
+  - {nom: "geofound", domaine: sol, licence: "MIT", decision: connecte, pourquoi: "Portance par trois méthodes, vérifiées à la main.", url: "https://github.com/eng-tools/geofound"}
+  - {nom: "geolysis 0.24.1", domaine: sol, licence: "MIT", decision: ecarte, pourquoi: "Ne démarre pas avec la version actuelle de sa propre dépendance (essai du 25/12/2026).", url: "https://pypi.org/project/geolysis/"}
+  - {nom: "groundhog", domaine: sol, licence: "GPL-3.0", decision: ecarte, pourquoi: "GPL : obligerait à publier Hydra sous la même licence en cas de vente.", url: "https://groundhog.readthedocs.io"}
+  - {nom: "geotech-staff-engineer", domaine: sol, licence: "MIT", decision: etude, pourquoi: "Pieux, pentes, soutènement ; très large, à valider module par module.", url: "https://pypi.org/project/geotech-staff-engineer/"}
+  - {nom: "OpenQuake", domaine: sol, licence: "AGPL-3.0", decision: ecarte, pourquoi: "L'accélération ag doit venir d'un document officiel, pas d'un calcul de notre part.", url: "https://pypi.org/project/openquake.engine/"}
+  - {nom: "Copernicus GLO-30 (AWS)", domaine: terrain, licence: "données gratuites, source à citer", decision: connecte, pourquoi: "Altitudes à 30 m, sans compte ni clé.", url: "https://registry.opendata.aws/copernicus-dem/"}
+  - {nom: "Open-Meteo Elevation", domaine: terrain, licence: "usage commercial payant", decision: ecarte, pourquoi: "90 m seulement, et clé payante pour une société.", url: "https://open-meteo.com/en/docs/elevation-api"}
+  - {nom: "QGIS", domaine: terrain, licence: "GPL-2.0", decision: fichiers, pourquoi: "Ouvre les GeoJSON, KML, GeoPackage et DXF de Hydra.", url: "https://qgis.org"}
+  - {nom: "ezdxf", domaine: plans, licence: "MIT", decision: moteur, pourquoi: "Écrit et lit tous les DXF de Hydra.", url: "https://pypi.org/project/ezdxf/"}
+  - {nom: "LibreDWG (dwg2dxf)", domaine: plans, licence: "GPL-3.0 (programme séparé, usage en société permis)", decision: moteur, pourquoi: "Convertit un DWG en DXF ; Hydra l'utilise dès que dwg2dxf est installé.", url: "https://www.gnu.org/software/libredwg/"}
+  - {nom: "ODA File Converter", domaine: plans, licence: "accord ODA : licence à la personne, employeur exclu", decision: ecarte, pourquoi: "Gratuit, mais pas clairement permis pour le travail d'une société : demander à ODA. LibreDWG est préféré.", url: "https://www.opendesign.com/agreements/2025/en/ODA%20Community%20User%20Agreement%2009-2025.pdf"}
+  - {nom: "DWG TrueView (Autodesk)", domaine: plans, licence: "gratuit, conditions Autodesk à lire", decision: fichiers, pourquoi: "Voir, imprimer et convertir un DWG sous Windows ; ne dessine pas.", url: "https://autodesk.com/products/dwg"}
+  - {nom: "nanoCAD Free", domaine: plans, licence: "usage non commercial", decision: ecarte, pourquoi: "Interdit pour une société, et n'ouvre pas les DWG 2018.", url: "https://nanocad.com/products/nanocad-free/"}
+  - {nom: "LibreCAD, QCAD Community", domaine: plans, licence: "GPL", decision: fichiers, pourquoi: "Dessiner et modifier les DXF de Hydra sans AutoCAD.", url: "https://wiki.osarch.org/aec-free-software-directory/"}
+  - {nom: "FreeCAD, Bonsai (Blender)", domaine: plans, licence: "LGPL / GPL", decision: fichiers, pourquoi: "Ouvrent les maquettes IFC de Hydra.", url: "https://wiki.osarch.org/aec-free-software-directory/"}
+  - {nom: "IfcOpenShell", domaine: plans, licence: "LGPL-3.0", decision: moteur, pourquoi: "Écrit les maquettes IFC.", url: "https://pypi.org/project/ifcopenshell/"}
+  - {nom: "openpyxl, python-docx, LibreOffice", domaine: metre, licence: "MIT / MPL", decision: moteur, pourquoi: "Métrés, décomptes et notes de calcul.", url: "https://www.libreoffice.org"}
+  - {nom: "pdfplumber", domaine: metre, licence: "MIT", decision: etude, pourquoi: "A déjà lu de vrais profils PDF hors de Hydra ; à intégrer à l'import de profils.", url: "https://pypi.org/project/pdfplumber/"}
+  - {nom: "RapidOCR, docling", domaine: metre, licence: "Apache-2.0 / MIT", decision: etude, pourquoi: "Lecture de plans et devis scannés, en plus de Tesseract.", url: "https://pypi.org/project/rapidocr/"}

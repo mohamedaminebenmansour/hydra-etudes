@@ -51,6 +51,8 @@ dxf:
 
 dwg:
   # External converter (a separate program, never linked): leave empty when not installed.
+  # `dwg2dxf` of LibreDWG (GPL, free for a company too) is found alone when it is on the PATH.
+  # The ODA File Converter agreement of 09/2025 is personal: check it before use in a company.
   oda_file_converter: ""           # e.g. C:/Program Files/ODA/ODAFileConverter/ODAFileConverter.exe
   dwg2dxf: ""                      # LibreDWG dwg2dxf, e.g. C:/tools/libredwg/dwg2dxf.exe
   output_version: ACAD2018

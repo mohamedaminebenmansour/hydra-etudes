@@ -124,13 +124,30 @@ def test_plan_dxf_is_not_a_profile(tmp_path):
         read_file(f)
 
 
-def test_dwg_without_converter_message(tmp_path):
+def test_dwg_without_converter_message(tmp_path, monkeypatch):
+    monkeypatch.setattr(dwg.shutil, "which", lambda name: None)
     f = tmp_path / "x.dwg"
     f.write_bytes(b"AC1027")
     with pytest.raises(ReadError) as e:
         read_file(f)
-    assert e.value.args[0] == (
+    assert e.value.args[0].startswith(
         "Exportez le DWG en DXF (AutoCAD : ENREGISTRER SOUS → DXF) ou en PDF avec PDFSHX = 1.")
+    assert "LibreDWG" in e.value.args[0]
+
+
+def test_dwg2dxf_is_found_on_the_path(drawing, tmp_path, monkeypatch):
+    f = tmp_path / "profil_PL1.dwg"
+    f.write_bytes(b"AC1032")
+    monkeypatch.setattr(dwg.shutil, "which", lambda name: f"/opt/{name}")
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        Path(cmd[3]).write_bytes(drawing.read_bytes())
+
+    monkeypatch.setattr(dwg.subprocess, "run", fake_run)
+    (p,) = read_file(f)
+    assert calls[0][0] == "/opt/dwg2dxf" and calls[0][-1] == str(f) and len(p.points) == 6
 
 
 @pytest.mark.parametrize("kind", ["oda_file_converter", "dwg2dxf"])

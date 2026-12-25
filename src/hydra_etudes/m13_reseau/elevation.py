@@ -157,6 +157,7 @@ def _read_geotiff(path: Path, folder: str) -> dem.Grid:
         scale, tie = tags.get("ModelPixelScaleTag"), tags.get("ModelTiepointTag")
         if scale is None or tie is None:
             raise ValueError(GEOTIFF_NO_GEO.format(name=path.name))
+        point = int((page.geotiff_tags or {}).get("GTRasterTypeGeoKey", 1)) == 2
         nodata = tags.get("GDAL_NODATA")
         nodata_v = float(str(nodata.value).strip("\x00 ")) if nodata is not None else None
     if z.ndim == 3:
@@ -165,8 +166,10 @@ def _read_geotiff(path: Path, folder: str) -> dem.Grid:
     i, j, _, x, y = (float(v) for v in tie.value[:5])
     if nodata_v is not None:
         z = np.where(z == nodata_v, np.nan, z)
-    # pixel-is-area: the tie point is the corner of pixel (i, j); centre of pixel 0 = + half a cell
-    return dem.Grid(x0=x + (0.5 - i) * sx, y_top=y - (0.5 - j) * sy, dx=sx, dy=sy, z=z)
+    # pixel-is-area: the tie point is the corner of pixel (i, j); centre of pixel 0 = + half a cell.
+    # pixel-is-point (Copernicus tiles): the tie point is already the centre.
+    half = 0.0 if point else 0.5
+    return dem.Grid(x0=x + (half - i) * sx, y_top=y - (half - j) * sy, dx=sx, dy=sy, z=z)
 
 
 _LOCAL: dict[tuple[str, int, int, str], DemGrid] = {}
@@ -215,6 +218,15 @@ def local_dem_files(folder: str | Path | None = None,
     return sorted(p for p in base.iterdir() if p.is_file() and p.suffix.lower() in kept)
 
 
+NO_WGS84 = ("Projet sans coordonnées WGS 84 : le MNT en ligne ne s'applique pas ; "
+            "déposer une grille en coordonnées du projet dans data/dem/.")  # fmt: skip
+
+
+def wgs84_points(project: m.Project) -> list[tuple[float, float]]:
+    """(lat, lon) of every node and vertex that has them."""
+    return [(q.lat, q.lon) for q in _all_points(project) if q.lat is not None and q.lon is not None]
+
+
 def opentopography_dem(
     project: m.Project,
     *,
@@ -232,11 +244,9 @@ def opentopography_dem(
     key = m11.api_key(ecfg, env)
     if not key:
         return None, msgs["disabled"]
-    points = [(q.lat, q.lon) for q in _all_points(project)
-              if q.lat is not None and q.lon is not None]  # fmt: skip
+    points = wgs84_points(project)
     if not points:
-        return None, ("Projet sans coordonnées WGS 84 : le MNT en ligne ne s'applique pas ; "
-                      "déposer une grille en coordonnées du projet dans data/dem/.")  # fmt: skip
+        return None, NO_WGS84
     bbox = dem.request_bbox(points, ecfg["margin_deg"], ecfg["bbox_round_deg"])
     if max(bbox[1] - bbox[0], bbox[3] - bbox[2]) > ecfg["max_bbox_deg"]:
         return None, msgs["too_large"].format(deg=ecfg["max_bbox_deg"])
